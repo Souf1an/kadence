@@ -19,7 +19,9 @@ model Restaurant {
   currency  String   @default("MAD")
   createdAt DateTime @default(now())
 
-  tables DiningTable[]
+  tables     DiningTable[]
+  categories Category[]
+  menuItems  MenuItem[]
 }
 
 model DiningTable {
@@ -29,4 +31,32 @@ model DiningTable {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
 
   @@unique([restaurantId, number])
+}
+
+model Category {
+  id           String     @id @default(cuid())
+  name         String
+  sortOrder    Int        @default(0)
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+  items        MenuItem[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId])
+}
+
+model MenuItem {
+  id           String     @id @default(cuid())
+  name         String
+  description  String?
+  price        Int
+  isAvailable  Boolean    @default(true)
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+  categoryId   String
+  category     Category   @relation(fields: [categoryId], references: [id])
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId])
+  @@index([categoryId])
 }
