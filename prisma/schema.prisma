@@ -22,6 +22,7 @@ model Restaurant {
   tables     DiningTable[]
   categories Category[]
   menuItems  MenuItem[]
+  orders     Order[]
 }
 
 model DiningTable {
@@ -29,6 +30,8 @@ model DiningTable {
   number       Int
   restaurantId String
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+
+  orders Order[]
 
   @@unique([restaurantId, number])
 }
@@ -46,17 +49,51 @@ model Category {
 }
 
 model MenuItem {
-  id           String     @id @default(cuid())
+  id           String      @id @default(cuid())
   name         String
   description  String?
   price        Int
-  isAvailable  Boolean    @default(true)
+  isAvailable  Boolean     @default(true)
   restaurantId String
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
   categoryId   String
-  category     Category   @relation(fields: [categoryId], references: [id])
+  category     Category    @relation(fields: [categoryId], references: [id])
+  orderItems   OrderItem[]
 
   @@unique([restaurantId, name])
   @@index([restaurantId])
   @@index([categoryId])
+}
+
+enum OrderStatus {
+  PENDING
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  status       OrderStatus @default(PENDING)
+  note         String?
+  createdAt    DateTime    @default(now())
+  restaurantId String
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
+  tableId      String
+  table        DiningTable @relation(fields: [tableId], references: [id])
+  items        OrderItem[]
+
+  @@index([restaurantId, status, createdAt])
+}
+
+model OrderItem {
+  id         String    @id @default(cuid())
+  name       String
+  unitPrice  Int
+  quantity   Int
+  orderId    String
+  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId String?
+  menuItem   MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
 }
