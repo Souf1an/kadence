@@ -42,6 +42,8 @@ async function Menu({ params }: { params: Params }) {
         <p className="text-gray-500">Table {tableNumber}</p>
 
         <MenuWithCart
+          slug={slug}
+          tableNumber={tableNumber}
           currency={restaurant.currency}
           categories={restaurant.categories.map((c) => ({
             id: c.id,

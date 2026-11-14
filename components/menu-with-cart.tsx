@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { placeOrder } from "@/lib/place-order";
 import { formatPrice } from "@/lib/format";
 
 export type MenuCategory = {
@@ -14,10 +15,34 @@ export type MenuCategory = {
   }[];
 };
 
-type Props = { currency: string; categories: MenuCategory[] };
+type Props = {
+  slug: string;
+  tableNumber: number;
+  currency: string;
+  categories: MenuCategory[];
+};
 
-export function MenuWithCart({ currency, categories }: Props) {
+export function MenuWithCart({ slug, tableNumber, currency, categories }: Props) {
   const [cart, setCart] = useState<Record<string, number>>({});
+
+  const [pending, startTransition] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  function submit() {
+    startTransition(async () => {
+      const result = await placeOrder({
+        slug,
+        tableNumber,
+        items: lines.map((l) => ({ id: l.id, quantity: l.quantity })),
+      });
+      if (result.ok) {
+        setCart({});
+        setMessage({ ok: true, text: `Order sent! Ref: ${result.orderId.slice(-6)}` });
+      } else {
+        setMessage({ ok: false, text: result.error });
+      }
+    });
+  }
 
   const lines = categories
     .flatMap((c) => c.items)
@@ -73,14 +98,26 @@ export function MenuWithCart({ currency, categories }: Props) {
         </section>
       ))}
 
+      {message && (
+        <p
+          className={`fixed inset-x-0 bottom-0 p-4 text-center text-white ${message.ok ? "bg-green-600" : "bg-red-600"
+            }`}
+        >
+          {message.text}
+        </p>
+      )}
       {count > 0 && (
         <div className="fixed inset-x-0 bottom-0 border-t bg-white p-4">
           <div className="mx-auto flex max-w-xl items-center justify-between">
             <span>
               {count} item{count > 1 ? "s" : ""} · {formatPrice(total, currency)}
             </span>
-            <button className="rounded-lg bg-black px-4 py-2 text-white" disabled>
-              Place order (next slice)
+            <button
+              className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50"
+              onClick={submit}
+              disabled={pending}
+            >
+              {pending ? "Sending…" : "Place order"}
             </button>
           </div>
         </div>
