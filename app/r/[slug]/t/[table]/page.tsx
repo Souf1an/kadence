@@ -1,6 +1,6 @@
+import { MenuWithCart } from "@/components/menu-with-cart";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { formatPrice } from "@/lib/format";
 import { Suspense } from "react";
 
 type Params = Promise<{ slug: string; table: string }>;
@@ -41,24 +41,19 @@ async function Menu({ params }: { params: Params }) {
         <h1 className="text-3xl font-bold">{restaurant.name}</h1>
         <p className="text-gray-500">Table {tableNumber}</p>
 
-        {restaurant.categories.map((category) => (
-          <section key={category.id} className="mt-8">
-            <h2 className="text-xl font-semibold">{category.name}</h2>
-            <ul className="mt-3 space-y-3">
-              {category.items.map((item) => (
-                <li key={item.id} className="flex justify-between gap-4">
-                  <div>
-                    <p className="font-medium">{item.name}</p>
-                    {item.description && (
-                      <p className="text-sm text-gray-500">{item.description}</p>
-                    )}
-                  </div>
-                  <span>{formatPrice(item.price, restaurant.currency)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        <MenuWithCart
+          currency={restaurant.currency}
+          categories={restaurant.categories.map((c) => ({
+            id: c.id,
+            name: c.name,
+            items: c.items.map((i) => ({
+              id: i.id,
+              name: i.name,
+              description: i.description,
+              price: i.price,
+            })),
+          }))}
+        />
       </main>
     </>
   );

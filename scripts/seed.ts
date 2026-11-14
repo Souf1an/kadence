@@ -8,6 +8,12 @@ async function main() {
     create: { name: "Chez Fatima", slug: "chez-fatima" },
   });
 
+  await prisma.diningTable.upsert({
+    where: { restaurantId_number: { restaurantId: restaurant.id, number: 5 } },
+    update: {},
+    create: { number: 5, restaurantId: restaurant.id },
+  });
+
   const tajines = await prisma.category.upsert({
     where: { restaurantId_name: { restaurantId: restaurant.id, name: "Tajines" } },
     update: {},
