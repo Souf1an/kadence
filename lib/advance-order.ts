@@ -2,12 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-
-const NEXT = {
-  PENDING: "PREPARING",
-  PREPARING: "READY",
-  READY: "SERVED",
-} as const;
+import { getStaffContext } from "@/lib/staff";
+import { NEXT, canAdvance } from "@/lib/order-rules";
 
 type From = keyof typeof NEXT;
 
@@ -25,14 +21,12 @@ export async function advanceOrder(
   }
 
   try {
-    const restaurant = await prisma.restaurant.findUnique({
-      where: { slug },
-      select: { id: true },
-    });
-    if (!restaurant) return { ok: false };
+    const staff = await getStaffContext(slug);
+    if (staff.status !== "ok") return { ok: false };
+    if (!canAdvance(staff.role, from)) return { ok: false };
 
     const result = await prisma.order.updateMany({
-      where: { id: orderId, restaurantId: restaurant.id, status: from as From },
+      where: { id: orderId, restaurantId: staff.restaurant.id, status: from as From },
       data: { status: NEXT[from as From] },
     });
 

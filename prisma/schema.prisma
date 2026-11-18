@@ -23,6 +23,8 @@ model Restaurant {
   categories Category[]
   menuItems  MenuItem[]
   orders     Order[]
+
+  memberships Membership[]
 }
 
 model DiningTable {
@@ -111,6 +113,7 @@ model User {
 
   @@unique([email])
   @@map("user")
+  memberships Membership[]
 }
 
 model Session {
@@ -156,4 +159,22 @@ model Verification {
   updatedAt  DateTime?
 
   @@map("verification")
+}
+
+enum StaffRole {
+  OWNER
+  KITCHEN
+  WAITER
+}
+
+model Membership {
+  id           String     @id @default(cuid())
+  role         StaffRole
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId])
+  @@index([restaurantId])
 }

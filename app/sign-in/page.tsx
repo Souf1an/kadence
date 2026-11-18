@@ -19,7 +19,7 @@ export default function SignInPage() {
     });
 
     if (res.error) setError(res.error.message || "Sign-in failed.");
-    else router.push("/");
+    else router.push("/kitchen");
   }
 
   return (

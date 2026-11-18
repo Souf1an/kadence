@@ -1,8 +1,12 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { canAdvance } from "@/lib/order-rules";
+import { notFound, redirect } from "next/navigation";
+import { getStaffContext } from "@/lib/staff";
+import { SignOutButton } from "@/components/sign-out-button";
+
 
 type Params = Promise<{ slug: string }>;
 
@@ -31,33 +35,40 @@ export default function KitchenPage({ params }: { params: Params }) {
 async function Board({ params }: { params: Params }) {
   const { slug } = await params;
 
-  const restaurant = await prisma.restaurant.findUnique({
-    where: { slug },
-    include: {
-      orders: {
-        where: { status: { in: ["PENDING", "PREPARING", "READY"] } },
-        orderBy: { createdAt: "asc" },
-        include: { table: true, items: true },
-      },
+  const staff = await getStaffContext(slug);
+  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "forbidden") notFound();
+
+  const orders = await prisma.order.findMany({
+    where: {
+      restaurantId: staff.restaurant.id,
+      status: { in: ["PENDING", "PREPARING", "READY"] },
     },
+    orderBy: { createdAt: "asc" },
+    include: { table: true, items: true },
   });
-  if (!restaurant) notFound();
 
   return (
     <>
       <AutoRefresh seconds={5} />
-      <h1 className="text-2xl font-bold">{restaurant.name} · Kitchen</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{staff.restaurant.name} · Kitchen</h1>
+        <div className="flex items-center gap-3 text-sm text-gray-500">
+          <span>{staff.role}</span>
+          <SignOutButton />
+        </div>
+      </div>
 
       <div className="mt-6 grid gap-6 md:grid-cols-3">
         {COLUMNS.map((col) => {
-          const orders = restaurant.orders.filter((o) => o.status === col.status);
+          const columnOrders = orders.filter((o) => o.status === col.status);
           return (
             <section key={col.status}>
               <h2 className="font-semibold">
-                {col.title} ({orders.length})
+                {col.title} ({columnOrders.length})
               </h2>
               <div className="mt-3 space-y-3">
-                {orders.map((order) => (
+                {columnOrders.map((order) => (
                   <article key={order.id} className="rounded-xl border p-4">
                     <p className="flex justify-between font-medium">
                       <span>Table {order.table.number}</span>
@@ -72,12 +83,14 @@ async function Board({ params }: { params: Params }) {
                         </li>
                       ))}
                     </ul>
-                    <AdvanceButton
-                      slug={slug}
-                      orderId={order.id}
-                      from={col.status}
-                      label={col.action}
-                    />
+                    {canAdvance(staff.role, col.status) && (
+                      <AdvanceButton
+                        slug={slug}
+                        orderId={order.id}
+                        from={col.status}
+                        label={col.action}
+                      />
+                    )}
                   </article>
                 ))}
               </div>
