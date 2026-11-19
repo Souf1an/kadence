@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
-import { AutoRefresh } from "@/components/auto-refresh";
 import { canAdvance } from "@/lib/order-rules";
 import { notFound, redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/staff";
 import { SignOutButton } from "@/components/sign-out-button";
+import { KitchenLive } from "@/components/kitchen-live";
 
 
 type Params = Promise<{ slug: string }>;
@@ -50,7 +50,7 @@ async function Board({ params }: { params: Params }) {
 
   return (
     <>
-      <AutoRefresh seconds={5} />
+      <KitchenLive restaurantId={staff.restaurant.id} />
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{staff.restaurant.name} · Kitchen</h1>
         <div className="flex items-center gap-3 text-sm text-gray-500">
