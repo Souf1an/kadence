@@ -25,6 +25,8 @@ model Restaurant {
   orders     Order[]
 
   memberships Membership[]
+
+  invitations Invitation[]
 }
 
 model DiningTable {
@@ -114,6 +116,7 @@ model User {
   @@unique([email])
   @@map("user")
   memberships Membership[]
+  invitations Invitation[]
 }
 
 model Session {
@@ -177,4 +180,21 @@ model Membership {
 
   @@unique([userId, restaurantId])
   @@index([restaurantId])
+}
+
+model Invitation {
+  id           String     @id @default(cuid())
+  email        String
+  role         StaffRole
+  tokenHash    String     @unique
+  expiresAt    DateTime
+  acceptedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  invitedById  String
+  invitedBy    User       @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId])
+  @@index([email])
 }

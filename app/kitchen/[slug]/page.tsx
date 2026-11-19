@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { getStaffContext } from "@/lib/staff";
 import { SignOutButton } from "@/components/sign-out-button";
 import { KitchenLive } from "@/components/kitchen-live";
+import Link from "next/link";
 
 
 type Params = Promise<{ slug: string }>;
@@ -55,6 +56,13 @@ async function Board({ params }: { params: Params }) {
         <h1 className="text-2xl font-bold">{staff.restaurant.name} · Kitchen</h1>
         <div className="flex items-center gap-3 text-sm text-gray-500">
           <span>{staff.role}</span>
+
+          {staff.role === "OWNER" && (
+            <Link href={`/kitchen/${slug}/team`} className="underline">
+              Team
+            </Link>
+          )}
+          
           <SignOutButton />
         </div>
       </div>

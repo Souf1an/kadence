@@ -21,7 +21,7 @@ async function Redirector() {
     include: { restaurant: true },
   });
   if (!membership) {
-    return <p className="p-6">Your account isn&apos;t assigned to a restaurant yet.</p>;
+    return <p className="p-6">Your account isn&#39;t assigned to a restaurant yet.</p>;
   }
   redirect(`/kitchen/${membership.restaurant.slug}`);
 }
