@@ -24,3 +24,7 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+[dir="rtl"] body {
+  font-family: var(--font-arabic), var(--font-geist-sans), sans-serif;
+}

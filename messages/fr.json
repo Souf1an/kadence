@@ -1,0 +1,12 @@
+{
+  "Menu": {
+    "table": "Table {number}",
+    "loading": "Chargement du menu…",
+    "addOne": "Ajouter {name}",
+    "removeOne": "Retirer {name}",
+    "cartSummary": "{count, plural, one {# article} other {# articles}} · {total}",
+    "placeOrder": "Commander",
+    "sending": "Envoi…",
+    "orderSent": "Commande envoyée ! Réf. : {ref}"
+  }
+}

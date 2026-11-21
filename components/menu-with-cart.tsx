@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { placeOrder } from "@/lib/place-order";
 import { formatPrice } from "@/lib/format";
+import { useLocale, useTranslations } from "next-intl";
 
 export type MenuCategory = {
   id: string;
@@ -23,6 +24,8 @@ type Props = {
 };
 
 export function MenuWithCart({ slug, tableNumber, currency, categories }: Props) {
+  const t = useTranslations("Menu");
+  const locale = useLocale();
   const [cart, setCart] = useState<Record<string, number>>({});
 
   const [pending, startTransition] = useTransition();
@@ -37,7 +40,7 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
       });
       if (result.ok) {
         setCart({});
-        setMessage({ ok: true, text: `Order sent! Ref: ${result.orderId.slice(-6)}` });
+        setMessage({ ok: true, text: t("orderSent", { ref: result.orderId.slice(-6) }) });
       } else {
         setMessage({ ok: false, text: result.error });
       }
@@ -72,11 +75,11 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
                   {item.description && (
                     <p className="text-sm text-gray-500">{item.description}</p>
                   )}
-                  <p className="text-sm">{formatPrice(item.price, currency)}</p>
+                  <p className="text-sm">{formatPrice(item.price, currency, locale)}</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <button
-                    aria-label={`Remove one ${item.name}`}
+                    aria-label={t("removeOne", { name: item.name })}
                     className="h-8 w-8 rounded-full border"
                     onClick={() => change(item.id, -1)}
                     disabled={(cart[item.id] ?? 0) === 0}
@@ -110,14 +113,14 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
         <div className="fixed inset-x-0 bottom-0 border-t bg-white p-4">
           <div className="mx-auto flex max-w-xl items-center justify-between">
             <span>
-              {count} item{count > 1 ? "s" : ""} · {formatPrice(total, currency)}
+              {t("cartSummary", { count, total: formatPrice(total, currency, locale) })}
             </span>
             <button
               className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50"
               onClick={submit}
               disabled={pending}
             >
-              {pending ? "Sending…" : "Place order"}
+              {pending ? t("sending") : t("placeOrder")}
             </button>
           </div>
         </div>

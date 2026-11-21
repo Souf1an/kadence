@@ -2,13 +2,16 @@ import { MenuWithCart } from "@/components/menu-with-cart";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
+import { getTranslations } from "next-intl/server";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
 type Params = Promise<{ slug: string; table: string }>;
 
-export default function MenuPage({ params }: { params: Params }) {
+export default async function MenuPage({ params }: { params: Params }) {
+  const t = await getTranslations("Menu");
   return (
     <main className="mx-auto max-w-xl p-6">
-      <Suspense fallback={<p className="text-gray-500">Loading menu…</p>}>
+      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
         <Menu params={params} />
       </Suspense>
     </main>
@@ -17,6 +20,7 @@ export default function MenuPage({ params }: { params: Params }) {
 
 async function Menu({ params }: { params: Params }) {
   const { slug, table } = await params;
+  const t = await getTranslations("Menu");
   const tableNumber = Number(table);
   if (!Number.isInteger(tableNumber)) notFound();
 
@@ -38,8 +42,9 @@ async function Menu({ params }: { params: Params }) {
   return (
     <>
       <main className="mx-auto max-w-xl p-6">
+        <LanguageSwitcher />
         <h1 className="text-3xl font-bold">{restaurant.name}</h1>
-        <p className="text-gray-500">Table {tableNumber}</p>
+        {t("table", { number: tableNumber })}
 
         <MenuWithCart
           slug={slug}

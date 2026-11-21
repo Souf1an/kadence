@@ -1,0 +1,12 @@
+{
+  "Menu": {
+    "table": "طاولة {number}",
+    "loading": "جارٍ تحميل القائمة…",
+    "addOne": "إضافة {name}",
+    "removeOne": "إزالة {name}",
+    "cartSummary": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {# أطباق} many {# طبقًا} other {# طبق}} · {total}",
+    "placeOrder": "إرسال الطلب",
+    "sending": "جارٍ الإرسال…",
+    "orderSent": "تم إرسال الطلب! المرجع: {ref}"
+  }
+}
