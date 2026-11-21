@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { acceptInvite } from "@/lib/accept-invite";
+import { useTranslations } from "next-intl";
+import { useRouter } from "@/i18n/navigation";
+import { acceptInvite, type AcceptError } from "@/lib/accept-invite";
 import { signIn } from "@/lib/auth-client";
 
 export function AcceptInviteForm({ token, email }: { token: string; email: string }) {
+  const t = useTranslations("Invite");
+  const tErr = useTranslations("Errors");
   const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<AcceptError | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -32,23 +35,21 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
     router.push(res.error ? "/sign-in" : `/kitchen/${result.slug}`);
   }
 
+  const field = "w-full rounded-md border px-3 py-2";
+
   return (
     <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-      <input
-        value={email}
-        readOnly
-        className="w-full rounded-md border bg-gray-100 px-3 py-2"
-      />
-      <input name="name" placeholder="Your name" required className="w-full rounded-md border px-3 py-2" />
-      <input name="password" type="password" placeholder="Password (min 8)" required minLength={8} className="w-full rounded-md border px-3 py-2" />
-      <input name="confirm" type="password" placeholder="Repeat password" required minLength={8} className="w-full rounded-md border px-3 py-2" />
-      {error && <p className="text-red-600">{error}</p>}
+      <input value={email} readOnly dir="ltr" className={`${field} bg-gray-100`} />
+      <input name="name" placeholder={t("name")} required className={field} />
+      <input name="password" type="password" placeholder={t("password")} required minLength={8} className={field} />
+      <input name="confirm" type="password" placeholder={t("confirm")} required minLength={8} className={field} />
+      {error && <p className="text-red-600">{tErr(error)}</p>}
       <button
         type="submit"
         disabled={pending}
         className="w-full rounded-md bg-black px-4 py-2 text-white disabled:opacity-50"
       >
-        {pending ? "Creating account…" : "Create account"}
+        {pending ? t("submitting") : t("submit")}
       </button>
     </form>
   );

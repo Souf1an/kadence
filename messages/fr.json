@@ -8,5 +8,76 @@
     "placeOrder": "Commander",
     "sending": "Envoi…",
     "orderSent": "Commande envoyée ! Réf. : {ref}"
+  },
+  "Roles": { "OWNER": "Propriétaire", "KITCHEN": "Cuisine", "WAITER": "Serveur" },
+  "SignIn": {
+    "title": "Connexion du personnel",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "submit": "Se connecter",
+    "submitting": "Connexion…",
+    "failed": "Échec de la connexion. Vérifiez votre e-mail et votre mot de passe."
+  },
+  "KitchenIndex": {
+    "loading": "Chargement…",
+    "noRestaurant": "Votre compte n'est pas encore rattaché à un restaurant."
+  },
+  "Kitchen": {
+    "loading": "Chargement des commandes…",
+    "title": "{restaurant} · Cuisine",
+    "team": "Équipe",
+    "signOut": "Se déconnecter",
+    "columns": { "PENDING": "Nouvelles", "PREPARING": "En préparation", "READY": "Prêtes" },
+    "actions": {
+      "PENDING": "Lancer la préparation",
+      "PREPARING": "Marquer prête",
+      "READY": "Marquer servie"
+    },
+    "table": "Table {number}",
+    "line": "{quantity} × {name}"
+  },
+  "Team": {
+    "loading": "Chargement de l'équipe…",
+    "title": "{restaurant} · Équipe",
+    "back": "Retour à la cuisine",
+    "members": "Membres",
+    "pending": "Invitations en attente ({count})",
+    "expires": "Expire le {date}",
+    "revoke": "Révoquer",
+    "inviteHeading": "Inviter quelqu'un",
+    "email": "E-mail",
+    "createInvite": "Créer un lien d'invitation",
+    "creating": "Création…",
+    "inviteCreated": "Invitation pour <strong>{email}</strong>. Copiez le lien maintenant : il ne sera plus affiché.",
+    "copy": "Copier le lien"
+  },
+  "Invite": {
+    "loading": "Chargement…",
+    "invalidTitle": "Invitation non valide",
+    "invalidBody": "Ce lien a expiré, a déjà été utilisé ou a été annulé. Demandez-en un nouveau au propriétaire du restaurant.",
+    "joinTitle": "Rejoindre {restaurant}",
+    "invitedAs": "Vous êtes invité(e) en tant que {role, select, OWNER {propriétaire} KITCHEN {membre de la cuisine} WAITER {serveur} other {membre du personnel}}.",
+    "accountExists": "Un compte existe déjà pour {email}. Connectez-vous avec ce compte, puis rouvrez ce lien.",
+    "goSignIn": "Aller à la connexion",
+    "name": "Votre nom",
+    "password": "Mot de passe (8 caractères min.)",
+    "confirm": "Répétez le mot de passe",
+    "submit": "Créer le compte",
+    "submitting": "Création du compte…"
+  },
+  "Errors": {
+    "INVALID_ORDER": "Commande invalide.",
+    "ITEMS_UNAVAILABLE": "Certains articles ne sont plus disponibles. Veuillez actualiser le menu.",
+    "SERVER_ERROR": "Une erreur est survenue. Veuillez réessayer.",
+    "NOT_ALLOWED": "Action non autorisée.",
+    "INVALID_EMAIL": "Saisissez une adresse e-mail valide.",
+    "CHOOSE_ROLE": "Choisissez un rôle.",
+    "ALREADY_MEMBER": "Cette personne fait déjà partie de l'équipe.",
+    "NAME_REQUIRED": "Veuillez saisir votre nom.",
+    "PASSWORD_LENGTH": "Le mot de passe doit contenir de 8 à 128 caractères.",
+    "PASSWORD_MISMATCH": "Les mots de passe ne correspondent pas.",
+    "INVITE_INVALID": "Cette invitation n'est plus valide.",
+    "ACCOUNT_EXISTS": "Un compte existe déjà avec cet e-mail. Connectez-vous, puis rouvrez le lien.",
+    "CREATE_FAILED": "Impossible de créer le compte. Veuillez réessayer."
   }
 }

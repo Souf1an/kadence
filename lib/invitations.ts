@@ -5,9 +5,16 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 
+export type InviteError =
+  | "NOT_ALLOWED"
+  | "INVALID_EMAIL"
+  | "CHOOSE_ROLE"
+  | "ALREADY_MEMBER"
+  | "SERVER_ERROR";
+
 export type InviteState =
   | { ok: true; link: string; email: string }
-  | { ok: false; error: string }
+  | { ok: false; error: InviteError }
   | null;
 
 const INVITE_ROLES = ["KITCHEN", "WAITER"] as const;
@@ -20,22 +27,22 @@ export async function createInvite(
 ): Promise<InviteState> {
   const staff = await getStaffContext(slug);
   if (staff.status !== "ok" || staff.role !== "OWNER") {
-    return { ok: false, error: "Not allowed." };
+    return { ok: false, error: "NOT_ALLOWED" };
   }
 
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const role = INVITE_ROLES.find((r) => r === formData.get("role"));
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return { ok: false, error: "Enter a valid email address." };
+    return { ok: false, error: "INVALID_EMAIL" };
   }
-  if (!role) return { ok: false, error: "Choose a role." };
+  if (!role) return { ok: false, error: "CHOOSE_ROLE" };
 
   try {
     const alreadyMember = await prisma.membership.findFirst({
       where: { restaurantId: staff.restaurant.id, user: { email } },
     });
     if (alreadyMember) {
-      return { ok: false, error: "That person is already on the team." };
+      return { ok: false, error: "ALREADY_MEMBER" };
     }
 
     const token = randomBytes(32).toString("base64url");
@@ -63,7 +70,7 @@ export async function createInvite(
     return { ok: true, email, link: `${base}/invite/${token}` };
   } catch (error) {
     console.error("createInvite failed", error);
-    return { ok: false, error: "Something went wrong. Please try again." };
+    return { ok: false, error: "SERVER_ERROR" };
   }
 }
 

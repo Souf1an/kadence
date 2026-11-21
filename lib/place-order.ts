@@ -2,7 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 
-type Result = { ok: true; orderId: string } | { ok: false; error: string };
+type OrderError = "INVALID_ORDER" | "ITEMS_UNAVAILABLE" | "SERVER_ERROR";
+type Result = { ok: true; orderId: string } | { ok: false; error: OrderError };
 
 type Input = {
   slug: string;
@@ -12,7 +13,7 @@ type Input = {
 
 const MAX_LINES = 30;
 const MAX_QUANTITY = 20;
-const INVALID: Result = { ok: false, error: "Invalid order." };
+const INVALID: Result = { ok: false, error: "INVALID_ORDER" };
 
 export async function placeOrder(input: Input): Promise<Result> {
   if (
@@ -69,7 +70,7 @@ export async function placeOrder(input: Input): Promise<Result> {
     if (menuItems.length !== wanted.size) {
       return {
         ok: false,
-        error: "Some items are no longer available. Please refresh the menu.",
+        error: "ITEMS_UNAVAILABLE",
       };
     }
 
@@ -91,6 +92,6 @@ export async function placeOrder(input: Input): Promise<Result> {
     return { ok: true, orderId: order.id };
   } catch (error) {
     console.error("placeOrder failed", error);
-    return { ok: false, error: "Something went wrong. Please try again." };
+    return { ok: false, error: "SERVER_ERROR" };
   }
 }

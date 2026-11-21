@@ -1,9 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { useRouter } from "@/i18n/navigation";
 import { signOut } from "@/lib/auth-client";
 
 export function SignOutButton() {
+  const t = useTranslations("Kitchen");
   const router = useRouter();
   return (
     <button
@@ -13,7 +15,7 @@ export function SignOutButton() {
         router.push("/sign-in");
       }}
     >
-      Sign out
+      {t("signOut")}
     </button>
   );
 }

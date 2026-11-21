@@ -8,5 +8,76 @@
     "placeOrder": "Place order",
     "sending": "Sending…",
     "orderSent": "Order sent! Ref: {ref}"
+  },
+  "Roles": { "OWNER": "Owner", "KITCHEN": "Kitchen", "WAITER": "Waiter" },
+  "SignIn": {
+    "title": "Staff sign-in",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "failed": "Sign-in failed. Check your email and password."
+  },
+  "KitchenIndex": {
+    "loading": "Loading…",
+    "noRestaurant": "Your account isn't assigned to a restaurant yet."
+  },
+  "Kitchen": {
+    "loading": "Loading orders…",
+    "title": "{restaurant} · Kitchen",
+    "team": "Team",
+    "signOut": "Sign out",
+    "columns": { "PENDING": "New", "PREPARING": "Preparing", "READY": "Ready" },
+    "actions": {
+      "PENDING": "Start preparing",
+      "PREPARING": "Mark ready",
+      "READY": "Mark served"
+    },
+    "table": "Table {number}",
+    "line": "{quantity} × {name}"
+  },
+  "Team": {
+    "loading": "Loading team…",
+    "title": "{restaurant} · Team",
+    "back": "Back to kitchen",
+    "members": "Members",
+    "pending": "Pending invites ({count})",
+    "expires": "Expires {date}",
+    "revoke": "Revoke",
+    "inviteHeading": "Invite someone",
+    "email": "Email",
+    "createInvite": "Create invite link",
+    "creating": "Creating…",
+    "inviteCreated": "Invite for <strong>{email}</strong>. Copy the link now; it won't be shown again.",
+    "copy": "Copy link"
+  },
+  "Invite": {
+    "loading": "Loading…",
+    "invalidTitle": "Invitation not valid",
+    "invalidBody": "This link has expired, was already used, or was cancelled. Ask the restaurant owner for a new one.",
+    "joinTitle": "Join {restaurant}",
+    "invitedAs": "You've been invited as {role, select, OWNER {an owner} KITCHEN {kitchen staff} WAITER {a waiter} other {staff}}.",
+    "accountExists": "An account for {email} already exists. Sign in with it, then open this link again.",
+    "goSignIn": "Go to sign-in",
+    "name": "Your name",
+    "password": "Password (min 8)",
+    "confirm": "Repeat password",
+    "submit": "Create account",
+    "submitting": "Creating account…"
+  },
+  "Errors": {
+    "INVALID_ORDER": "Invalid order.",
+    "ITEMS_UNAVAILABLE": "Some items are no longer available. Please refresh the menu.",
+    "SERVER_ERROR": "Something went wrong. Please try again.",
+    "NOT_ALLOWED": "Not allowed.",
+    "INVALID_EMAIL": "Enter a valid email address.",
+    "CHOOSE_ROLE": "Choose a role.",
+    "ALREADY_MEMBER": "That person is already on the team.",
+    "NAME_REQUIRED": "Please enter your name.",
+    "PASSWORD_LENGTH": "Password must be 8 to 128 characters.",
+    "PASSWORD_MISMATCH": "The passwords don't match.",
+    "INVITE_INVALID": "This invitation is no longer valid.",
+    "ACCOUNT_EXISTS": "An account with this email already exists. Sign in, then open the link again.",
+    "CREATE_FAILED": "Could not create the account. Please try again."
   }
 }

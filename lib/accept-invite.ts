@@ -6,23 +6,31 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findValidInvitation } from "@/lib/invite-token";
 
+export type AcceptError =
+  | "NAME_REQUIRED"
+  | "PASSWORD_LENGTH"
+  | "PASSWORD_MISMATCH"
+  | "INVITE_INVALID"
+  | "ACCOUNT_EXISTS"
+  | "CREATE_FAILED";
+
 export type AcceptResult =
   | { ok: true; email: string; slug: string }
-  | { ok: false; error: string };
+  | { ok: false; error: AcceptError };
 
-const INVALID = "This invitation is no longer valid.";
-const fail = (error: string): AcceptResult => ({ ok: false, error });
+const INVALID = "INVITE_INVALID" as const;
+const fail = (error: AcceptError): AcceptResult => ({ ok: false, error });
 
 export async function acceptInvite(token: string, formData: FormData): Promise<AcceptResult> {
   const name = String(formData.get("name") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
 
-  if (name.length < 2 || name.length > 80) return fail("Please enter your name.");
+  if (name.length < 2 || name.length > 80) return fail("NAME_REQUIRED");
   if (password.length < 8 || password.length > 128) {
-    return fail("Password must be 8 to 128 characters.");
+    return fail("PASSWORD_LENGTH");
   }
-  if (password !== confirm) return fail("The passwords don't match.");
+  if (password !== confirm) return fail("PASSWORD_MISMATCH");
 
   const invitation = await findValidInvitation(token);
   if (!invitation) return fail(INVALID);
@@ -32,7 +40,7 @@ export async function acceptInvite(token: string, formData: FormData): Promise<A
     select: { id: true },
   });
   if (existing) {
-    return fail("An account with this email already exists. Sign in, then open the link again.");
+    return fail("ACCOUNT_EXISTS");
   }
 
   // Claim the invitation atomically: only one request can win.
@@ -69,7 +77,7 @@ export async function acceptInvite(token: string, formData: FormData): Promise<A
       where: { id: invitation.id },
       data: { acceptedAt: null },
     });
-    return fail("Could not create the account. Please try again.");
+    return fail("CREATE_FAILED");
   }
 }
 

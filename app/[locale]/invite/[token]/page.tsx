@@ -1,54 +1,60 @@
-import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { connection } from "next/server";
+import { getTranslations } from "next-intl/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findValidInvitation } from "@/lib/invite-token";
 import { joinInvite } from "@/lib/accept-invite";
 import { AcceptInviteForm } from "@/components/accept-invite-form";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
 type Params = Promise<{ token: string }>;
 
-const ROLE_LABEL = {
-  OWNER: "an owner",
-  KITCHEN: "kitchen staff",
-  WAITER: "a waiter",
-} as const;
-
-export default function InvitePage({ params }: { params: Params }) {
+export default async function InvitePage({ params }: { params: Params }) {
+  const t = await getTranslations("Invite");
   return (
     <main className="mx-auto max-w-sm p-6">
-      <Suspense fallback={<p className="text-gray-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
         <Invite params={params} />
       </Suspense>
     </main>
   );
 }
 
-async function Invite({ params }: { params: Params }) {
+function Invite({ params }: { params: Params }) {
+  return (
+    <>
+      <div className="mb-6">
+        <LanguageSwitcher />
+      </div>
+      <InviteBody params={params} />
+    </>
+  );
+}
+
+async function InviteBody({ params }: { params: Params }) {
   const { token } = await params;
   await connection();
+  const t = await getTranslations("Invite");
   const invitation = await findValidInvitation(token);
 
   if (!invitation) {
     return (
       <>
-        <h1 className="text-2xl font-bold">Invitation not valid</h1>
-        <p className="mt-2 text-gray-600">
-          This link has expired, was already used, or was cancelled. Ask the
-          restaurant owner for a new one.
-        </p>
+        <h1 className="text-2xl font-bold">{t("invalidTitle")}</h1>
+        <p className="mt-2 text-gray-600">{t("invalidBody")}</p>
       </>
     );
   }
 
   const heading = (
     <>
-      <h1 className="text-2xl font-bold">Join {invitation.restaurant.name}</h1>
-      <p className="mt-2 text-gray-600">
-        You&#39;ve been invited as {ROLE_LABEL[invitation.role]}.
-      </p>
+      <h1 className="text-2xl font-bold">
+        {t("joinTitle", { restaurant: invitation.restaurant.name })}
+      </h1>
+      <p className="mt-2 text-gray-600">{t("invitedAs", { role: invitation.role })}</p>
     </>
   );
 
@@ -74,7 +80,7 @@ async function Invite({ params }: { params: Params }) {
         {heading}
         <form action={joinInvite.bind(null, token)} className="mt-6">
           <button className="w-full rounded-md bg-black px-4 py-2 text-white">
-            Join {invitation.restaurant.name}
+            {t("joinTitle", { restaurant: invitation.restaurant.name })}
           </button>
         </form>
       </>
@@ -84,12 +90,9 @@ async function Invite({ params }: { params: Params }) {
   return (
     <>
       {heading}
-      <p className="mt-4">
-        An account for {invitation.email} already exists. Sign in with it, then
-        open this link again.
-      </p>
+      <p className="mt-4">{t("accountExists", { email: invitation.email })}</p>
       <Link href="/sign-in" className="mt-3 inline-block underline">
-        Go to sign-in
+        {t("goSignIn")}
       </Link>
     </>
   );

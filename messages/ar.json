@@ -4,9 +4,80 @@
     "loading": "جارٍ تحميل القائمة…",
     "addOne": "إضافة {name}",
     "removeOne": "إزالة {name}",
-    "cartSummary": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {# أطباق} many {# طبقًا} other {# طبق}} · {total}",
+    "cartSummary": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {{count} أطباق} many {{count} طبقًا} other {{count} طبق}} · {total}",
     "placeOrder": "إرسال الطلب",
     "sending": "جارٍ الإرسال…",
     "orderSent": "تم إرسال الطلب! المرجع: {ref}"
+  },
+  "Roles": { "OWNER": "المالك", "KITCHEN": "المطبخ", "WAITER": "النادل" },
+  "SignIn": {
+    "title": "تسجيل دخول الموظفين",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "submit": "تسجيل الدخول",
+    "submitting": "جارٍ تسجيل الدخول…",
+    "failed": "فشل تسجيل الدخول. تحقق من بريدك الإلكتروني وكلمة المرور."
+  },
+  "KitchenIndex": {
+    "loading": "جارٍ التحميل…",
+    "noRestaurant": "لم يتم ربط حسابك بأي مطعم بعد."
+  },
+  "Kitchen": {
+    "loading": "جارٍ تحميل الطلبات…",
+    "title": "{restaurant} · المطبخ",
+    "team": "الفريق",
+    "signOut": "تسجيل الخروج",
+    "columns": { "PENDING": "جديدة", "PREPARING": "قيد التحضير", "READY": "جاهزة" },
+    "actions": {
+      "PENDING": "بدء التحضير",
+      "PREPARING": "تحديد كجاهز",
+      "READY": "تحديد كمُقدَّم"
+    },
+    "table": "طاولة {number}",
+    "line": "{quantity} × {name}"
+  },
+  "Team": {
+    "loading": "جارٍ تحميل الفريق…",
+    "title": "{restaurant} · الفريق",
+    "back": "العودة إلى المطبخ",
+    "members": "الأعضاء",
+    "pending": "الدعوات المعلّقة ({count})",
+    "expires": "تنتهي في {date}",
+    "revoke": "إلغاء",
+    "inviteHeading": "دعوة شخص",
+    "email": "البريد الإلكتروني",
+    "createInvite": "إنشاء رابط دعوة",
+    "creating": "جارٍ الإنشاء…",
+    "inviteCreated": "دعوة إلى <strong>{email}</strong>. انسخ الرابط الآن؛ لن يظهر مرة أخرى.",
+    "copy": "نسخ الرابط"
+  },
+  "Invite": {
+    "loading": "جارٍ التحميل…",
+    "invalidTitle": "الدعوة غير صالحة",
+    "invalidBody": "انتهت صلاحية هذا الرابط أو تم استخدامه أو إلغاؤه. اطلب رابطًا جديدًا من صاحب المطعم.",
+    "joinTitle": "الانضمام إلى {restaurant}",
+    "invitedAs": "تمت دعوتك بصفتك {role, select, OWNER {مالكًا} KITCHEN {من طاقم المطبخ} WAITER {نادلًا} other {من الموظفين}}.",
+    "accountExists": "يوجد حساب لـ {email} بالفعل. سجّل الدخول به ثم افتح هذا الرابط مرة أخرى.",
+    "goSignIn": "الذهاب إلى تسجيل الدخول",
+    "name": "اسمك",
+    "password": "كلمة المرور (8 أحرف على الأقل)",
+    "confirm": "أعد كتابة كلمة المرور",
+    "submit": "إنشاء الحساب",
+    "submitting": "جارٍ إنشاء الحساب…"
+  },
+  "Errors": {
+    "INVALID_ORDER": "طلب غير صالح.",
+    "ITEMS_UNAVAILABLE": "بعض الأصناف لم تعد متوفرة. يرجى تحديث القائمة.",
+    "SERVER_ERROR": "حدث خطأ ما. يرجى المحاولة مرة أخرى.",
+    "NOT_ALLOWED": "غير مسموح.",
+    "INVALID_EMAIL": "أدخل عنوان بريد إلكتروني صالحًا.",
+    "CHOOSE_ROLE": "اختر دورًا.",
+    "ALREADY_MEMBER": "هذا الشخص عضو في الفريق بالفعل.",
+    "NAME_REQUIRED": "يرجى إدخال اسمك.",
+    "PASSWORD_LENGTH": "يجب أن تتكون كلمة المرور من 8 إلى 128 حرفًا.",
+    "PASSWORD_MISMATCH": "كلمتا المرور غير متطابقتين.",
+    "INVITE_INVALID": "لم تعد هذه الدعوة صالحة.",
+    "ACCOUNT_EXISTS": "يوجد حساب بهذا البريد الإلكتروني بالفعل. سجّل الدخول ثم افتح الرابط مرة أخرى.",
+    "CREATE_FAILED": "تعذّر إنشاء الحساب. يرجى المحاولة مرة أخرى."
   }
 }

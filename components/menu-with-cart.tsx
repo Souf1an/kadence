@@ -25,6 +25,7 @@ type Props = {
 
 export function MenuWithCart({ slug, tableNumber, currency, categories }: Props) {
   const t = useTranslations("Menu");
+  const tErr = useTranslations("Errors");
   const locale = useLocale();
   const [cart, setCart] = useState<Record<string, number>>({});
 
@@ -42,7 +43,7 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
         setCart({});
         setMessage({ ok: true, text: t("orderSent", { ref: result.orderId.slice(-6) }) });
       } else {
-        setMessage({ ok: false, text: result.error });
+        setMessage({ ok: false, text: tErr(result.error) });
       }
     });
   }
