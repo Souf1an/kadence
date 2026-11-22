@@ -1,0 +1,197 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { prisma } from "@/lib/prisma";
+import { routing } from "@/i18n/routing";
+import { getOwnerContext } from "@/lib/staff";
+import { parsePrice } from "@/lib/price";
+
+export type DishError =
+  | "NOT_ALLOWED"
+  | "NAME_EMPTY"
+  | "NAME_TOO_LONG"
+  | "NAME_TAKEN"
+  | "NOT_FOUND"
+  | "PRICE_INVALID"
+  | "DESCRIPTION_TOO_LONG"
+  | "CATEGORY_INVALID"
+  | "TRANSLATION_NAME_REQUIRED"
+  | "SERVER_ERROR";
+
+export type DishState = { ok: true } | { ok: false; error: DishError } | null;
+
+const MAX_NAME = 80;
+const MAX_DESC = 500;
+const clean = (v: FormDataEntryValue | null) => String(v ?? "").trim();
+const fail = (error: DishError): DishState => ({ ok: false, error });
+const refresh = () => revalidatePath("/[locale]/kitchen/[slug]/menu", "page");
+
+export async function saveDish(
+  slug: string,
+  itemId: string | null,
+  _prev: DishState,
+  formData: FormData,
+): Promise<DishState> {
+  const staff = await getOwnerContext(slug);
+  if (!staff) return fail("NOT_ALLOWED");
+  const restaurantId = staff.restaurant.id;
+
+  const name = clean(formData.get("name"));
+  if (!name) return fail("NAME_EMPTY");
+  const price = parsePrice(clean(formData.get("price")));
+  if (price === null) return fail("PRICE_INVALID");
+
+  const description = clean(formData.get("description"));
+  const categoryId = clean(formData.get("categoryId"));
+  const isAvailable = formData.get("isAvailable") === "on";
+
+  const translations = routing.locales.map((locale) => ({
+    locale,
+    name: clean(formData.get(`tr_name_${locale}`)),
+    description: clean(formData.get(`tr_desc_${locale}`)),
+  }));
+
+  if ([name, ...translations.map((x) => x.name)].some((v) => v.length > MAX_NAME)) {
+    return fail("NAME_TOO_LONG");
+  }
+  if ([description, ...translations.map((x) => x.description)].some((v) => v.length > MAX_DESC)) {
+    return fail("DESCRIPTION_TOO_LONG");
+  }
+  if (translations.some((x) => x.description && !x.name)) {
+    return fail("TRANSLATION_NAME_REQUIRED");
+  }
+
+  try {
+    const category = await prisma.category.findFirst({
+      where: { id: categoryId, restaurantId },
+      select: { id: true },
+    });
+    if (!category) return fail("CATEGORY_INVALID");
+
+    const existing = itemId
+      ? await prisma.menuItem.findFirst({
+          where: { id: itemId, restaurantId },
+          select: { id: true, categoryId: true },
+        })
+      : null;
+    if (itemId && !existing) return fail("NOT_FOUND");
+
+    const clash = await prisma.menuItem.findFirst({
+      where: { restaurantId, name, ...(itemId ? { NOT: { id: itemId } } : {}) },
+      select: { id: true },
+    });
+    if (clash) return fail("NAME_TAKEN");
+
+    // New dishes, or dishes moved to another category, go to the end of the list.
+    const needsNewOrder = !existing || existing.categoryId !== categoryId;
+    let sortOrder = 0;
+    if (needsNewOrder) {
+      const last = await prisma.menuItem.aggregate({
+        where: { categoryId },
+        _max: { sortOrder: true },
+      });
+      sortOrder = (last._max.sortOrder ?? 0) + 1;
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const data = {
+        name,
+        price,
+        description: description || null,
+        isAvailable,
+        categoryId,
+      };
+
+      const item = existing
+        ? await tx.menuItem.update({
+            where: { id: existing.id },
+            data: needsNewOrder ? { ...data, sortOrder } : data,
+          })
+        : await tx.menuItem.create({ data: { ...data, sortOrder, restaurantId } });
+
+      for (const tr of translations) {
+        if (tr.name) {
+          await tx.menuItemTranslation.upsert({
+            where: { menuItemId_locale: { menuItemId: item.id, locale: tr.locale } },
+            update: { name: tr.name, description: tr.description || null },
+            create: {
+              menuItemId: item.id,
+              locale: tr.locale,
+              name: tr.name,
+              description: tr.description || null,
+            },
+          });
+        } else {
+          await tx.menuItemTranslation.deleteMany({
+            where: { menuItemId: item.id, locale: tr.locale },
+          });
+        }
+      }
+    });
+
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    console.error("saveDish failed", error);
+    return fail("SERVER_ERROR");
+  }
+}
+
+export async function setAvailability(
+  slug: string,
+  itemId: string,
+  available: boolean,
+): Promise<void> {
+  const staff = await getOwnerContext(slug);
+  if (!staff) return;
+  await prisma.menuItem.updateMany({
+    where: { id: itemId, restaurantId: staff.restaurant.id },
+    data: { isAvailable: available },
+  });
+  refresh();
+}
+
+export async function moveItem(
+  slug: string,
+  itemId: string,
+  direction: "up" | "down",
+): Promise<void> {
+  const staff = await getOwnerContext(slug);
+  if (!staff) return;
+  const restaurantId = staff.restaurant.id;
+
+  const item = await prisma.menuItem.findFirst({
+    where: { id: itemId, restaurantId },
+    select: { categoryId: true },
+  });
+  if (!item) return;
+
+  const list = await prisma.menuItem.findMany({
+    where: { categoryId: item.categoryId, restaurantId },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true },
+  });
+
+  const from = list.findIndex((i) => i.id === itemId);
+  const to = direction === "up" ? from - 1 : from + 1;
+  if (from < 0 || to < 0 || to >= list.length) return;
+
+  [list[from], list[to]] = [list[to], list[from]];
+
+  await prisma.$transaction(
+    list.map((i, index) =>
+      prisma.menuItem.update({ where: { id: i.id }, data: { sortOrder: index } }),
+    ),
+  );
+  refresh();
+}
+
+export async function deleteItem(slug: string, itemId: string): Promise<void> {
+  const staff = await getOwnerContext(slug);
+  if (!staff) return;
+  // Order lines keep their copied name and price; their link to the dish is cleared.
+  await prisma.menuItem.deleteMany({
+    where: { id: itemId, restaurantId: staff.restaurant.id },
+  });
+  refresh();
+}

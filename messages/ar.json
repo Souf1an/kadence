@@ -91,7 +91,11 @@
     "NAME_EMPTY": "أدخل اسمًا.",
     "NAME_TOO_LONG": "الاسم طويل جدًا (80 حرفًا كحد أقصى).",
     "NAME_TAKEN": "هذا الاسم مستخدم بالفعل.",
-    "NOT_FOUND": "لم يعد هذا العنصر موجودًا. حدّث الصفحة."
+    "NOT_FOUND": "لم يعد هذا العنصر موجودًا. حدّث الصفحة.",
+    "PRICE_INVALID": "أدخل سعرًا مثل 70 أو 70.50.",
+    "DESCRIPTION_TOO_LONG": "الوصف طويل جدًا (500 حرف كحد أقصى).",
+    "CATEGORY_INVALID": "اختر فئة صالحة.",
+    "TRANSLATION_NAME_REQUIRED": "الوصف المترجم يحتاج إلى اسم مترجم أيضًا."
   },
   "MenuEditor": {
     "loading": "جارٍ تحميل القائمة…",
@@ -110,6 +114,20 @@
     "addCategory": "إضافة الفئة",
     "save": "حفظ التغييرات",
     "saving": "جارٍ الحفظ…",
-    "saved": "تم الحفظ."
+    "saved": "تم الحفظ.",
+    "dishes": "الأطباق",
+    "noDishes": "لا توجد أطباق بعد.",
+    "addDish": "إضافة طبق",
+    "addDishSubmit": "إضافة الطبق",
+    "dishName": "الاسم الافتراضي",
+    "price": "السعر ({currency})",
+    "description": "الوصف (يظهر للزبائن)",
+    "category": "الفئة",
+    "available": "متاح للطلب",
+    "soldOut": "نفدت الكمية",
+    "markSoldOut": "تحديد كنافد",
+    "markAvailable": "تحديد كمتاح",
+    "translationName": "{language}: الاسم",
+    "translationDescription": "{language}: الوصف"
   }
 }

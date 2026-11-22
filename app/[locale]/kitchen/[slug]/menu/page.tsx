@@ -1,11 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
+import { formatPrice } from "@/lib/format";
 import { deleteCategory, moveCategory } from "@/lib/menu-categories";
+import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
+import { DishForm } from "@/components/dish-form";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
 type Params = Promise<{ slug: string }>;
@@ -23,18 +26,27 @@ export default async function MenuEditorPage({ params }: { params: Params }) {
 
 async function MenuEditor({ params }: { params: Params }) {
   const { slug } = await params;
-  const t = await getTranslations("MenuEditor");
+  const [t, locale] = await Promise.all([getTranslations("MenuEditor"), getLocale()]);
 
   const staff = await getStaffContext(slug);
   if (staff.status === "anonymous") redirect("/sign-in");
   if (staff.status === "forbidden" || staff.role !== "OWNER") notFound();
 
+  const currency = staff.restaurant.currency;
+
   const categories = await prisma.category.findMany({
     where: { restaurantId: staff.restaurant.id },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { translations: true, _count: { select: { items: true } } },
+    include: {
+      translations: true,
+      items: {
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+        include: { translations: true },
+      },
+    },
   });
 
+  const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
   const button = "rounded-md border px-3 py-1 text-sm disabled:opacity-30";
 
   return (
@@ -55,14 +67,14 @@ async function MenuEditor({ params }: { params: Params }) {
         <h2 className="font-semibold">{t("categories")}</h2>
         {categories.length === 0 && <p className="mt-3 text-gray-500">{t("empty")}</p>}
 
-        <ul className="mt-3 space-y-3">
+        <ul className="mt-3 space-y-4">
           {categories.map((c, index) => (
             <li key={c.id} className="rounded-xl border p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">{c.name}</p>
                   <p className="text-xs text-gray-500">
-                    {t("itemCount", { count: c._count.items })}
+                    {t("itemCount", { count: c.items.length })}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -80,7 +92,7 @@ async function MenuEditor({ params }: { params: Params }) {
                       ↓
                     </button>
                   </form>
-                  {c._count.items === 0 && (
+                  {c.items.length === 0 && (
                     <form action={deleteCategory.bind(null, slug, c.id)}>
                       <button className={button}>{t("delete")}</button>
                     </form>
@@ -103,6 +115,97 @@ async function MenuEditor({ params }: { params: Params }) {
                   />
                 </div>
               </details>
+
+              <div className="mt-5 border-t pt-4">
+                <h3 className="text-sm font-semibold">{t("dishes")}</h3>
+                {c.items.length === 0 && (
+                  <p className="mt-2 text-sm text-gray-500">{t("noDishes")}</p>
+                )}
+
+                <ul className="mt-2 space-y-3">
+                  {c.items.map((item, i) => (
+                    <li key={item.id} className="rounded-lg border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="font-medium">
+                            {item.name}
+                            {!item.isAvailable && (
+                              <span className="ms-2 rounded bg-gray-200 px-2 py-0.5 text-xs">
+                                {t("soldOut")}
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-sm text-gray-500">
+                            {formatPrice(item.price, currency, locale)}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <form action={setAvailability.bind(null, slug, item.id, !item.isAvailable)}>
+                            <button className={button}>
+                              {item.isAvailable ? t("markSoldOut") : t("markAvailable")}
+                            </button>
+                          </form>
+                          <form action={moveItem.bind(null, slug, item.id, "up")}>
+                            <button aria-label={t("moveUp")} disabled={i === 0} className={button}>
+                              ↑
+                            </button>
+                          </form>
+                          <form action={moveItem.bind(null, slug, item.id, "down")}>
+                            <button
+                              aria-label={t("moveDown")}
+                              disabled={i === c.items.length - 1}
+                              className={button}
+                            >
+                              ↓
+                            </button>
+                          </form>
+                          <form action={deleteItem.bind(null, slug, item.id)}>
+                            <button className={button}>{t("delete")}</button>
+                          </form>
+                        </div>
+                      </div>
+
+                      <details className="mt-3">
+                        <summary className="cursor-pointer text-sm underline">{t("edit")}</summary>
+                        <div className="mt-3">
+                          <DishForm
+                            slug={slug}
+                            currency={currency}
+                            categories={categoryOptions}
+                            defaultCategoryId={c.id}
+                            dish={{
+                              id: item.id,
+                              name: item.name,
+                              price: item.price,
+                              description: item.description,
+                              categoryId: item.categoryId,
+                              isAvailable: item.isAvailable,
+                              translations: Object.fromEntries(
+                                item.translations.map((tr) => [
+                                  tr.locale,
+                                  { name: tr.name, description: tr.description ?? "" },
+                                ]),
+                              ),
+                            }}
+                          />
+                        </div>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+
+                <details className="mt-3">
+                  <summary className="cursor-pointer text-sm underline">{t("addDish")}</summary>
+                  <div className="mt-3">
+                    <DishForm
+                      slug={slug}
+                      currency={currency}
+                      categories={categoryOptions}
+                      defaultCategoryId={c.id}
+                    />
+                  </div>
+                </details>
+              </div>
             </li>
           ))}
         </ul>

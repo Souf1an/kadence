@@ -56,6 +56,7 @@ model Category {
 model MenuItem {
   id           String                @id @default(cuid())
   name         String
+  sortOrder    Int                   @default(0)
   description  String?
   price        Int
   isAvailable  Boolean               @default(true)

@@ -34,7 +34,7 @@ async function Menu({ params }: { params: Params }) {
           translations: { where: { locale } },
           items: {
             where: { isAvailable: true },
-            orderBy: { name: "asc" },
+            orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
             include: { translations: { where: { locale } } },
           },
         },

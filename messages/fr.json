@@ -91,7 +91,11 @@
     "NAME_EMPTY": "Saisissez un nom.",
     "NAME_TOO_LONG": "Ce nom est trop long (80 caractères max.).",
     "NAME_TAKEN": "Ce nom est déjà utilisé.",
-    "NOT_FOUND": "Cet élément n'existe plus. Actualisez la page."
+    "NOT_FOUND": "Cet élément n'existe plus. Actualisez la page.",
+    "PRICE_INVALID": "Saisissez un prix comme 70 ou 70,50.",
+    "DESCRIPTION_TOO_LONG": "La description est trop longue (500 caractères max.).",
+    "CATEGORY_INVALID": "Choisissez une catégorie valide.",
+    "TRANSLATION_NAME_REQUIRED": "Une description traduite nécessite aussi un nom traduit."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -110,6 +114,20 @@
     "addCategory": "Ajouter la catégorie",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
-    "saved": "Enregistré."
+    "saved": "Enregistré.",
+    "dishes": "Plats",
+    "noDishes": "Aucun plat pour l'instant.",
+    "addDish": "Ajouter un plat",
+    "addDishSubmit": "Ajouter le plat",
+    "dishName": "Nom par défaut",
+    "price": "Prix ({currency})",
+    "description": "Description (visible par les clients)",
+    "category": "Catégorie",
+    "available": "Disponible à la commande",
+    "soldOut": "Épuisé",
+    "markSoldOut": "Marquer épuisé",
+    "markAvailable": "Marquer disponible",
+    "translationName": "{language} : nom",
+    "translationDescription": "{language} : description"
   }
 }
