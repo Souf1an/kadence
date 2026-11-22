@@ -41,28 +41,30 @@ model DiningTable {
 }
 
 model Category {
-  id           String     @id @default(cuid())
+  id           String                @id @default(cuid())
   name         String
-  sortOrder    Int        @default(0)
+  sortOrder    Int                   @default(0)
   restaurantId String
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
+  restaurant   Restaurant            @relation(fields: [restaurantId], references: [id])
   items        MenuItem[]
+  translations CategoryTranslation[]
 
   @@unique([restaurantId, name])
   @@index([restaurantId])
 }
 
 model MenuItem {
-  id           String      @id @default(cuid())
+  id           String                @id @default(cuid())
   name         String
   description  String?
   price        Int
-  isAvailable  Boolean     @default(true)
+  isAvailable  Boolean               @default(true)
   restaurantId String
-  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
+  restaurant   Restaurant            @relation(fields: [restaurantId], references: [id])
   categoryId   String
-  category     Category    @relation(fields: [categoryId], references: [id])
+  category     Category              @relation(fields: [categoryId], references: [id])
   orderItems   OrderItem[]
+  translations MenuItemTranslation[]
 
   @@unique([restaurantId, name])
   @@index([restaurantId])
@@ -103,7 +105,7 @@ model OrderItem {
 }
 
 model User {
-  id            String    @id
+  id            String       @id
   name          String
   email         String
   emailVerified Boolean
@@ -112,11 +114,11 @@ model User {
   updatedAt     DateTime
   sessions      Session[]
   accounts      Account[]
+  memberships   Membership[]
+  invitations   Invitation[]
 
   @@unique([email])
   @@map("user")
-  memberships Membership[]
-  invitations Invitation[]
 }
 
 model Session {
@@ -197,4 +199,25 @@ model Invitation {
 
   @@index([restaurantId])
   @@index([email])
+}
+
+model CategoryTranslation {
+  id         String   @id @default(cuid())
+  locale     String
+  name       String
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([categoryId, locale])
+}
+
+model MenuItemTranslation {
+  id          String   @id @default(cuid())
+  locale      String
+  name        String
+  description String?
+  menuItemId  String
+  menuItem    MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, locale])
 }
