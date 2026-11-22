@@ -19,3 +19,8 @@ export async function getStaffContext(slug: string) {
     role: membership.role,
   };
 }
+
+export async function getOwnerContext(slug: string) {
+  const staff = await getStaffContext(slug);
+  return staff.status === "ok" && staff.role === "OWNER" ? staff : null;
+}

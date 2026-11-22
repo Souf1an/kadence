@@ -9,7 +9,11 @@
     "sending": "Envoi…",
     "orderSent": "Commande envoyée ! Réf. : {ref}"
   },
-  "Roles": { "OWNER": "Propriétaire", "KITCHEN": "Cuisine", "WAITER": "Serveur" },
+  "Roles": {
+    "OWNER": "Propriétaire",
+    "KITCHEN": "Cuisine",
+    "WAITER": "Serveur"
+  },
   "SignIn": {
     "title": "Connexion du personnel",
     "email": "E-mail",
@@ -25,9 +29,14 @@
   "Kitchen": {
     "loading": "Chargement des commandes…",
     "title": "{restaurant} · Cuisine",
+    "menu": "Menu",
     "team": "Équipe",
     "signOut": "Se déconnecter",
-    "columns": { "PENDING": "Nouvelles", "PREPARING": "En préparation", "READY": "Prêtes" },
+    "columns": {
+      "PENDING": "Nouvelles",
+      "PREPARING": "En préparation",
+      "READY": "Prêtes"
+    },
     "actions": {
       "PENDING": "Lancer la préparation",
       "PREPARING": "Marquer prête",
@@ -78,6 +87,29 @@
     "PASSWORD_MISMATCH": "Les mots de passe ne correspondent pas.",
     "INVITE_INVALID": "Cette invitation n'est plus valide.",
     "ACCOUNT_EXISTS": "Un compte existe déjà avec cet e-mail. Connectez-vous, puis rouvrez le lien.",
-    "CREATE_FAILED": "Impossible de créer le compte. Veuillez réessayer."
+    "CREATE_FAILED": "Impossible de créer le compte. Veuillez réessayer.",
+    "NAME_EMPTY": "Saisissez un nom.",
+    "NAME_TOO_LONG": "Ce nom est trop long (80 caractères max.).",
+    "NAME_TAKEN": "Ce nom est déjà utilisé.",
+    "NOT_FOUND": "Cet élément n'existe plus. Actualisez la page."
+  },
+  "MenuEditor": {
+    "loading": "Chargement du menu…",
+    "title": "{restaurant} · Menu",
+    "back": "Retour à la cuisine",
+    "categories": "Catégories",
+    "itemCount": "{count, plural, one {# plat} other {# plats}}",
+    "empty": "Aucune catégorie pour l'instant. Ajoutez la première ci-dessous.",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "addHeading": "Ajouter une catégorie",
+    "defaultName": "Nom par défaut (affiché si une traduction manque)",
+    "translationsHint": "Traductions (laissez vide pour utiliser le nom par défaut)",
+    "addCategory": "Ajouter la catégorie",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré."
   }
 }

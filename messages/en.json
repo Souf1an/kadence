@@ -9,7 +9,11 @@
     "sending": "Sending…",
     "orderSent": "Order sent! Ref: {ref}"
   },
-  "Roles": { "OWNER": "Owner", "KITCHEN": "Kitchen", "WAITER": "Waiter" },
+  "Roles": {
+    "OWNER": "Owner",
+    "KITCHEN": "Kitchen",
+    "WAITER": "Waiter"
+  },
   "SignIn": {
     "title": "Staff sign-in",
     "email": "Email",
@@ -25,9 +29,14 @@
   "Kitchen": {
     "loading": "Loading orders…",
     "title": "{restaurant} · Kitchen",
+    "menu": "Menu",
     "team": "Team",
     "signOut": "Sign out",
-    "columns": { "PENDING": "New", "PREPARING": "Preparing", "READY": "Ready" },
+    "columns": {
+      "PENDING": "New",
+      "PREPARING": "Preparing",
+      "READY": "Ready"
+    },
     "actions": {
       "PENDING": "Start preparing",
       "PREPARING": "Mark ready",
@@ -78,6 +87,29 @@
     "PASSWORD_MISMATCH": "The passwords don't match.",
     "INVITE_INVALID": "This invitation is no longer valid.",
     "ACCOUNT_EXISTS": "An account with this email already exists. Sign in, then open the link again.",
-    "CREATE_FAILED": "Could not create the account. Please try again."
+    "CREATE_FAILED": "Could not create the account. Please try again.",
+    "NAME_EMPTY": "Enter a name.",
+    "NAME_TOO_LONG": "That name is too long (80 characters max).",
+    "NAME_TAKEN": "That name is already used.",
+    "NOT_FOUND": "That item no longer exists. Refresh the page."
+  },
+  "MenuEditor": {
+    "loading": "Loading menu…",
+    "title": "{restaurant} · Menu",
+    "back": "Back to kitchen",
+    "categories": "Categories",
+    "itemCount": "{count, plural, one {# dish} other {# dishes}}",
+    "empty": "No categories yet. Add your first one below.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "addHeading": "Add a category",
+    "defaultName": "Default name (shown when a translation is missing)",
+    "translationsHint": "Translations (leave blank to use the default name)",
+    "addCategory": "Add category",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Saved."
   }
 }

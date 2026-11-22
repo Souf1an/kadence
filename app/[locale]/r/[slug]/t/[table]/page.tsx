@@ -29,7 +29,7 @@ async function Menu({ params }: { params: Params }) {
     include: {
       tables: { where: { number: tableNumber } },
       categories: {
-        orderBy: { sortOrder: "asc" },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
           translations: { where: { locale } },
           items: {
@@ -56,16 +56,18 @@ async function Menu({ params }: { params: Params }) {
         slug={slug}
         tableNumber={tableNumber}
         currency={restaurant.currency}
-        categories={restaurant.categories.map((c) => ({
-          id: c.id,
-          name: c.translations[0]?.name ?? c.name,
-          items: c.items.map((i) => ({
-            id: i.id,
-            name: i.translations[0]?.name ?? i.name,
-            description: i.translations[0]?.description ?? i.description,
-            price: i.price,
-          })),
-        }))}
+        categories={restaurant.categories
+          .filter((c) => c.items.length > 0)
+          .map((c) => ({
+            id: c.id,
+            name: c.translations[0]?.name ?? c.name,
+            items: c.items.map((i) => ({
+              id: i.id,
+              name: i.translations[0]?.name ?? i.name,
+              description: i.translations[0]?.description ?? i.description,
+              price: i.price,
+            })),
+          }))}
       />
     </>
   );

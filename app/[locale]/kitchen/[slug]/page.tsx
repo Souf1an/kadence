@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
@@ -57,9 +57,14 @@ async function Board({ params }: { params: Params }) {
         <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
           <span>{tRoles(staff.role)}</span>
           {staff.role === "OWNER" && (
-            <Link href={`/kitchen/${slug}/team`} className="underline">
-              {t("team")}
-            </Link>
+            <>
+              <Link href={`/kitchen/${slug}/menu`} className="underline">
+                {t("menu")}
+              </Link>
+              <Link href={`/kitchen/${slug}/team`} className="underline">
+                {t("team")}
+              </Link>
+            </>
           )}
           <LanguageSwitcher />
           <SignOutButton />

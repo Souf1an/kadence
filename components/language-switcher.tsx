@@ -3,8 +3,9 @@
 import { useLocale } from "next-intl";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import { LOCALE_LABELS } from "@/lib/locale-labels";
 
-const LABELS = { en: "English", fr: "Français", ar: "العربية" } as const;
+const LABELS = LOCALE_LABELS;
 
 export function LanguageSwitcher() {
   const locale = useLocale();
