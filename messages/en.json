@@ -43,7 +43,8 @@
       "READY": "Mark served"
     },
     "table": "Table {number}",
-    "line": "{quantity} × {name}"
+    "line": "{quantity} × {name}",
+    "recipe": "Recipe"
   },
   "Team": {
     "loading": "Loading team…",
@@ -95,7 +96,8 @@
     "PRICE_INVALID": "Enter a price like 70 or 70.50.",
     "DESCRIPTION_TOO_LONG": "The description is too long (500 characters max).",
     "CATEGORY_INVALID": "Choose a valid category.",
-    "TRANSLATION_NAME_REQUIRED": "A translated description needs a translated name too."
+    "TRANSLATION_NAME_REQUIRED": "A translated description needs a translated name too.",
+    "RECIPE_TOO_LONG": "The recipe notes are too long (4,000 characters max)."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -128,6 +130,8 @@
     "markSoldOut": "Mark sold out",
     "markAvailable": "Mark available",
     "translationName": "{language}: name",
-    "translationDescription": "{language}: description"
+    "translationDescription": "{language}: description",
+    "recipeNotes": "Ingredients & recipe notes (private: customers never see this)",
+    "recipeHint": "Ingredients, quantities, steps. Visible only to you and your kitchen staff. Write it in your staff's language; it isn't translated."
   }
 }

@@ -12,6 +12,7 @@ type Dish = {
   name: string;
   price: number;
   description: string | null;
+  recipeNotes: string | null;
   categoryId: string;
   isAvailable: boolean;
   translations: Record<string, { name: string; description: string }>;
@@ -82,6 +83,18 @@ export function DishForm({ slug, currency, categories, defaultCategoryId, dish }
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="isAvailable" defaultChecked={dish?.isAvailable ?? true} />
         {t("available")}
+      </label>
+
+      <label className="block text-sm">
+        {t("recipeNotes")}
+        <textarea
+          name="recipeNotes"
+          rows={5}
+          maxLength={4000}
+          defaultValue={dish?.recipeNotes ?? ""}
+          className={`${input} bg-amber-50`}
+        />
+        <span className="mt-1 block text-xs text-gray-500">{t("recipeHint")}</span>
       </label>
 
       <fieldset className="space-y-4">

@@ -7,7 +7,7 @@ import { AdvanceButton } from "@/components/advance-button";
 import { KitchenLive } from "@/components/kitchen-live";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { SignOutButton } from "@/components/sign-out-button";
-import { canAdvance } from "@/lib/order-rules";
+import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getStaffContext } from "@/lib/staff";
 
@@ -46,6 +46,24 @@ async function Board({ params }: { params: Params }) {
     orderBy: { createdAt: "asc" },
     include: { table: true, items: true },
   });
+
+  // Recipes are read live from the dish, only for roles allowed to see them.
+  const itemIds = orders
+    .flatMap((o) => o.items.map((i) => i.menuItemId))
+    .filter((id): id is string => id !== null);
+
+  const recipes = new Map<string, string>();
+  if (canSeeRecipes(staff.role) && itemIds.length > 0) {
+    const rows = await prisma.menuItem.findMany({
+      where: {
+        restaurantId: staff.restaurant.id,
+        id: { in: [...new Set(itemIds)] },
+        recipeNotes: { not: null },
+      },
+      select: { id: true, recipeNotes: true },
+    });
+    for (const r of rows) if (r.recipeNotes) recipes.set(r.id, r.recipeNotes);
+  }
 
   return (
     <>
@@ -88,12 +106,25 @@ async function Board({ params }: { params: Params }) {
                         {formatTime(order.createdAt, locale)}
                       </span>
                     </p>
-                    <ul className="mt-2 text-sm">
-                      {order.items.map((item) => (
-                        <li key={item.id}>
-                          {t("line", { quantity: item.quantity, name: item.name })}
-                        </li>
-                      ))}
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {order.items.map((item) => {
+                        const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
+                        return (
+                          <li key={item.id}>
+                            {t("line", { quantity: item.quantity, name: item.name })}
+                            {recipe && (
+                              <details className="mt-1 ms-4">
+                                <summary className="cursor-pointer text-xs text-amber-700 underline">
+                                  {t("recipe")}
+                                </summary>
+                                <p className="mt-1 whitespace-pre-wrap rounded-md bg-amber-50 p-2 text-xs">
+                                  {recipe}
+                                </p>
+                              </details>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                     {canAdvance(staff.role, status) && (
                       <AdvanceButton

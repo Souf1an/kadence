@@ -16,12 +16,14 @@ export type DishError =
   | "DESCRIPTION_TOO_LONG"
   | "CATEGORY_INVALID"
   | "TRANSLATION_NAME_REQUIRED"
+  | "RECIPE_TOO_LONG"
   | "SERVER_ERROR";
 
 export type DishState = { ok: true } | { ok: false; error: DishError } | null;
 
 const MAX_NAME = 80;
 const MAX_DESC = 500;
+const MAX_RECIPE = 4000;
 const clean = (v: FormDataEntryValue | null) => String(v ?? "").trim();
 const fail = (error: DishError): DishState => ({ ok: false, error });
 const refresh = () => revalidatePath("/[locale]/kitchen/[slug]/menu", "page");
@@ -42,6 +44,9 @@ export async function saveDish(
   if (price === null) return fail("PRICE_INVALID");
 
   const description = clean(formData.get("description"));
+  // Private: never shown to customers. Browsers send line breaks as \r\n; count them as one.
+  const recipeNotes = clean(formData.get("recipeNotes")).replace(/\r\n/g, "\n");
+  if (recipeNotes.length > MAX_RECIPE) return fail("RECIPE_TOO_LONG");
   const categoryId = clean(formData.get("categoryId"));
   const isAvailable = formData.get("isAvailable") === "on";
 
@@ -98,6 +103,7 @@ export async function saveDish(
         name,
         price,
         description: description || null,
+        recipeNotes: recipeNotes || null,
         isAvailable,
         categoryId,
       };

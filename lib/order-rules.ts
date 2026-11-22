@@ -13,3 +13,10 @@ export const CAN_ADVANCE = {
 export function canAdvance(role: keyof typeof CAN_ADVANCE, from: string) {
   return (CAN_ADVANCE[role] as readonly string[]).includes(from);
 }
+
+// Private recipe notes: owners and kitchen staff only. Waiters never load them.
+export const RECIPE_ROLES = ["OWNER", "KITCHEN"] as const;
+
+export function canSeeRecipes(role: string) {
+  return (RECIPE_ROLES as readonly string[]).includes(role);
+}

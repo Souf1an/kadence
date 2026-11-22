@@ -43,7 +43,8 @@
       "READY": "تحديد كمُقدَّم"
     },
     "table": "طاولة {number}",
-    "line": "{quantity} × {name}"
+    "line": "{quantity} × {name}",
+    "recipe": "الوصفة"
   },
   "Team": {
     "loading": "جارٍ تحميل الفريق…",
@@ -95,7 +96,8 @@
     "PRICE_INVALID": "أدخل سعرًا مثل 70 أو 70.50.",
     "DESCRIPTION_TOO_LONG": "الوصف طويل جدًا (500 حرف كحد أقصى).",
     "CATEGORY_INVALID": "اختر فئة صالحة.",
-    "TRANSLATION_NAME_REQUIRED": "الوصف المترجم يحتاج إلى اسم مترجم أيضًا."
+    "TRANSLATION_NAME_REQUIRED": "الوصف المترجم يحتاج إلى اسم مترجم أيضًا.",
+    "RECIPE_TOO_LONG": "ملاحظات الوصفة طويلة جدًا (4000 حرف كحد أقصى)."
   },
   "MenuEditor": {
     "loading": "جارٍ تحميل القائمة…",
@@ -128,6 +130,8 @@
     "markSoldOut": "تحديد كنافد",
     "markAvailable": "تحديد كمتاح",
     "translationName": "{language}: الاسم",
-    "translationDescription": "{language}: الوصف"
+    "translationDescription": "{language}: الوصف",
+    "recipeNotes": "المكوّنات وملاحظات الوصفة (خاصة: لا يراها الزبائن أبدًا)",
+    "recipeHint": "المكوّنات والكميات والخطوات. يراها أنت وطاقم المطبخ فقط. اكتبها باللغة التي يستخدمها فريقك؛ لا تتم ترجمتها."
   }
 }

@@ -58,6 +58,7 @@ model MenuItem {
   name         String
   sortOrder    Int                   @default(0)
   description  String?
+  recipeNotes  String?
   price        Int
   isAvailable  Boolean               @default(true)
   restaurantId String

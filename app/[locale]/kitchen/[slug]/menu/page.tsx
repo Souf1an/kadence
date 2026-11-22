@@ -178,6 +178,7 @@ async function MenuEditor({ params }: { params: Params }) {
                               name: item.name,
                               price: item.price,
                               description: item.description,
+                              recipeNotes: item.recipeNotes,
                               categoryId: item.categoryId,
                               isAvailable: item.isAvailable,
                               translations: Object.fromEntries(

@@ -43,7 +43,8 @@
       "READY": "Marquer servie"
     },
     "table": "Table {number}",
-    "line": "{quantity} × {name}"
+    "line": "{quantity} × {name}",
+    "recipe": "Recette"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -95,7 +96,8 @@
     "PRICE_INVALID": "Saisissez un prix comme 70 ou 70,50.",
     "DESCRIPTION_TOO_LONG": "La description est trop longue (500 caractères max.).",
     "CATEGORY_INVALID": "Choisissez une catégorie valide.",
-    "TRANSLATION_NAME_REQUIRED": "Une description traduite nécessite aussi un nom traduit."
+    "TRANSLATION_NAME_REQUIRED": "Une description traduite nécessite aussi un nom traduit.",
+    "RECIPE_TOO_LONG": "Les notes de recette sont trop longues (4 000 caractères max.)."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -128,6 +130,8 @@
     "markSoldOut": "Marquer épuisé",
     "markAvailable": "Marquer disponible",
     "translationName": "{language} : nom",
-    "translationDescription": "{language} : description"
+    "translationDescription": "{language} : description",
+    "recipeNotes": "Ingrédients et notes de recette (privé : jamais visible par les clients)",
+    "recipeHint": "Ingrédients, quantités, étapes. Visible uniquement par vous et votre équipe de cuisine. Écrivez dans la langue de votre équipe ; ce champ n'est pas traduit."
   }
 }

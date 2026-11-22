@@ -32,10 +32,18 @@ async function Menu({ params }: { params: Params }) {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
           translations: { where: { locale } },
+          // Allowlist: list the exact dish columns customers may see.
+          // Never `include` here, or private fields such as recipeNotes would load.
           items: {
             where: { isAvailable: true },
             orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-            include: { translations: { where: { locale } } },
+            select: {
+              id: true,
+              name: true,
+              description: true,
+              price: true,
+              translations: { where: { locale } },
+            },
           },
         },
       },
