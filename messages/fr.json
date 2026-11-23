@@ -97,7 +97,9 @@
     "DESCRIPTION_TOO_LONG": "La description est trop longue (500 caractères max.).",
     "CATEGORY_INVALID": "Choisissez une catégorie valide.",
     "TRANSLATION_NAME_REQUIRED": "Une description traduite nécessite aussi un nom traduit.",
-    "RECIPE_TOO_LONG": "Les notes de recette sont trop longues (4 000 caractères max.)."
+    "RECIPE_TOO_LONG": "Les notes de recette sont trop longues (4 000 caractères max.).",
+    "TOO_MANY_ORDERS": "Cette table a passé trop de commandes. Patientez quelques minutes ou demandez au personnel.",
+    "ORDER_TOO_LARGE": "Cette commande est trop volumineuse. Veuillez la scinder ou demander au personnel."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",

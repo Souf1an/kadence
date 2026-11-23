@@ -102,28 +102,33 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
         </section>
       ))}
 
-      {message && (
-        <p
-          className={`fixed inset-x-0 bottom-0 p-4 text-center text-white ${message.ok ? "bg-green-600" : "bg-red-600"
-            }`}
-        >
-          {message.text}
-        </p>
-      )}
-      {count > 0 && (
-        <div className="fixed inset-x-0 bottom-0 border-t bg-white p-4">
-          <div className="mx-auto flex max-w-xl items-center justify-between">
-            <span>
-              {t("cartSummary", { count, total: formatPrice(total, currency, locale) })}
-            </span>
-            <button
-              className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50"
-              onClick={submit}
-              disabled={pending}
+      {/* One fixed bottom area: the message stacks above the cart bar, so neither covers the other. */}
+      {(message || count > 0) && (
+        <div className="fixed inset-x-0 bottom-0 z-10">
+          {message && (
+            <p
+              role="alert"
+              className={`p-4 text-center text-white ${message.ok ? "bg-green-600" : "bg-red-600"}`}
             >
-              {pending ? t("sending") : t("placeOrder")}
-            </button>
-          </div>
+              {message.text}
+            </p>
+          )}
+          {count > 0 && (
+            <div className="border-t bg-white p-4">
+              <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
+                <span>
+                  {t("cartSummary", { count, total: formatPrice(total, currency, locale) })}
+                </span>
+                <button
+                  className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50"
+                  onClick={submit}
+                  disabled={pending}
+                >
+                  {pending ? t("sending") : t("placeOrder")}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>

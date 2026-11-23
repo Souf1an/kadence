@@ -97,7 +97,9 @@
     "DESCRIPTION_TOO_LONG": "The description is too long (500 characters max).",
     "CATEGORY_INVALID": "Choose a valid category.",
     "TRANSLATION_NAME_REQUIRED": "A translated description needs a translated name too.",
-    "RECIPE_TOO_LONG": "The recipe notes are too long (4,000 characters max)."
+    "RECIPE_TOO_LONG": "The recipe notes are too long (4,000 characters max).",
+    "TOO_MANY_ORDERS": "This table has placed too many orders. Please wait a few minutes or ask a member of staff.",
+    "ORDER_TOO_LARGE": "This order is too large. Please split it into smaller orders or ask a member of staff."
   },
   "MenuEditor": {
     "loading": "Loading menu…",

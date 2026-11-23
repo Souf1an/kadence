@@ -93,6 +93,7 @@ model Order {
   items        OrderItem[]
 
   @@index([restaurantId, status, createdAt])
+  @@index([tableId, createdAt])
 }
 
 model OrderItem {

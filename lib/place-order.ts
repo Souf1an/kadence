@@ -1,8 +1,21 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import {
+  HOUR_MS,
+  MAX_ORDERS_PER_TABLE_PER_HOUR,
+  MAX_PENDING_PER_RESTAURANT,
+  MAX_PENDING_PER_TABLE,
+  MAX_TOTAL_QUANTITY,
+  PENDING_WINDOW_MS,
+} from "@/lib/order-limits";
 
-type OrderError = "INVALID_ORDER" | "ITEMS_UNAVAILABLE" | "SERVER_ERROR";
+type OrderError =
+  | "INVALID_ORDER"
+  | "ITEMS_UNAVAILABLE"
+  | "ORDER_TOO_LARGE"
+  | "TOO_MANY_ORDERS"
+  | "SERVER_ERROR";
 type Result = { ok: true; orderId: string } | { ok: false; error: OrderError };
 
 type Input = {
@@ -39,8 +52,14 @@ export async function placeOrder(input: Input): Promise<Result> {
     }
     wanted.set(line.id, (wanted.get(line.id) ?? 0) + line.quantity);
   }
+  let totalQuantity = 0;
   for (const quantity of wanted.values()) {
     if (quantity > MAX_QUANTITY) return INVALID;
+    totalQuantity += quantity;
+  }
+  // Cheap check before touching the database.
+  if (totalQuantity > MAX_TOTAL_QUANTITY) {
+    return { ok: false, error: "ORDER_TOO_LARGE" };
   }
 
   try {
@@ -59,6 +78,41 @@ export async function placeOrder(input: Input): Promise<Result> {
       },
     });
     if (!table) return INVALID;
+
+    // Abuse limits: counted in the database, time-bounded, soft (see lib/order-limits.ts).
+    // The table was looked up inside this restaurant, so table.id is safe to count by.
+    const now = Date.now();
+    const pendingSince = new Date(now - PENDING_WINDOW_MS);
+    const hourSince = new Date(now - HOUR_MS);
+    const [pendingAtTable, ordersAtTableThisHour, pendingAtRestaurant] = await Promise.all([
+      prisma.order.count({
+        where: {
+          restaurantId: restaurant.id,
+          tableId: table.id,
+          status: "PENDING",
+          createdAt: { gte: pendingSince },
+        },
+      }),
+      prisma.order.count({
+        where: { restaurantId: restaurant.id, tableId: table.id, createdAt: { gte: hourSince } },
+      }),
+      prisma.order.count({
+        where: { restaurantId: restaurant.id, status: "PENDING", createdAt: { gte: pendingSince } },
+      }),
+    ]);
+
+    const tripped = [
+      pendingAtTable >= MAX_PENDING_PER_TABLE && "pending-per-table",
+      ordersAtTableThisHour >= MAX_ORDERS_PER_TABLE_PER_HOUR && "orders-per-table-per-hour",
+      pendingAtRestaurant >= MAX_PENDING_PER_RESTAURANT && "pending-per-restaurant",
+    ].filter(Boolean);
+    if (tripped.length > 0) {
+      console.warn(
+        `placeOrder limit hit: restaurant=${input.slug} table=${input.tableNumber} limit=${tripped.join(",")}`,
+      );
+      // One generic code for every cap, so callers can't tell which limit tripped.
+      return { ok: false, error: "TOO_MANY_ORDERS" };
+    }
 
     const menuItems = await prisma.menuItem.findMany({
       where: {
