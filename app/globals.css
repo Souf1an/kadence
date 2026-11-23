@@ -28,3 +28,9 @@ body {
 [dir="rtl"] body {
   font-family: var(--font-arabic), var(--font-geist-sans), sans-serif;
 }
+
+/* Printed QR sheets (kitchen/[slug]/tables/print): A4, 10 mm margins, 6 cards per page. */
+@page {
+  size: A4;
+  margin: 10mm;
+}

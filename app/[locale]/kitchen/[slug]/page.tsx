@@ -44,7 +44,8 @@ async function Board({ params }: { params: Params }) {
       status: { in: [...STATUSES] },
     },
     orderBy: { createdAt: "asc" },
-    include: { table: true, items: true },
+    // Staff see table numbers only; the table's code is never loaded here.
+    include: { table: { select: { number: true } }, items: true },
   });
 
   // Recipes are read live from the dish, only for roles allowed to see them.
@@ -81,6 +82,9 @@ async function Board({ params }: { params: Params }) {
               </Link>
               <Link href={`/kitchen/${slug}/team`} className="underline">
                 {t("team")}
+              </Link>
+              <Link href={`/kitchen/${slug}/tables`} className="underline">
+                {t("tables")}
               </Link>
             </>
           )}

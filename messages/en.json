@@ -44,7 +44,8 @@
     },
     "table": "Table {number}",
     "line": "{quantity} × {name}",
-    "recipe": "Recipe"
+    "recipe": "Recipe",
+    "tables": "Tables"
   },
   "Team": {
     "loading": "Loading team…",
@@ -99,7 +100,12 @@
     "TRANSLATION_NAME_REQUIRED": "A translated description needs a translated name too.",
     "RECIPE_TOO_LONG": "The recipe notes are too long (4,000 characters max).",
     "TOO_MANY_ORDERS": "This table has placed too many orders. Please wait a few minutes or ask a member of staff.",
-    "ORDER_TOO_LARGE": "This order is too large. Please split it into smaller orders or ask a member of staff."
+    "ORDER_TOO_LARGE": "This order is too large. Please split it into smaller orders or ask a member of staff.",
+    "NUMBER_INVALID": "Enter a table number from 1 to 999.",
+    "NUMBER_TAKEN": "That table number already exists.",
+    "TABLE_LIMIT": "You have reached the maximum number of tables (200).",
+    "COUNT_INVALID": "Enter a number from 1 to 50.",
+    "TABLE_HAS_ORDERS": "This table has order history and can't be deleted. You can regenerate its code instead."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -135,5 +141,27 @@
     "translationDescription": "{language}: description",
     "recipeNotes": "Ingredients & recipe notes (private: customers never see this)",
     "recipeHint": "Ingredients, quantities, steps. Visible only to you and your kitchen staff. Write it in your staff's language; it isn't translated."
+  },
+  "Tables": {
+    "title": "{restaurant} · Tables",
+    "back": "Back to kitchen",
+    "tableLabel": "Table {number}",
+    "empty": "No tables yet. Add your first one below.",
+    "addHeading": "Add tables",
+    "numberLabel": "Table number",
+    "addOne": "Add table",
+    "bulkHeading": "Add several at once",
+    "bulkCount": "How many tables? (they get the next free numbers)",
+    "bulkSubmit": "Add tables",
+    "saved": "Saved.",
+    "openLink": "Open link",
+    "regenerate": "Regenerate code",
+    "regenerateWarn": "The old QR code for this table will stop working immediately. Reprint it afterwards.",
+    "regenerateConfirm": "Yes, regenerate",
+    "delete": "Delete",
+    "printLink": "Print QR codes",
+    "printNow": "Print",
+    "localWarning": "These QR codes point to {url}, which customers' phones cannot reach. Set BETTER_AUTH_URL to your public https address before printing.",
+    "loading": "Loading tables…"
   }
 }

@@ -18,12 +18,12 @@ export type MenuCategory = {
 
 type Props = {
   slug: string;
-  tableNumber: number;
+  tableCode: string;
   currency: string;
   categories: MenuCategory[];
 };
 
-export function MenuWithCart({ slug, tableNumber, currency, categories }: Props) {
+export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
   const t = useTranslations("Menu");
   const tErr = useTranslations("Errors");
   const locale = useLocale();
@@ -36,7 +36,7 @@ export function MenuWithCart({ slug, tableNumber, currency, categories }: Props)
     startTransition(async () => {
       const result = await placeOrder({
         slug,
-        tableNumber,
+        tableCode,
         items: lines.map((l) => ({ id: l.id, quantity: l.quantity })),
       });
       if (result.ok) {

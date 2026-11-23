@@ -9,6 +9,7 @@ import {
   MAX_TOTAL_QUANTITY,
   PENDING_WINDOW_MS,
 } from "@/lib/order-limits";
+import { isValidTableCode } from "@/lib/table-code";
 
 type OrderError =
   | "INVALID_ORDER"
@@ -20,7 +21,7 @@ type Result = { ok: true; orderId: string } | { ok: false; error: OrderError };
 
 type Input = {
   slug: string;
-  tableNumber: number;
+  tableCode: string;
   items: { id: string; quantity: number }[];
 };
 
@@ -31,7 +32,7 @@ const INVALID: Result = { ok: false, error: "INVALID_ORDER" };
 export async function placeOrder(input: Input): Promise<Result> {
   if (
     typeof input?.slug !== "string" ||
-    !Number.isInteger(input.tableNumber) ||
+    !isValidTableCode(input.tableCode) ||
     !Array.isArray(input.items) ||
     input.items.length === 0 ||
     input.items.length > MAX_LINES
@@ -69,13 +70,10 @@ export async function placeOrder(input: Input): Promise<Result> {
     });
     if (!restaurant) return INVALID;
 
-    const table = await prisma.diningTable.findUnique({
-      where: {
-        restaurantId_number: {
-          restaurantId: restaurant.id,
-          number: input.tableNumber,
-        },
-      },
+    // The code must belong to THIS restaurant: another restaurant's code is invalid here.
+    const table = await prisma.diningTable.findFirst({
+      where: { code: input.tableCode, restaurantId: restaurant.id },
+      select: { id: true, number: true },
     });
     if (!table) return INVALID;
 
@@ -108,7 +106,7 @@ export async function placeOrder(input: Input): Promise<Result> {
     ].filter(Boolean);
     if (tripped.length > 0) {
       console.warn(
-        `placeOrder limit hit: restaurant=${input.slug} table=${input.tableNumber} limit=${tripped.join(",")}`,
+        `placeOrder limit hit: restaurant=${input.slug} table=${table.number} limit=${tripped.join(",")}`,
       );
       // One generic code for every cap, so callers can't tell which limit tripped.
       return { ok: false, error: "TOO_MANY_ORDERS" };

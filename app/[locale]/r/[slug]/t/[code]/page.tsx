@@ -4,8 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { isValidTableCode } from "@/lib/table-code";
 
-type Params = Promise<{ slug: string; table: string }>;
+type Params = Promise<{ slug: string; code: string }>;
 
 export default async function MenuPage({ params }: { params: Params }) {
   const t = await getTranslations("Menu");
@@ -19,15 +20,16 @@ export default async function MenuPage({ params }: { params: Params }) {
 }
 
 async function Menu({ params }: { params: Params }) {
-  const { slug, table } = await params;
+  const { slug, code } = await params;
+  // Reject malformed codes before touching the database.
+  if (!isValidTableCode(code)) notFound();
   const [t, locale] = await Promise.all([getTranslations("Menu"), getLocale()]);
-  const tableNumber = Number(table);
-  if (!Number.isInteger(tableNumber)) notFound();
 
   const restaurant = await prisma.restaurant.findUnique({
     where: { slug },
     include: {
-      tables: { where: { number: tableNumber } },
+      // Only a table with this code inside this restaurant; only its number is needed.
+      tables: { where: { code }, select: { number: true } },
       categories: {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
         include: {
@@ -51,6 +53,7 @@ async function Menu({ params }: { params: Params }) {
   });
 
   if (!restaurant || restaurant.tables.length === 0) notFound();
+  const tableNumber = restaurant.tables[0].number;
 
   return (
     <>
@@ -62,7 +65,7 @@ async function Menu({ params }: { params: Params }) {
 
       <MenuWithCart
         slug={slug}
-        tableNumber={tableNumber}
+        tableCode={code}
         currency={restaurant.currency}
         categories={restaurant.categories
           .filter((c) => c.items.length > 0)

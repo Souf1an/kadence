@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { prisma } from "../lib/prisma";
+import { generateTableCode } from "../lib/table-code";
 
 async function main() {
   const restaurant = await prisma.restaurant.upsert({
@@ -10,8 +11,8 @@ async function main() {
 
   await prisma.diningTable.upsert({
     where: { restaurantId_number: { restaurantId: restaurant.id, number: 5 } },
-    update: {},
-    create: { number: 5, restaurantId: restaurant.id },
+    update: {}, // never change an existing table's code (it would break its printed QR)
+    create: { number: 5, restaurantId: restaurant.id, code: generateTableCode() },
   });
 
   const tajines = await prisma.category.upsert({

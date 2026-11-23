@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { prisma } from "../lib/prisma";
 import { placeOrder } from "../lib/place-order";
 import { HOUR_MS, MAX_PENDING_PER_RESTAURANT, PENDING_WINDOW_MS } from "../lib/order-limits";
+import { generateTableCode } from "../lib/table-code";
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -13,10 +14,17 @@ function check(label: string, actual: unknown, expected: unknown) {
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : `  (expected ${expected}, got ${actual})`}`);
 }
 
-// "ok" for success, otherwise the error code.
+// Table number -> code for the test restaurant (filled during setup).
+const codes = new Map<number, string>();
+// A well-formed code that belongs to no table.
+const UNKNOWN_CODE = "zzzzzzzzzz";
+
+// "ok" for success, otherwise the error code. Tests name tables by number for
+// readability; placeOrder receives that table's code, as a real customer would.
 type Line = { id: string; quantity: number };
 async function order(slug: string, tableNumber: number, items: Line[]) {
-  const r = await placeOrder({ slug, tableNumber, items });
+  const tableCode = codes.get(tableNumber) ?? UNKNOWN_CODE;
+  const r = await placeOrder({ slug, tableCode, items });
   return r.ok ? "ok" : r.error;
 }
 
@@ -39,9 +47,14 @@ async function main() {
 
     // Tables 1-60 in the test restaurant.
     await prisma.diningTable.createMany({
-      data: Array.from({ length: 60 }, (_, i) => ({ restaurantId: r.id, number: i + 1 })),
+      data: Array.from({ length: 60 }, (_, i) => ({
+        restaurantId: r.id,
+        number: i + 1,
+        code: generateTableCode(),
+      })),
     });
     const tables = await prisma.diningTable.findMany({ where: { restaurantId: r.id } });
+    for (const t of tables) codes.set(t.number, t.code);
     const tableId = (n: number) => tables.find((t) => t.number === n)!.id;
 
     const cat = await prisma.category.create({ data: { name: "Test", restaurantId: r.id } });

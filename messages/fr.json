@@ -44,7 +44,8 @@
     },
     "table": "Table {number}",
     "line": "{quantity} × {name}",
-    "recipe": "Recette"
+    "recipe": "Recette",
+    "tables": "Tables"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -99,7 +100,12 @@
     "TRANSLATION_NAME_REQUIRED": "Une description traduite nécessite aussi un nom traduit.",
     "RECIPE_TOO_LONG": "Les notes de recette sont trop longues (4 000 caractères max.).",
     "TOO_MANY_ORDERS": "Cette table a passé trop de commandes. Patientez quelques minutes ou demandez au personnel.",
-    "ORDER_TOO_LARGE": "Cette commande est trop volumineuse. Veuillez la scinder ou demander au personnel."
+    "ORDER_TOO_LARGE": "Cette commande est trop volumineuse. Veuillez la scinder ou demander au personnel.",
+    "NUMBER_INVALID": "Saisissez un numéro de table de 1 à 999.",
+    "NUMBER_TAKEN": "Ce numéro de table existe déjà.",
+    "TABLE_LIMIT": "Vous avez atteint le nombre maximal de tables (200).",
+    "COUNT_INVALID": "Saisissez un nombre de 1 à 50.",
+    "TABLE_HAS_ORDERS": "Cette table a un historique de commandes et ne peut pas être supprimée. Vous pouvez régénérer son code."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -135,5 +141,27 @@
     "translationDescription": "{language} : description",
     "recipeNotes": "Ingrédients et notes de recette (privé : jamais visible par les clients)",
     "recipeHint": "Ingrédients, quantités, étapes. Visible uniquement par vous et votre équipe de cuisine. Écrivez dans la langue de votre équipe ; ce champ n'est pas traduit."
+  },
+  "Tables": {
+    "title": "{restaurant} · Tables",
+    "back": "Retour à la cuisine",
+    "tableLabel": "Table {number}",
+    "empty": "Aucune table pour l'instant. Ajoutez la première ci-dessous.",
+    "addHeading": "Ajouter des tables",
+    "numberLabel": "Numéro de table",
+    "addOne": "Ajouter la table",
+    "bulkHeading": "En ajouter plusieurs d'un coup",
+    "bulkCount": "Combien de tables ? (elles reçoivent les prochains numéros libres)",
+    "bulkSubmit": "Ajouter les tables",
+    "saved": "Enregistré.",
+    "openLink": "Ouvrir le lien",
+    "regenerate": "Régénérer le code",
+    "regenerateWarn": "L'ancien QR code de cette table cessera immédiatement de fonctionner. Réimprimez-le ensuite.",
+    "regenerateConfirm": "Oui, régénérer",
+    "delete": "Supprimer",
+    "printLink": "Imprimer les QR codes",
+    "printNow": "Imprimer",
+    "localWarning": "Ces QR codes pointent vers {url}, inaccessible depuis les téléphones des clients. Définissez BETTER_AUTH_URL sur votre adresse https publique avant d'imprimer.",
+    "loading": "Chargement des tables…"
   }
 }

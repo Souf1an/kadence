@@ -32,6 +32,8 @@ model Restaurant {
 model DiningTable {
   id           String     @id @default(cuid())
   number       Int
+  // Random, unguessable id used in the customer URL (/r/<slug>/t/<code>). Staff see `number`.
+  code         String     @unique
   restaurantId String
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id])
 
