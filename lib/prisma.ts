@@ -1,10 +1,12 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../app/generated/prisma/client";
+import { requireInProduction } from "./env";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+  // Without a URL, pg silently connects to localhost:5432. In production, throw instead.
+  const adapter = new PrismaPg({ connectionString: requireInProduction("DATABASE_URL") });
   return new PrismaClient({ adapter });
 }
 

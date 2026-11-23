@@ -1,0 +1,329 @@
+# Deploying Kadence
+
+A step-by-step runbook for the first production deployment: Vercel (Next.js 16) + Supabase Postgres (Frankfurt) + Prisma 7.
+
+Each step is marked:
+
+- **[Dashboard]**: you do it in a web dashboard (GitHub, Supabase, Vercel, your domain registrar).
+- **[Local]**: you run it on your own machine, in **PowerShell**, from the project folder.
+
+Plan limits and dashboard wording below were checked against the official docs on **23 Nov 2026**. Dashboards change, so if a name doesn't match, look for the closest equivalent and re-check the linked docs.
+
+> **Golden rules for production commands**
+>
+> 1. Type secrets into hidden prompts (`Read-Host -AsSecureString`), never into the command line, so they stay out of your shell history.
+> 2. Before any production command, run `$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"`. Several tools load your **development** `.env` whenever a variable is missing, and the dev and production Supabase poolers can have the **same host name**. With this line, a forgotten variable makes the command fail instead of silently hitting the dev database.
+> 3. When you are done, close the PowerShell window (or clear the variables as shown). Never put production values in `.env`.
+
+---
+
+## 0. What this deployment is: a free-tier portfolio demo
+
+Kadence runs on **Vercel Hobby** and **Supabase Free**, as a demo with test data, not a paid product. That shapes the setup:
+
+1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* A portfolio demo fits; the **first real restaurant that pays** is the trigger to move to a paid plan (checklist below).
+2. **Supabase Free projects pause when inactive.** Per Supabase's [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) page: *"Supabase pauses Free Plan projects that show low activity over a 7-day period"*, with *"A warning email roughly one week before the pause takes effect"*. *"You can restore a paused project for up to 1 year after it was paused"* (from the dashboard; (one image on Supabase's [upgrading](https://supabase.com/docs/guides/platform/upgrading) page still says "90 Days Remaining"; the text on both pages says 1 year)). The daily keep-alive cron (section 7 and section 9 step 5) is there to prevent the pause. Free also has **no automatic backups**.
+3. **One function region.** Hobby allows a single region ([docs](https://vercel.com/docs/functions/configuring-functions/region)). `vercel.json` sets `fra1` (Frankfurt), next to the database: that is all this app needs.
+4. **One firewall rate-limit rule** on Hobby (section 8).
+5. **Cron at most once a day, at an imprecise time.** Per Vercel's [cron usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing): Hobby crons run *"Once per day"* with *"Per-hour (±59 min)"* precision: *"a cron job configured as `0 1 * * *` (every day at 1 am) will trigger anywhere between 1:00 am and 1:59 am."* A more frequent schedule makes the **deployment fail**. Vercel also does not retry a failed cron run. Ours is `0 3 * * *` (03:00–03:59 UTC, off-peak in Morocco).
+6. **A separate production Supabase project.** Never point the deployment at the development database.
+7. **Better Auth rate limiting [Done in code].** Counters are stored in the database (`rateLimit` table). One check remains after the first deploy: section 9, step 4.
+
+**What changes when a real customer arrives** (before the first paying restaurant uses it):
+
+- [ ] **Paid hosting plan** (Vercel Pro or another host): Hobby's terms exclude commercial use.
+- [ ] **Paid database plan with backups** (Supabase Pro: daily backups kept 7 days, no inactivity pausing); then the keep-alive cron is no longer needed.
+- [ ] **Your own domain, set up BEFORE printing any QR code.** Every QR code contains the full URL; codes printed for `something.vercel.app` all break when you move to your own domain.
+
+---
+
+## 1. Pre-flight checks [Local]
+
+```powershell
+npm ci
+npm run check:messages
+npx tsc --noEmit
+npx eslint lib app components scripts
+npx tsx --env-file=.env scripts/test-tables.ts
+npx tsx --env-file=.env scripts/test-order-limits.ts
+npm run build
+npm audit --omit=dev
+npm audit signatures
+```
+
+Everything must pass (`npm audit` should report 0 vulnerabilities). Stop any running dev server before `npm run build`.
+
+**Secret scan before the first push.** These must print nothing (no results) except `.env.example`:
+
+```powershell
+# .env files ever committed (only .env.example is allowed)
+git log --all --diff-filter=A --name-only --format= | Select-String -Pattern '(^|/)\.env'
+
+# Secret-looking strings anywhere in history (all branches)
+git grep -I -n -E "sb_secret_|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.|BETTER_AUTH_SECRET=[^ ]|postgres(ql)?://[^:/ ]+:[^@ ]{6,}@" $(git rev-list --all)
+```
+
+The second command will show the placeholder examples in the vendored Prisma skill docs (`.agents/`, `.claude/`, `.windsurf/`, files `v7-postgresql.md` and `v7-cockroachdb.md`), whose "passwords" are literally `password`; each one is repeated once per commit, so expect a few hundred lines from those files only. Anything else must be investigated before pushing, and any real secret that was ever committed must be **rotated** (changed at the source), not just deleted.
+
+---
+
+## 2. GitHub: create a private repository and push
+
+1. **[Dashboard]** On github.com: **New repository** → name `kadence` → **Private** → do NOT add a README, .gitignore or license (the repo already has them) → **Create repository**.
+2. **[Local]** Connect and push (replace `YOUR-USER`):
+
+   ```powershell
+   git status                      # must be clean (commit or deliberately leave out HANDOFF.md first)
+   git remote add origin https://github.com/YOUR-USER/kadence.git
+   git push -u origin main
+   ```
+3. **[Dashboard]** Recommended: in the repo's **Settings → Code security**, enable **Dependabot security updates**. When reviewing its pull requests, remember: Prisma must stay on 7.x (Prisma 8 is incompatible with Better Auth's adapter).
+
+---
+
+## 3. Supabase: the production project [Dashboard]
+
+1. **New project** → region **Central EU (Frankfurt) / eu-central-1** (next to Vercel's `fra1`).
+2. **Database password**: let Supabase generate a strong one and store it in your password manager immediately. It is not shown again (you can only reset it, which breaks existing connections).
+3. **Connection strings**: click **Connect** at the top of the project page.
+   - **Transaction pooler** (port **6543**): this is `DATABASE_URL`. Append `?pgbouncer=true` to the end.
+   - **Session pooler** (port **5432**): this is `DIRECT_URL` (used only by Prisma migrate commands on your machine).
+   - The user name looks like `postgres.<project-ref>`. Note the `<project-ref>`: it is how you tell dev and production apart.
+   - **Password with special characters**: replace `[YOUR-PASSWORD]` in the string with the **percent-encoded** password. Supabase's docs call out reserved characters such as `&`, `#`, `?` and space; `@`, `:`, `/` and `%` must be encoded too. To encode without the password landing in your history:
+
+     ```powershell
+     $s = Read-Host "Database password" -AsSecureString
+     [uri]::EscapeDataString([System.Net.NetworkCredential]::new("", $s).Password)
+     ```
+4. **API keys** (Project Settings → API Keys): copy the **Publishable key** (`sb_publishable_...`) and the **Project URL** (`https://<ref>.supabase.co`). Never use the **secret** key (`sb_secret_...`) or a `service_role` key anywhere in this app.
+
+---
+
+## 4. Apply the migrations to production [Local]
+
+The migrations create every table, the RLS lock-down and the realtime trigger. Apply them **deliberately, once, from your machine**. Vercel never runs migrations.
+
+**Backup first.** On a brand-new project there is nothing to lose. For every later migration: Supabase Free has no automatic backups, so export first (Supabase's docs recommend `supabase db dump` with the Supabase CLI). Write down the time.
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"     # never fall back to the dev .env
+$s = Read-Host "Production DIRECT_URL (session pooler, port 5432)" -AsSecureString
+$env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
+
+([uri]$env:DIRECT_URL).UserInfo.Split(":")[0]       # prints postgres.<project-ref>: must be the PRODUCTION ref
+
+npx prisma migrate status                           # lists the migrations not yet applied
+npx prisma migrate deploy                           # applies them, in order
+npx prisma migrate status                           # must say "Database schema is up to date!"
+
+Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
+```
+
+**Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later.
+
+---
+
+## 5. Database checks after migrating [Dashboard: Supabase SQL Editor]
+
+Run each block in **SQL Editor** on the **production** project.
+
+1. **Lock the migrations table** (a migration cannot do this, so it is manual, once per project):
+
+   ```sql
+   ALTER TABLE "_prisma_migrations" ENABLE ROW LEVEL SECURITY;
+   ```
+2. **No grants for the public API roles.** Must return **no rows**:
+
+   ```sql
+   SELECT grantee, table_name, privilege_type
+   FROM information_schema.role_table_grants
+   WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated');
+   ```
+3. **Every table has RLS on.** Every row must show `true`:
+
+   ```sql
+   SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;
+   ```
+4. **The realtime trigger exists.** Must return one row:
+
+   ```sql
+   SELECT tgname FROM pg_trigger WHERE tgname = 'orders_changed_trigger';
+   ```
+5. **Security Advisor**: Advisors → **Security Advisor** must show no RLS warnings.
+6. **Realtime public channels**: in **Realtime → Settings**, the toggle **"Allow public access to channels"** must stay **enabled** (the default). The kitchen board listens on a *public* channel that carries only an empty "something changed" ping, because Supabase private channels require Supabase Auth and this app uses Better Auth. Disabling it would silently stop live updates (the board falls back to refreshing every 30 seconds).
+
+---
+
+## 6. Create the owner and the restaurant [Local]
+
+There is no sign-up page on purpose. Create the first owner account, then the restaurant:
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+$s = Read-Host "Production DATABASE_URL (transaction pooler, 6543)" -AsSecureString
+$env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+([uri]$env:DATABASE_URL).UserInfo.Split(":")[0]     # must be postgres.<PRODUCTION ref>
+
+# 1. The owner account (password: at least 8 characters; typed hidden)
+$env:STAFF_NAME = "Owner Name"                # display name shown in the app; required
+$env:STAFF_EMAIL = "owner@example.com"
+$s = Read-Host "Owner password" -AsSecureString
+$env:STAFF_PASSWORD = [System.Net.NetworkCredential]::new("", $s).Password
+npx tsx scripts/create-staff.ts
+Remove-Item Env:STAFF_PASSWORD
+
+# 2. The restaurant, owned by that account (prints the target host first: check it)
+$env:RESTAURANT_NAME = "Chez Example"
+$env:RESTAURANT_SLUG = "chez-example"        # lowercase letters, digits, hyphens; 3-40 characters
+$env:RESTAURANT_CURRENCY = "MAD"
+$env:OWNER_EMAIL = $env:STAFF_EMAIL
+npx tsx scripts/bootstrap-restaurant.ts
+
+Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NAME, Env:RESTAURANT_SLUG, Env:RESTAURANT_CURRENCY, Env:OWNER_EMAIL, Env:DOTENV_CONFIG_PATH
+```
+
+`bootstrap-restaurant.ts` is safe to re-run: with the same input it changes nothing, and it refuses to touch a different existing restaurant. `create-staff.ts` refuses to run without `STAFF_NAME`.
+
+---
+
+## 7. Vercel: import and configure [Dashboard]
+
+1. **Add New → Project → Import** the GitHub repository. Framework preset: **Next.js** (auto-detected). Leave the build and install commands at their defaults: `npm install` runs `postinstall` (`prisma generate`), then `npm run build`.
+2. **Environment variables** (Settings → Environment Variables), scope **Production**:
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | production transaction pooler URL (6543, with `?pgbouncer=true`) |
+   | `BETTER_AUTH_URL` | `https://your-domain` (the final domain, no trailing slash) |
+   | `BETTER_AUTH_SECRET` | a NEW random secret, never the development one (see below) |
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<prod-ref>.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the production `sb_publishable_...` key |
+   | `CRON_SECRET` | a NEW random secret, letters and digits only (see below). Vercel sends it to the keep-alive cron as `Authorization: Bearer <value>`; without it the cron gets 401 |
+
+   - Do **not** add `DIRECT_URL` (only Prisma migrate commands need it, on your machine) and do **not** add `NODE_ENV` (setting it can make the install skip devDependencies and break `prisma generate`).
+   - **All of these must exist BEFORE the first build.** The build deliberately fails if one is missing: `NEXT_PUBLIC_` values are baked into the browser code at build time, and the server values are checked at startup.
+   - **Changing a variable never affects an existing deployment.** Redeploy after every change.
+   - Generate the secret locally (prints a 44-character random string; paste it straight into Vercel):
+
+     ```powershell
+     $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+     ```
+
+     For `CRON_SECRET` use hex instead (64 characters, letters and digits only, safe in an HTTP header as Vercel's docs ask):
+
+     ```powershell
+     $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") })
+     ```
+3. **Region**: the repo's `vercel.json` sets `"regions": ["fra1"]` (Frankfurt, AWS eu-central-1, next to the database; Vercel's default is Washington, `iad1`). After the first deploy, confirm it under Settings → Functions. Hobby allows a single region.
+4. **Deploy only `main` (no preview deployments).** By default every push to another branch builds a preview, and those builds **fail** here: the Preview scope has no environment variables (on purpose: previews must never get the production database). The simplest fix is Vercel's documented [`git.deploymentEnabled`](https://vercel.com/docs/project-configuration/git-configuration) setting in `vercel.json`:
+
+   ```json
+   "git": { "deploymentEnabled": { "*": false, "main": true } }
+   ```
+
+   The docs say branch names accept minimatch patterns and that *"If a branch matches multiple rules and at least one rule is `true`, a deployment will occur"*, so `main` deploys and every other branch is skipped. The docs show no main-only example, so this exact combination is inferred from those two rules: **after adding it, push a test branch once and check that no deployment starts, and that `main` still deploys.** It is not in `vercel.json` yet; add it in a normal commit before pushing any other branch. Alternative (dashboard): Settings → **Build and Deployment** → **Ignored Build Step** → "Only build production"; skipped builds then show as **Canceled** (and still count as deployments). Cron jobs run on production deployments only either way.
+
+   If you later want previews: give the Preview scope its own variables pointing at the **development** database, with its own `BETTER_AUTH_SECRET` (sign-in on preview URLs is untested).
+5. **Deploy.** Then **Settings → Domains → Add** your domain, follow the DNS instructions at your registrar, and wait for the certificate. If `BETTER_AUTH_URL` was not already the final domain, set it now and **redeploy**.
+
+---
+
+## 8. Vercel Firewall: a loose flood guard for public ordering [Dashboard]
+
+The app already limits orders per table and per restaurant in the database. The firewall adds a **per-IP** guard against floods. Keep it **loose**: every customer in a restaurant shares one public IP.
+
+- Project → **Firewall** → add a **Rate Limit** rule.
+- **Conditions**: Method **POST** and Request Path on the public ordering pages (`/r/...` and `/en|fr|ar/r/...`). Ordering is a server action, which POSTs to the **page URL**, not to `/api`. Check the exact condition fields in Vercel's custom-rules docs at that time.
+- **Key**: IP. **Window**: 60 s. **Limit**: start generous (for example 120 requests per 60 s), with action **Log** for a week, then switch to **429**.
+- Limits as of 23 Nov 2026: Hobby allows **1** rate-limit rule per project, so this is the only one; windows 10 s to 10 min (fixed window); **counters are per region**, so limits can be slightly exceeded.
+- **Never read client IPs in application code** unless the app runs behind Vercel (which overwrites `x-forwarded-for`); anywhere else that header can be forged.
+
+---
+
+## 9. Verify the deployment
+
+1. **[Local] Environment values**, with the production values typed into hidden prompts (repeat the `Read-Host` lines for each variable; `check:env` prints only names, lengths and pass/fail):
+
+   ```powershell
+   $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+   $s = Read-Host "DATABASE_URL" -AsSecureString;  $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+   $s = Read-Host "DIRECT_URL" -AsSecureString;    $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
+   $s = Read-Host "BETTER_AUTH_SECRET" -AsSecureString; $env:BETTER_AUTH_SECRET = [System.Net.NetworkCredential]::new("", $s).Password
+   $s = Read-Host "CRON_SECRET" -AsSecureString;   $env:CRON_SECRET = [System.Net.NetworkCredential]::new("", $s).Password
+   $env:BETTER_AUTH_URL = "https://your-domain"
+   $env:NEXT_PUBLIC_SUPABASE_URL = "https://<prod-ref>.supabase.co"
+   $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_..."
+   npm run check:env
+   Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:BETTER_AUTH_SECRET, Env:CRON_SECRET, Env:BETTER_AUTH_URL, Env:NEXT_PUBLIC_SUPABASE_URL, Env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, Env:DOTENV_CONFIG_PATH
+   ```
+2. **[Local] Smoke test** (read-only; its one POST is designed to be rejected):
+
+   ```powershell
+   $env:BASE_URL = "https://your-domain"
+   npm run smoke                                   # basic checks
+   # After creating tables (step 3 below): copy a table's code from the Tables page "Open link" URL
+   $env:SLUG = "chez-example"; $env:TABLE_CODE = "<code>"; $env:RECIPE_PROBE = "<a word from a private recipe>"
+   npm run smoke                                   # adds the menu and leak checks
+   Remove-Item Env:BASE_URL, Env:SLUG, Env:TABLE_CODE, Env:RECIPE_PROBE
+   ```
+
+   With Cache Components, "not found" and "redirect to sign-in" are often streamed inside a 200 response rather than sent as a 404 or 3xx status; the smoke test accepts both forms.
+3. **[By hand]**
+   - Sign in as the owner. Add tables on the **Tables** page.
+   - Open the print sheet: there must be **no red warning** (it appears while `BETTER_AUTH_URL` is localhost, a private address or plain http). Print one QR.
+   - **Scan it with a phone on mobile data (Wi-Fi off)**: it must open the menu for that table.
+   - Place an order from the phone and watch it appear on the kitchen board **on a second device** without reloading (the realtime ping).
+   - Open an Arabic page (`/ar/...`): right-to-left layout, Arabic font.
+   - Invite a staff member and accept the invite in a private window.
+4. **[Dashboard] Better Auth sees real client IPs** (after at least one sign-in on the production domain):
+   - Vercel → project → **Logs**: search for `could not determine a client IP`. It must **not** appear. Better Auth logs it once per server instance when it falls back to one shared counter per path, which would let one person block everyone's sign-in for 10 s. If it appears, do not guess a fix: read section 11 first.
+   - Supabase → **SQL Editor** (production):
+
+     ```sql
+     SELECT split_part(key, '|', 2) AS path, (split_part(key, '|', 1) = 'no-trusted-ip') AS shared_bucket, count
+     FROM "rateLimit" ORDER BY "lastRequest" DESC LIMIT 10;
+     ```
+
+     Every `shared_bucket` must be `false`. The query hides the IP part of the key (it is personal data; rows are deleted automatically after about a minute of inactivity).
+5. **Verify the keep-alive cron.**
+   - **[Dashboard]** Vercel → project → **Settings → Cron Jobs**: the job `/api/keep-alive` with schedule `0 3 * * *` is listed and enabled. (Cron jobs run on **production** deployments only.)
+   - **[Local] Trigger it once by hand** with the secret typed hidden (the output is only the status and `{"ok":true}`):
+
+     ```powershell
+     $s = Read-Host "CRON_SECRET" -AsSecureString
+     $h = @{ Authorization = "Bearer " + [System.Net.NetworkCredential]::new("", $s).Password }
+     (Invoke-WebRequest -UseBasicParsing -Uri "https://your-domain/api/keep-alive" -Headers $h).Content   # must print {"ok":true}
+     Remove-Variable s, h
+     ```
+
+     Without the header it must answer **401** (the smoke test checks this). A **500** means the database query failed: Vercel's logs then show `keep-alive failed` with an error name and code only.
+   - **[Dashboard] Logs**: Vercel → project → **Logs**, filter on `/api/keep-alive`: your manual call, and from the next day one run between 03:00 and 03:59 UTC, each with status 200. Vercel does not retry failed runs, so check this again after a few days.
+   - **After one week**: Supabase must **not** have sent a "project will be paused" warning email, and the project must still show as active in the dashboard.
+   - **This is an inference, not a documented guarantee:** Supabase says it pauses projects with *"too few user queries"* and that *"a few user requests to the database each day over the previous week is enough"*. That one Prisma query a day through the pooler counts as that activity is my reading of those sentences; Supabase does not define exactly what counts. The one-week check above is what confirms it. If a warning arrives anyway, open the project in the Supabase dashboard (which the docs list as activity) and revisit this.
+
+---
+
+## 10. When something breaks
+
+- **Roll back the code**: Vercel → Deployments → a previous good deployment → **Instant Rollback**. Hobby can roll back only to the **immediately previous** deployment. A rollback does **not** change environment variables and does **not** touch the database. Afterwards, automatic promotion of new deployments is paused: re-enable it from the deployment's menu once fixed.
+- **Logs**: Vercel → project → **Logs** (runtime logs). The app logs failures with clear prefixes, for example `placeOrder failed`, `placeOrder limit hit` (a table hit an order cap), `table action failed`, `createInvite failed`, `acceptInvite failed`, `advanceOrder failed`, `keep-alive failed`, and Better Auth's `[Better Auth]` warnings. A sign-in answered with **429** `Too many requests` is Better Auth's rate limit (3 sign-in attempts per 10 s per IP); the user just waits a few seconds (`X-Retry-After` says how many). A `Missing environment variable ...` error means a variable is unset in that environment.
+- **Supabase**: Logs and the **Security Advisor**.
+
+**Recurring checklist** (before each deploy, and monthly):
+
+```powershell
+npm audit --omit=dev
+npm audit signatures
+```
+
+Plus: Supabase **Security Advisor** clean, Dependabot alerts reviewed, and after every Prisma upgrade: `npm ls effect` (remove the `effect` override in `package.json` once Prisma's own dependency is 3.22.1 or later).
+
+---
+
+## 11. Better Auth rate limiting (how it is set up)
+
+- **Rules (Better Auth defaults, production only):** 100 requests per 10 s per IP and path; **3 per 10 s** for `/sign-in/*` (also sign-up, change-password, change-email, which our allowlist blocks anyway). Off in development. Requests our route allowlist rejects never reach Better Auth and are not counted (the Vercel Firewall rule covers floods); server-side `auth.api` calls are never rate-limited.
+- **Storage: the database** (`rateLimit: { storage: "database", modelName: "rateLimit" }` in `lib/auth.ts`), so counters are shared by every serverless instance and survive cold starts. Table `rateLimit` (`id`, `key` = `<ip>|<path>` unique, `count`, `lastRequest` = epoch ms), created by migration `20261123183304_add_rate_limit` with **RLS enabled** in the same migration. Each sign-in attempt costs one or two small queries.
+- **Cleanup: none needed from us.** Better Auth deletes every row older than its longest window (60 s) each time a counter's window resets (verified locally: after 61 s one request removed all six stale rows). The table therefore holds only the last minute or so of active clients. There is no keep-alive or cron job in this project, and adding one only for this table is not worth it. If the table ever grows (check: `SELECT count(*) FROM "rateLimit";`), this is safe to run by hand: `DELETE FROM "rateLimit" WHERE "lastRequest" < (extract(epoch from now()) * 1000)::bigint - 86400000;` (rows untouched for a day).
+- **Client IP: the default `x-forwarded-for`.** Better Auth uses it only when it holds exactly one address (without `trustedProxies`); otherwise every client shares one counter per path, and it logs *"Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket"* (once per server instance). Vercel's docs say Vercel **overwrites** `x-forwarded-for` with the client's public IP to prevent spoofing, and that `x-real-ip` and `x-vercel-forwarded-for` are "identical" to it. Better Auth's `advanced.ipAddress.ipAddressHeaders` could point at another header, but neither documentation page says that one is safer or that any of them is always a single address. So the default is kept, and section 9 step 4 checks it after the first deploy.
+- **If the warning appears in production:** the header held several addresses. Do not add `trustedProxies` ranges by guesswork (a wide range lets clients choose their own IP). Check what Vercel sends first, then set `advanced.ipAddress.ipAddressHeaders` to one header Vercel overwrites.

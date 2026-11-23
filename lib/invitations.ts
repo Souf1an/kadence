@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
+import { getAppUrl } from "@/lib/app-url";
 
 export type InviteError =
   | "NOT_ALLOWED"
@@ -38,6 +39,10 @@ export async function createInvite(
   if (!role) return { ok: false, error: "CHOOSE_ROLE" };
 
   try {
+    // Resolve the link base first: in production a missing BETTER_AUTH_URL throws
+    // here, before anything is written, instead of producing a localhost link.
+    const base = getAppUrl().url;
+
     const alreadyMember = await prisma.membership.findFirst({
       where: { restaurantId: staff.restaurant.id, user: { email } },
     });
@@ -66,7 +71,6 @@ export async function createInvite(
     ]);
 
     revalidatePath(`/kitchen/${slug}/team`);
-    const base = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
     return { ok: true, email, link: `${base}/invite/${token}` };
   } catch (error) {
     console.error("createInvite failed", error);

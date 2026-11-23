@@ -171,6 +171,18 @@ model Verification {
   @@map("verification")
 }
 
+// Better Auth rate-limit counters (rateLimit.storage = "database" in lib/auth.ts).
+// Shape from better-auth 1.7.25 (@better-auth/core db/get-tables): key "<ip>|<path>",
+// lastRequest in epoch milliseconds. Better Auth prunes expired rows itself.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rateLimit")
+}
+
 enum StaffRole {
   OWNER
   KITCHEN

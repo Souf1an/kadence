@@ -82,6 +82,23 @@ async function main() {
       const r = getAppUrl();
       check(`getAppUrl(${input}) -> ${url}, public=${isPublic}`, `${r.url} ${r.isPublic}`, `${url} ${isPublic}`);
     }
+
+    // Missing BETTER_AUTH_URL: localhost fallback in development, loud failure in production.
+    const env = process.env as Record<string, string | undefined>;
+    const savedNodeEnv = env.NODE_ENV;
+    delete env.BETTER_AUTH_URL;
+    env.NODE_ENV = "development";
+    check("missing URL in development -> localhost fallback", getAppUrl().url, "http://localhost:3000");
+    env.NODE_ENV = "production";
+    let thrown = "";
+    try {
+      getAppUrl();
+    } catch (e) {
+      thrown = e instanceof Error ? e.message : String(e);
+    }
+    check("missing URL in production -> throws naming BETTER_AUTH_URL", thrown.includes("BETTER_AUTH_URL"), true);
+    if (savedNodeEnv === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = savedNodeEnv;
     process.env.BETTER_AUTH_URL = saved;
 
     // ---- 3. QR rendering (no database) ---------------------------------------

@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:messages": "tsx scripts/check-messages.ts"
+    "postinstall": "prisma generate",
+    "check:messages": "tsx scripts/check-messages.ts",
+    "check:env": "tsx scripts/check-env.ts",
+    "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

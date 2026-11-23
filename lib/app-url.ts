@@ -1,8 +1,9 @@
 // The app's public base URL, from BETTER_AUTH_URL (also used for invite links).
 // `isPublic` is false when customers' phones could not reach it: localhost,
 // .local hosts, private IP ranges, or plain http.
+import { requireInProduction } from "@/lib/env";
 
-function isPrivateHost(hostname: string): boolean {
+export function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, ""); // strip IPv6 brackets
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
   if (host === "::1" || host === "::") return true;
@@ -23,8 +24,10 @@ function isPrivateHost(hostname: string): boolean {
   );
 }
 
+// In production a missing BETTER_AUTH_URL throws (see lib/env.ts) instead of
+// silently producing localhost links; development keeps the localhost fallback.
 export function getAppUrl(): { url: string; isPublic: boolean } {
-  const url = (process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+  const url = (requireInProduction("BETTER_AUTH_URL") ?? "http://localhost:3000").replace(/\/+$/, "");
   let isPublic = false;
   try {
     const parsed = new URL(url);
