@@ -42,3 +42,12 @@ yarn-error.log*
 next-env.d.ts
 
 /app/generated/prisma
+
+# third-party AI assistant skill files (installed locally, not part of the app)
+/.agents/
+/.claude/skills/
+/.windsurf/
+/skills-lock.json
+
+# private working notes
+/HANDOFF.md
