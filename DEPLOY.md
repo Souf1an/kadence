@@ -232,10 +232,17 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
 
 The app already limits orders per table and per restaurant in the database. The firewall adds a **per-IP** guard against floods. Keep it **loose**: every customer in a restaurant shares one public IP.
 
-- Project → **Firewall** → add a **Rate Limit** rule.
-- **Conditions**: Method **POST** and Request Path on the public ordering pages (`/r/...` and `/en|fr|ar/r/...`). Ordering is a server action, which POSTs to the **page URL**, not to `/api`. Check the exact condition fields in Vercel's custom-rules docs at that time.
-- **Key**: IP. **Window**: 60 s. **Limit**: start generous (for example 120 requests per 60 s), with action **Log** for a week, then switch to **429**.
-- Limits as of 23 Nov 2026: Hobby allows **1** rate-limit rule per project, so this is the only one; windows 10 s to 10 min (fixed window); **counters are per region**, so limits can be slightly exceeded.
+Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) and the rule configuration reference):
+
+- Project → **Firewall** → add a custom rule with a **Rate Limit** action.
+- **Conditions** (both must match):
+  - **Request Path** *contains* `/r/` (covers `/r/...` and `/en|fr|ar/r/...`; ordering is a server action, which POSTs to the **page URL**, not to `/api`);
+  - **AND Method** *equals* `POST`.
+- **Rate limit settings**: algorithm **Fixed Window**; **Time Window** 600 s (10 min); **Request Limit** 60; **key**: IP.
+- **Action**: start with **Log**. Watch the Firewall **traffic** view for a day or two; if real ordering stays well below the limit, switch the action to **429**.
+- **Changes only take effect after Review Changes → Publish.** Saving a rule without publishing does nothing.
+- Optional extra condition: **Server Action Name**. Documented, not verified for our action names; leave it out unless you check what name Vercel sees for the order action.
+- Hobby limits: **1** rate-limit rule (out of 3 custom rules), so this is the only one; time window 10 s to 10 min; keys **IP** and **JA4**; **counters are per region**, so the limit can be slightly exceeded.
 - **Never read client IPs in application code** unless the app runs behind Vercel (which overwrites `x-forwarded-for`); anywhere else that header can be forged.
 
 ---
