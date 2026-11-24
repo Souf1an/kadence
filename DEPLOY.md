@@ -1,6 +1,6 @@
 # Deploying Kadence
 
-A step-by-step runbook for the first production deployment: Vercel (Next.js 16) + Supabase Postgres (Frankfurt) + Prisma 7.
+A step-by-step runbook for the first production deployment: Vercel (Next.js 16) + Supabase Postgres (production project in **eu-west-1, Ireland**) + Prisma 7.
 
 Each step is marked:
 
@@ -14,6 +14,9 @@ Plan limits and dashboard wording below were checked against the official docs o
 > 1. Type secrets into hidden prompts (`Read-Host -AsSecureString`), never into the command line, so they stay out of your shell history.
 > 2. Before any production command, run `$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"`. Several tools load your **development** `.env` whenever a variable is missing, and the dev and production Supabase poolers can have the **same host name**. With this line, a forgotten variable makes the command fail instead of silently hitting the dev database.
 > 3. When you are done, close the PowerShell window (or clear the variables as shown). Never put production values in `.env`.
+> 4. **The local `.env` holds DEVELOPMENT values only** (all of them: `DATABASE_URL`, `DIRECT_URL`, `NEXT_PUBLIC_*`, secrets). Production values live only in **Vercel** (environment variables) and your **password manager**, and reach your machine only for one command at a time, through the `$env:` pattern above with `DOTENV_CONFIG_PATH` pointing at a missing file. `prisma.config.ts` refuses to run (except `prisma generate`) when `DATABASE_URL` and `DIRECT_URL` point at different Supabase projects; set `PRISMA_ALLOW_URL_MISMATCH=1` only if that is deliberate.
+>
+> **Incident, 24 Nov 2026 (why rule 4 and the guard exist):** the dev `.env` had kept the **production** `DIRECT_URL` after the production migrations. A routine `npx prisma migrate dev` for a new dev migration therefore ran against **production**. It applied only that migration (two `CREATE INDEX` statements on `OrderItem`); no data changed and nothing was reset. The indexes stay (a later `migrate deploy` would have added them anyway). The `prisma.config.ts` guard now blocks this mismatch.
 
 ---
 
@@ -23,7 +26,7 @@ Kadence runs on **Vercel Hobby** and **Supabase Free**, as a demo with test data
 
 1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* A portfolio demo fits; the **first real restaurant that pays** is the trigger to move to a paid plan (checklist below).
 2. **Supabase Free projects pause when inactive.** Per Supabase's [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) page: *"Supabase pauses Free Plan projects that show low activity over a 7-day period"*, with *"A warning email roughly one week before the pause takes effect"*. *"You can restore a paused project for up to 1 year after it was paused"* (from the dashboard; (one image on Supabase's [upgrading](https://supabase.com/docs/guides/platform/upgrading) page still says "90 Days Remaining"; the text on both pages says 1 year)). The daily keep-alive cron (section 7 and section 9 step 5) is there to prevent the pause. Free also has **no automatic backups**.
-3. **One function region.** Hobby allows a single region ([docs](https://vercel.com/docs/functions/configuring-functions/region)). `vercel.json` sets `fra1` (Frankfurt), next to the database: that is all this app needs.
+3. **One function region.** Hobby allows a single region ([docs](https://vercel.com/docs/functions/configuring-functions/region)). `vercel.json` sets `dub1` (Dublin, AWS eu-west-1), the same region as the production database: that is all this app needs.
 4. **One firewall rate-limit rule** on Hobby (section 8).
 5. **Cron at most once a day, at an imprecise time.** Per Vercel's [cron usage and pricing](https://vercel.com/docs/cron-jobs/usage-and-pricing): Hobby crons run *"Once per day"* with *"Per-hour (±59 min)"* precision: *"a cron job configured as `0 1 * * *` (every day at 1 am) will trigger anywhere between 1:00 am and 1:59 am."* A more frequent schedule makes the **deployment fail**. Vercel also does not retry a failed cron run. Ours is `0 3 * * *` (03:00–03:59 UTC, off-peak in Morocco).
 6. **A separate production Supabase project.** Never point the deployment at the development database.
@@ -83,7 +86,7 @@ The second command will show the placeholder examples in the vendored Prisma ski
 
 ## 3. Supabase: the production project [Dashboard]
 
-1. **New project** → region **Central EU (Frankfurt) / eu-central-1** (next to Vercel's `fra1`).
+1. **New project** → pick a region and **note it down**. The production project is in **eu-west-1 (West EU, Ireland)**. **Check the Supabase project's region BEFORE choosing the Vercel function region, and match them** (section 7, step 3): every database query crosses that distance. You can read the region from the pooler host in the connection string (`aws-<n>-<region>.pooler.supabase.com`) or from the project settings.
 2. **Database password**: let Supabase generate a strong one and store it in your password manager immediately. It is not shown again (you can only reset it, which breaks existing connections).
 3. **Connection strings**: click **Connect** at the top of the project page.
    - **Transaction pooler** (port **6543**): this is `DATABASE_URL`. Append `?pgbouncer=true` to the end.
@@ -115,6 +118,9 @@ $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
 npx prisma migrate status                           # lists the migrations not yet applied
 npx prisma migrate deploy                           # applies them, in order
 npx prisma migrate status                           # must say "Database schema is up to date!"
+# Note: production already has 20261124192048_add_orderitem_indexes (applied by mistake on
+# 24 Nov 2026, see the incident note at the top); migrate status lists it as applied, and
+# migrate deploy skips it. Every later migration goes through migrate deploy like the others.
 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
@@ -214,7 +220,7 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
      ```powershell
      $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") })
      ```
-3. **Region**: the repo's `vercel.json` sets `"regions": ["fra1"]` (Frankfurt, AWS eu-central-1, next to the database; Vercel's default is Washington, `iad1`). After the first deploy, confirm it under Settings → Functions. Hobby allows a single region.
+3. **Region**: the repo's `vercel.json` sets `"regions": ["dub1"]`. Vercel's [region table](https://vercel.com/docs/regions) lists `dub1` as **eu-west-1, Dublin, Ireland**, the same AWS region as the production Supabase project (Vercel: *"Functions should be executed in the same region as your database, or as close to it as possible"*; the default is Washington, `iad1`). If the Supabase project is ever in another region, change this to the matching Vercel code first. After the first deploy, confirm it under Settings → Functions. Hobby allows a single region.
 4. **Deploy only `main` (no preview deployments).** By default every push to another branch builds a preview, and those builds **fail** here: the Preview scope has no environment variables (on purpose: previews must never get the production database). The simplest fix is Vercel's documented [`git.deploymentEnabled`](https://vercel.com/docs/project-configuration/git-configuration) setting in `vercel.json`:
 
    ```json

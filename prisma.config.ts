@@ -3,12 +3,45 @@
 import "dotenv/config";
 import { defineConfig } from "prisma/config";
 
+// Guard: migrate commands connect with DIRECT_URL, the app with DATABASE_URL. If both are
+// set but point at DIFFERENT databases (for example a production DIRECT_URL left in the dev
+// .env), refuse to run, so `migrate dev` can never hit the wrong project again.
+// Not checked when only one is set (the documented production flow sets only DIRECT_URL,
+// with DOTENV_CONFIG_PATH pointing at a missing file) or for `prisma generate`, which never
+// connects. Override deliberately with PRISMA_ALLOW_URL_MISMATCH=1.
+function databaseIdentity(value: string): string {
+  try {
+    const url = new URL(value);
+    // Supabase pooler user names are "postgres.<project-ref>"; elsewhere use the host.
+    return url.username.split(".")[1] || url.hostname;
+  } catch {
+    return "(invalid URL)";
+  }
+}
+
+const databaseUrl = process.env["DATABASE_URL"];
+const directUrl = process.env["DIRECT_URL"];
+const isGenerate = process.argv.includes("generate");
+
+if (databaseUrl && directUrl && !isGenerate && process.env["PRISMA_ALLOW_URL_MISMATCH"] !== "1") {
+  const app = databaseIdentity(databaseUrl);
+  const cli = databaseIdentity(directUrl);
+  if (app !== cli) {
+    const mask = (id: string) => `${id.slice(0, 4)}…`;
+    throw new Error(
+      `DATABASE_URL (project ${mask(app)}) and DIRECT_URL (project ${mask(cli)}) point at different databases. ` +
+        "Prisma migrate commands use DIRECT_URL. Fix .env so both point at the same project " +
+        "(see DEPLOY.md), or set PRISMA_ALLOW_URL_MISMATCH=1 if this is deliberate.",
+    );
+  }
+}
+
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DIRECT_URL"],
+    url: directUrl,
   },
 });
