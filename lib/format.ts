@@ -8,6 +8,10 @@ export function intlLocale(locale: string) {
   return INTL_LOCALE[locale] ?? locale;
 }
 
+// Dates (formatDate) only: French uses plain "fr" month abbreviations ("1 mars 2026"; fr-MA
+// writes "1 mar. 2026"). Prices and times keep INTL_LOCALE (fr-MA: "1.234,50 MAD", "12:00").
+const DATE_LOCALE: Record<string, string> = { ...INTL_LOCALE, fr: "fr" };
+
 export function formatPrice(centimes: number, currency: string, locale: string) {
   return new Intl.NumberFormat(intlLocale(locale), {
     style: "currency",
@@ -35,7 +39,7 @@ export function formatTime(date: Date, locale: string, offsetMinutes: number) {
 }
 
 export function formatDate(date: Date, locale: string, offsetMinutes: number) {
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale] ?? locale, {
     dateStyle: "medium",
     timeZone: "UTC",
   }).format(shifted(date, offsetMinutes));

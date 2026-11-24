@@ -60,8 +60,8 @@ npm audit signatures
 Everything must pass (`npm audit` should report 0 vulnerabilities). Stop any running dev server before `npm run build`.
 
 **Time zone (`check:tz`).** Morocco moved to permanent UTC+0 on 2026-09-20 (IANA tz data **2026c**). The app does **not** rely on Node's tz data for displayed times: `formatTime`/`formatDate` use offsets computed by Postgres (`lib/local-time.ts`). `check:tz` compares, at fixed instants, Morocco's legal offset with the database's and with this Node's Intl:
-- a **"database offsets wrong"** failure is serious (displayed times would be wrong): stop and investigate;
-- an **"Intl wrong"** failure means this Node is too old (tz data before 2026c). The app still shows correct times, but upgrade the local Node to the newest **24.x** (24.22.1 or later bundles tz data 2026e): download the Windows installer from nodejs.org (24.x LTS), install, open a new PowerShell window, and check `node -p "process.version + ' tz ' + process.versions.tz"`.
+- **FAIL (non-zero exit) only when the database offsets are wrong.** That is serious (displayed times would be wrong): stop and investigate;
+- a **WARNING** (exit 0) when only this Node's own tz data is wrong (tz data before 2026c). It is not a failure: the app does not use Node's tz data for displayed times. Upgrading is still recommended, also for security patches: install the newest **24.x** (24.22.1 or later bundles tz data 2026e) with the Windows installer from nodejs.org (24.x LTS), open a new PowerShell window, and check `node -p "process.version + ' tz ' + process.versions.tz"`.
 
 `package.json` pins `"engines": { "node": "24.x" }`, which overrides the Vercel project's Node.js setting (Vercel's default for new projects is 26.x). Vercel only lets you choose the **major** version and rolls out minor/patch updates itself, so the exact tz data of Vercel's runtime cannot be pinned (one more reason the app takes offsets from the database).
 
@@ -295,7 +295,7 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
    ```powershell
    $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
    $s = Read-Host "Production DATABASE_URL" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
-   npm run check:tz            # the "database offsets" line MUST pass; "Intl" passes only on Node 24.22.1+ locally
+   npm run check:tz            # must exit 0 (database offsets correct); a Node tz WARNING here concerns only your local Node
    Remove-Item Env:DATABASE_URL, Env:DOTENV_CONFIG_PATH
    ```
 

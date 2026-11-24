@@ -3,8 +3,10 @@
 //               then permanent UTC+0 by Decree 2.26.530; IANA tzdata 2026c)
 //   database  - Postgres AT TIME ZONE (what the app uses to display times)
 //   Intl      - this Node runtime's bundled ICU tz data (process.versions.tz)
-// Prints a table; exits non-zero if the DATABASE is wrong (the app would show wrong times) or if
-// this Node runtime's Intl is wrong (a stale runtime: upgrade Node; see DEPLOY.md).
+// Prints a table. Exits non-zero ONLY if the DATABASE disagrees with the legal offsets (the app
+// formats displayed times from database offsets, so they would be wrong). If this Node's Intl
+// disagrees, it prints a WARNING and still exits 0: the app no longer depends on Node's tz data,
+// but an old Node also misses security patches, so upgrading is recommended (see DEPLOY.md).
 //
 //   npm run check:tz                       (dev database from .env)
 //   production database: see DEPLOY.md (same $env: pattern as the other production commands)
@@ -66,10 +68,17 @@ async function main() {
   console.log();
   if (dbBad) console.log(`FAIL  database offsets wrong in ${dbBad} case(s): displayed times would be wrong.`);
   else console.log("PASS  database offsets match Morocco's legal time (the app formats times from these).");
-  if (intlBad) console.log(`FAIL  this Node's Intl is wrong in ${intlBad} case(s): tz data ${process.versions.tz} predates 2026c. Use Node 24.22.1 or later (see DEPLOY.md).`);
-  else console.log(`PASS  this Node's Intl (tz ${process.versions.tz}) matches too.`);
+  if (intlBad) {
+    console.log(
+      `WARNING  this Node's own time-zone data (tz ${process.versions.tz}, Node ${process.version}) is wrong in ${intlBad} case(s).\n` +
+        "         The app does NOT use it for displayed times (they come from the database), so this is not a failure.\n" +
+        "         Upgrading Node to the latest 24.x (24.22.1 or later) is still recommended, also for security patches.",
+    );
+  } else {
+    console.log(`PASS  this Node's own time-zone data (tz ${process.versions.tz}) matches too.`);
+  }
   await prisma.$disconnect();
-  process.exitCode = dbBad || intlBad ? 1 : 0;
+  process.exitCode = dbBad ? 1 : 0;
 }
 
 main().catch(async (e) => {
