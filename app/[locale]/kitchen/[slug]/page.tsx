@@ -86,6 +86,9 @@ async function Board({ params }: { params: Params }) {
               <Link href={`/kitchen/${slug}/tables`} className="underline">
                 {t("tables")}
               </Link>
+              <Link href={`/kitchen/${slug}/stats`} className="underline">
+                {t("stats")}
+              </Link>
             </>
           )}
           <LanguageSwitcher />

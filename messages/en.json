@@ -45,7 +45,8 @@
     "table": "Table {number}",
     "line": "{quantity} × {name}",
     "recipe": "Recipe",
-    "tables": "Tables"
+    "tables": "Tables",
+    "stats": "Stats"
   },
   "Team": {
     "loading": "Loading team…",
@@ -163,5 +164,52 @@
     "printNow": "Print",
     "localWarning": "These QR codes point to {url}, which customers' phones cannot reach. Set BETTER_AUTH_URL to your public https address before printing.",
     "loading": "Loading tables…"
+  },
+  "Stats": {
+    "loading": "Loading stats…",
+    "title": "{restaurant} · Stats",
+    "back": "Back to kitchen",
+    "salesNote": "Sales = the value of served orders. Payments are not recorded in this app.",
+    "rangeLabel": "Period",
+    "ranges": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "month": "This month",
+      "lastmonth": "Last month"
+    },
+    "periodRange": "{start} – {end}",
+    "kpi": {
+      "sales": "Sales",
+      "orders": "Orders",
+      "averageOrder": "Average order",
+      "itemsSold": "Items sold"
+    },
+    "vsPrevious": "vs. previous period",
+    "inProgress": "In progress",
+    "inProgressValue": "{count, plural, one {# order} other {# orders}} · {value}",
+    "inProgressNote": "New, preparing or ready right now. Not included in sales until served.",
+    "empty": "No served orders in this period.",
+    "oneDay": "One day selected: see orders by hour below.",
+    "salesPerDay": "Sales per day",
+    "salesPerDaySummary": "Sales per day from {start} to {end}. Total {total}. Best day: {day}, {best}.",
+    "ordersByHour": "Orders by hour",
+    "ordersByHourSummary": "Served orders by hour of the day. Total: {total}. Busiest hour: {hour}:00.",
+    "day": "Day",
+    "hour": "Hour",
+    "sales": "Sales",
+    "orders": "Orders",
+    "topDishes": "Top dishes",
+    "dish": "Dish",
+    "quantity": "Quantity",
+    "removed": "no longer on the menu",
+    "byCategory": "Sales by category",
+    "category": "Category",
+    "share": "Share",
+    "unknownCategory": "Other / unknown",
+    "byTable": "Sales by table",
+    "table": "Table",
+    "tableLabel": "Table {number}"
   }
 }

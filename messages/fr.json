@@ -45,7 +45,8 @@
     "table": "Table {number}",
     "line": "{quantity} × {name}",
     "recipe": "Recette",
-    "tables": "Tables"
+    "tables": "Tables",
+    "stats": "Statistiques"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -163,5 +164,52 @@
     "printNow": "Imprimer",
     "localWarning": "Ces QR codes pointent vers {url}, inaccessible depuis les téléphones des clients. Définissez BETTER_AUTH_URL sur votre adresse https publique avant d'imprimer.",
     "loading": "Chargement des tables…"
+  },
+  "Stats": {
+    "loading": "Chargement des statistiques…",
+    "title": "{restaurant} · Statistiques",
+    "back": "Retour à la cuisine",
+    "salesNote": "Ventes = valeur des commandes servies. Les paiements ne sont pas enregistrés dans cette application.",
+    "rangeLabel": "Période",
+    "ranges": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "7d": "7 derniers jours",
+      "30d": "30 derniers jours",
+      "month": "Ce mois-ci",
+      "lastmonth": "Mois dernier"
+    },
+    "periodRange": "{start} – {end}",
+    "kpi": {
+      "sales": "Ventes",
+      "orders": "Commandes",
+      "averageOrder": "Ticket moyen",
+      "itemsSold": "Articles vendus"
+    },
+    "vsPrevious": "par rapport à la période précédente",
+    "inProgress": "En cours",
+    "inProgressValue": "{count, plural, one {# commande} other {# commandes}} · {value}",
+    "inProgressNote": "Nouvelles, en préparation ou prêtes en ce moment. Comptées dans les ventes une fois servies.",
+    "empty": "Aucune commande servie sur cette période.",
+    "oneDay": "Un seul jour sélectionné : voir les commandes par heure ci-dessous.",
+    "salesPerDay": "Ventes par jour",
+    "salesPerDaySummary": "Ventes par jour du {start} au {end}. Total {total}. Meilleur jour : {day}, {best}.",
+    "ordersByHour": "Commandes par heure",
+    "ordersByHourSummary": "Commandes servies par heure de la journée. Total : {total}. Heure la plus chargée : {hour} h.",
+    "day": "Jour",
+    "hour": "Heure",
+    "sales": "Ventes",
+    "orders": "Commandes",
+    "topDishes": "Plats les plus vendus",
+    "dish": "Plat",
+    "quantity": "Quantité",
+    "removed": "retiré du menu",
+    "byCategory": "Ventes par catégorie",
+    "category": "Catégorie",
+    "share": "Part",
+    "unknownCategory": "Autre / inconnue",
+    "byTable": "Ventes par table",
+    "table": "Table",
+    "tableLabel": "Table {number}"
   }
 }

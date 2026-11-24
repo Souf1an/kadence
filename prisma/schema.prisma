@@ -107,6 +107,11 @@ model OrderItem {
   order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItemId String?
   menuItem   MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+
+  // Postgres does not index foreign keys automatically. orderId: joins from Order
+  // (stats, cascading deletes); menuItemId: grouping sales per dish, SET NULL on delete.
+  @@index([orderId])
+  @@index([menuItemId])
 }
 
 model User {

@@ -45,7 +45,8 @@
     "table": "طاولة {number}",
     "line": "{quantity} × {name}",
     "recipe": "الوصفة",
-    "tables": "الطاولات"
+    "tables": "الطاولات",
+    "stats": "الإحصائيات"
   },
   "Team": {
     "loading": "جارٍ تحميل الفريق…",
@@ -163,5 +164,52 @@
     "printNow": "طباعة",
     "localWarning": "تشير رموز QR هذه إلى {url}، وهو غير متاح لهواتف الزبائن. عيّن BETTER_AUTH_URL إلى عنوانك العام https قبل الطباعة.",
     "loading": "جارٍ تحميل الطاولات…"
+  },
+  "Stats": {
+    "loading": "جارٍ تحميل الإحصائيات…",
+    "title": "{restaurant} · الإحصائيات",
+    "back": "العودة إلى المطبخ",
+    "salesNote": "المبيعات = قيمة الطلبات المُقدَّمة. لا يسجّل هذا التطبيق المدفوعات.",
+    "rangeLabel": "الفترة",
+    "ranges": {
+      "today": "اليوم",
+      "yesterday": "أمس",
+      "7d": "آخر 7 أيام",
+      "30d": "آخر 30 يومًا",
+      "month": "هذا الشهر",
+      "lastmonth": "الشهر الماضي"
+    },
+    "periodRange": "{start} – {end}",
+    "kpi": {
+      "sales": "المبيعات",
+      "orders": "الطلبات",
+      "averageOrder": "متوسط الطلب",
+      "itemsSold": "الأطباق المباعة"
+    },
+    "vsPrevious": "مقارنةً بالفترة السابقة",
+    "inProgress": "قيد التنفيذ",
+    "inProgressValue": "{count, plural, zero {لا طلبات} one {طلب واحد} two {طلبان} few {{count} طلبات} many {{count} طلبًا} other {{count} طلب}} · {value}",
+    "inProgressNote": "جديدة أو قيد التحضير أو جاهزة الآن. تُحتسب في المبيعات بعد تقديمها.",
+    "empty": "لا توجد طلبات مُقدَّمة في هذه الفترة.",
+    "oneDay": "تم اختيار يوم واحد: انظر الطلبات حسب الساعة أدناه.",
+    "salesPerDay": "المبيعات حسب اليوم",
+    "salesPerDaySummary": "المبيعات حسب اليوم من {start} إلى {end}. المجموع {total}. أفضل يوم: {day}، {best}.",
+    "ordersByHour": "الطلبات حسب الساعة",
+    "ordersByHourSummary": "الطلبات المُقدَّمة حسب ساعة اليوم. المجموع: {total}. أكثر ساعة ازدحامًا: {hour}:00.",
+    "day": "اليوم",
+    "hour": "الساعة",
+    "sales": "المبيعات",
+    "orders": "الطلبات",
+    "topDishes": "الأطباق الأكثر مبيعًا",
+    "dish": "الطبق",
+    "quantity": "الكمية",
+    "removed": "لم يعد في القائمة",
+    "byCategory": "المبيعات حسب الفئة",
+    "category": "الفئة",
+    "share": "النسبة",
+    "unknownCategory": "أخرى / غير معروفة",
+    "byTable": "المبيعات حسب الطاولة",
+    "table": "الطاولة",
+    "tableLabel": "طاولة {number}"
   }
 }
