@@ -49,12 +49,21 @@ npx tsc --noEmit
 npx eslint lib app components scripts
 npx tsx --env-file=.env scripts/test-tables.ts
 npx tsx --env-file=.env scripts/test-order-limits.ts
+npx tsx --env-file=.env scripts/test-stats.ts
+npx tsx --env-file=.env scripts/test-format.ts
+npm run check:tz
 npm run build
 npm audit --omit=dev
 npm audit signatures
 ```
 
 Everything must pass (`npm audit` should report 0 vulnerabilities). Stop any running dev server before `npm run build`.
+
+**Time zone (`check:tz`).** Morocco moved to permanent UTC+0 on 2026-09-20 (IANA tz data **2026c**). The app does **not** rely on Node's tz data for displayed times: `formatTime`/`formatDate` use offsets computed by Postgres (`lib/local-time.ts`). `check:tz` compares, at fixed instants, Morocco's legal offset with the database's and with this Node's Intl:
+- a **"database offsets wrong"** failure is serious (displayed times would be wrong): stop and investigate;
+- an **"Intl wrong"** failure means this Node is too old (tz data before 2026c). The app still shows correct times, but upgrade the local Node to the newest **24.x** (24.22.1 or later bundles tz data 2026e): download the Windows installer from nodejs.org (24.x LTS), install, open a new PowerShell window, and check `node -p "process.version + ' tz ' + process.versions.tz"`.
+
+`package.json` pins `"engines": { "node": "24.x" }`, which overrides the Vercel project's Node.js setting (Vercel's default for new projects is 26.x). Vercel only lets you choose the **major** version and rolls out minor/patch updates itself, so the exact tz data of Vercel's runtime cannot be pinned (one more reason the app takes offsets from the database).
 
 **Secret scan before the first push.** These must print nothing (no results) except `.env.example`:
 
@@ -281,6 +290,16 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
    ```
 
    With Cache Components, "not found" and "redirect to sign-in" are often streamed inside a 200 response rather than sent as a 404 or 3xx status; the smoke test accepts both forms.
+2b. **[Local] Time zone against the PRODUCTION database** (read-only: one `SELECT`; displayed times use the production Postgres's tz data, which can differ from the dev project's):
+
+   ```powershell
+   $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+   $s = Read-Host "Production DATABASE_URL" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+   npm run check:tz            # the "database offsets" line MUST pass; "Intl" passes only on Node 24.22.1+ locally
+   Remove-Item Env:DATABASE_URL, Env:DOTENV_CONFIG_PATH
+   ```
+
+   This is as close to production as it gets locally: it checks the production database's tz rules, and the Intl column checks your local Node, not Vercel's. To see Vercel's own runtime (informational only; the app does not depend on its tz data), Vercel's docs say to run `node -v` in the build command or log `process.version` inside a function.
 3. **[By hand]**
    - Sign in as the owner. Add tables on the **Tables** page.
    - Open the print sheet: there must be **no red warning** (it appears while `BETTER_AUTH_URL` is localhost, a private address or plain http). Print one QR.
@@ -327,6 +346,7 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
 ```powershell
 npm audit --omit=dev
 npm audit signatures
+npm run check:tz      # dev database + local Node; for production, see section 9 step 2b
 ```
 
 Plus: Supabase **Security Advisor** clean, Dependabot alerts reviewed, and after every Prisma upgrade: `npm ls effect` (remove the `effect` override in `package.json` once Prisma's own dependency is 3.22.1 or later).

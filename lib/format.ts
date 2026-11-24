@@ -1,5 +1,3 @@
-import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
-
 const INTL_LOCALE: Record<string, string> = {
   en: "en",
   fr: "fr-MA",
@@ -17,20 +15,30 @@ export function formatPrice(centimes: number, currency: string, locale: string) 
   }).format(centimes / 100);
 }
 
-export function formatTime(date: Date, locale: string) {
+// Times and dates in the restaurant time zone (RESTAURANT_TIME_ZONE). The UTC offset is NOT
+// taken from Node's Intl tz data, which can be out of date (Morocco moved to permanent UTC+0
+// on 2026-09-20; Node runtimes with tz data before 2026c still say UTC+1). Callers pass the
+// offset computed by the database: getLocalOffsets in lib/local-time.ts. The instant is
+// shifted by that offset and formatted in UTC, so Intl only supplies the locale's wording.
+function shifted(date: Date, offsetMinutes: number) {
+  if (!Number.isInteger(offsetMinutes)) throw new Error("formatTime/formatDate need an integer offset in minutes");
+  return new Date(date.getTime() + offsetMinutes * 60_000);
+}
+
+export function formatTime(date: Date, locale: string, offsetMinutes: number) {
   return new Intl.DateTimeFormat(intlLocale(locale), {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23", // kitchens use 24-hour time in every language
-    timeZone: RESTAURANT_TIME_ZONE,
-  }).format(date);
+    timeZone: "UTC",
+  }).format(shifted(date, offsetMinutes));
 }
 
-export function formatDate(date: Date, locale: string) {
+export function formatDate(date: Date, locale: string, offsetMinutes: number) {
   return new Intl.DateTimeFormat(intlLocale(locale), {
     dateStyle: "medium",
-    timeZone: RESTAURANT_TIME_ZONE,
-  }).format(date);
+    timeZone: "UTC",
+  }).format(shifted(date, offsetMinutes));
 }
 
 export function formatNumber(value: number, locale: string) {

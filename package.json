@@ -2,6 +2,9 @@
   "name": "kadence",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,6 +13,7 @@
     "postinstall": "prisma generate",
     "check:messages": "tsx scripts/check-messages.ts",
     "check:env": "tsx scripts/check-env.ts",
+    "check:tz": "tsx scripts/check-tz.ts",
     "smoke": "tsx scripts/smoke.ts"
   },
   "dependencies": {

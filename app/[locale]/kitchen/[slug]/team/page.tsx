@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 import { revokeInvite } from "@/lib/invitations";
 import { formatDate } from "@/lib/format";
+import { getLocalOffsets } from "@/lib/local-time";
 import { InviteForm } from "@/components/invite-form";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
@@ -50,6 +51,9 @@ async function Team({ params }: { params: Params }) {
     }),
   ]);
 
+  // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
+  const offsetOf = await getLocalOffsets(invites.map((inv) => inv.expiresAt));
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -88,7 +92,7 @@ async function Team({ params }: { params: Params }) {
                 <span dir="ltr">{inv.email}</span>{" "}
                 <span className="text-gray-500">· {tRoles(inv.role)}</span>
                 <span className="block text-xs text-gray-500">
-                  {t("expires", { date: formatDate(inv.expiresAt, locale) })}
+                  {t("expires", { date: formatDate(inv.expiresAt, locale, offsetOf(inv.expiresAt)) })}
                 </span>
               </span>
               <form action={revokeInvite.bind(null, slug, inv.id)}>

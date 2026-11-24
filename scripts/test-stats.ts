@@ -331,8 +331,14 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
     const board = await get(`/en/kitchen/${restaurant.slug}`, cookies[role]);
     check(`${role}: kitchen board has no Stats link`, board.status === 200 && !board.body.includes(`/kitchen/${restaurant.slug}/stats`));
   }
+  // An open order at 2026-11-24 14:47 UTC (Morocco: UTC+0 since 2026-09-20). The board must show
+  // 14:47; Node runtimes with tz data before 2026c would say 15:47 (see lib/local-time.ts).
+  await order(restaurant.id, restaurant.tables[0], "READY", new Date("2026-11-24T14:47:00Z"),
+    [{ menuItemId: null, name: "Clock check", unitPrice: 100, quantity: 1 }]);
   const ownerBoard = await get(`/en/kitchen/${restaurant.slug}`, cookies.OWNER);
   check("OWNER: kitchen board links to Stats", ownerBoard.body.includes(`/kitchen/${restaurant.slug}/stats`));
+  check("OWNER: board shows the 2026-11-24T14:47Z order at 14:47, not 15:47 (database offset, not Node's tz data)",
+    ownerBoard.body.includes(">14:47<") && !ownerBoard.body.includes(">15:47<"));
   const anon = await get(path);
   const redirected = (anon.status >= 300 && anon.status < 400 && anon.location.includes("/sign-in")) ||
     /__next-page-redirect[^>]*\/sign-in|NEXT_REDIRECT;[^"]*\/sign-in/.test(anon.body);
@@ -386,7 +392,15 @@ async function testPerformance() {
     ["salesByCategory", statsSql.salesByCategory(p.id, range.current)],
     ["salesByTable", statsSql.salesByTable(p.id, range.current)],
   ];
-  const timings: [string, number, number][] = [];
+  // Scan types per table in a JSON plan, e.g. "Order: Bitmap Index Scan (Order_tableId_createdAt_idx)".
+  type PlanNode = { "Node Type": string; "Relation Name"?: string; "Index Name"?: string; Plans?: PlanNode[] };
+  const scans = (node: PlanNode, out: string[] = []): string[] => {
+    if (node["Index Name"]) out.push(`${node["Node Type"]} ${node["Index Name"]}`);
+    else if (node["Relation Name"]) out.push(`${node["Node Type"]} ${node["Relation Name"]}`);
+    for (const child of node.Plans ?? []) scans(child, out);
+    return out;
+  };
+  const timings: [string, number, number, string][] = [];
   for (const [name, sql] of queries) {
     const rounds: number[] = [];
     for (let i = 0; i < 3; i++) {
@@ -394,10 +408,14 @@ async function testPerformance() {
       await prisma.$queryRaw(sql);
       rounds.push(performance.now() - s);
     }
-    const [plan] = await prisma.$queryRaw<{ "QUERY PLAN": { "Execution Time": number }[] }[]>(Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
-    timings.push([name, Math.min(...rounds), plan["QUERY PLAN"][0]["Execution Time"]]);
+    const [plan] = await prisma.$queryRaw<{ "QUERY PLAN": { "Execution Time": number; Plan: PlanNode }[] }[]>(Prisma.sql`EXPLAIN (ANALYZE, FORMAT JSON) ${sql}`);
+    const p0 = plan["QUERY PLAN"][0];
+    timings.push([name, Math.min(...rounds), p0["Execution Time"], [...new Set(scans(p0.Plan))].join("; ")]);
   }
-  for (const [name, wall, db] of timings) console.log(`      ${name.padEnd(18)} round trip ${wall.toFixed(0).padStart(4)} ms | database execution ${db.toFixed(1).padStart(6)} ms`);
+  for (const [name, wall, db, used] of timings) {
+    console.log(`      ${name.padEnd(18)} round trip ${wall.toFixed(0).padStart(4)} ms | database execution ${db.toFixed(1).padStart(6)} ms`);
+    console.log(`        scans: ${used}`);
+  }
   const s = performance.now();
   const dash = await getStatsDashboard(p.id, range);
   const whole = performance.now() - s;

@@ -9,6 +9,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { SignOutButton } from "@/components/sign-out-button";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
+import { getLocalOffsets } from "@/lib/local-time";
 import { getStaffContext } from "@/lib/staff";
 
 type Params = Promise<{ slug: string }>;
@@ -66,6 +67,9 @@ async function Board({ params }: { params: Params }) {
     for (const r of rows) if (r.recipeNotes) recipes.set(r.id, r.recipeNotes);
   }
 
+  // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
+  const offsetOf = await getLocalOffsets(orders.map((o) => o.createdAt));
+
   return (
     <>
       <KitchenLive restaurantId={staff.restaurant.id} />
@@ -110,7 +114,7 @@ async function Board({ params }: { params: Params }) {
                     <p className="flex justify-between font-medium">
                       <span>{t("table", { number: order.table.number })}</span>
                       <span className="text-gray-500">
-                        {formatTime(order.createdAt, locale)}
+                        {formatTime(order.createdAt, locale, offsetOf(order.createdAt))}
                       </span>
                     </p>
                     <ul className="mt-2 space-y-1 text-sm">
