@@ -48,6 +48,7 @@ export type InventoryError =
   | "INGREDIENT_LIMIT"
   | "INGREDIENT_ARCHIVED"
   | "STOCK_OUT_OF_RANGE"
+  | "INGREDIENT_IN_RECIPES"
   | "NOT_FOUND";
 
 export type InventoryResult = { ok: true; id?: string } | { ok: false; error: InventoryError };
@@ -182,14 +183,25 @@ export async function updateIngredient(restaurantId: string, ingredientId: strin
 }
 
 // Archive instead of delete: the movement history must survive. Repeating it is harmless.
+// An ingredient used in any recipe (dish or choice) cannot be archived: INGREDIENT_IN_RECIPES.
+// The row is locked (FOR UPDATE), and adding a recipe line locks it too (lib/recipes-core.ts),
+// so an archive and a new recipe line cannot both succeed at the same time.
 export async function archiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
-  const r = await prisma.ingredient.updateMany({
-    where: { id: ingredientId, restaurantId, archivedAt: null },
-    data: { archivedAt: new Date() },
-  });
-  if (r.count === 1) return { ok: true };
-  const exists = await prisma.ingredient.count({ where: { id: ingredientId, restaurantId } });
-  return exists ? { ok: true } : fail("NOT_FOUND");
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
+      SELECT "archivedAt" FROM "Ingredient"
+      WHERE "id" = ${ingredientId} AND "restaurantId" = ${restaurantId}
+      FOR UPDATE`;
+    if (rows.length === 0) return fail("NOT_FOUND");
+    if (rows[0].archivedAt) return { ok: true as const };
+    const [dishes, choices] = await Promise.all([
+      tx.recipeLine.count({ where: { ingredientId } }),
+      tx.choiceRecipeLine.count({ where: { ingredientId } }),
+    ]);
+    if (dishes + choices > 0) return fail("INGREDIENT_IN_RECIPES");
+    await tx.ingredient.updateMany({ where: { id: ingredientId, restaurantId }, data: { archivedAt: new Date() } });
+    return { ok: true as const };
+  }, TX);
 }
 
 export async function unarchiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
@@ -326,7 +338,7 @@ export async function stocktake(
 
 export type MovementRow = {
   id: string;
-  type: "RESTOCK" | "WASTE" | "STOCKTAKE";
+  type: "RESTOCK" | "WASTE" | "STOCKTAKE" | "CONSUMPTION";
   delta: number;
   costCentimes: number | null;
   note: string | null;
@@ -343,6 +355,8 @@ export type IngredientRow = {
   archived: boolean;
   low: boolean; // threshold set and onHand at or below it
   movementCount: number;
+  usedInDishes: number; // dishes whose base recipe uses it
+  usedInChoices: number; // option choices whose extra recipe uses it
   movements: MovementRow[]; // newest first, at most HISTORY_LIMIT
 };
 
@@ -352,7 +366,7 @@ export async function listInventory(restaurantId: string): Promise<IngredientRow
     orderBy: { name: "asc" },
     select: {
       id: true, name: true, unitKind: true, displayUnit: true, onHand: true, lowStockThreshold: true, archivedAt: true,
-      _count: { select: { stockMovements: true } },
+      _count: { select: { stockMovements: true, recipeLines: true, choiceRecipeLines: true } },
       stockMovements: {
         orderBy: { createdAt: "desc" },
         take: HISTORY_LIMIT,
@@ -373,6 +387,8 @@ export async function listInventory(restaurantId: string): Promise<IngredientRow
       archived: r.archivedAt !== null,
       low: threshold > 0 && onHand <= threshold,
       movementCount: r._count.stockMovements,
+      usedInDishes: r._count.recipeLines,
+      usedInChoices: r._count.choiceRecipeLines,
       movements: r.stockMovements.map((m) => ({
         id: m.id,
         type: m.type,

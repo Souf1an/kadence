@@ -11,6 +11,7 @@ import {
 } from "@/lib/order-limits";
 import { isValidTableCode } from "@/lib/table-code";
 import { normalizeNote } from "@/lib/order-note";
+import { orderIsShort } from "@/lib/stock-availability";
 
 type OrderError =
   | "INVALID_ORDER"
@@ -95,7 +96,7 @@ export async function placeOrder(input: Input): Promise<Result> {
   try {
     const restaurant = await prisma.restaurant.findUnique({
       where: { slug: input.slug },
-      select: { id: true },
+      select: { id: true, autoHideOutOfStock: true },
     });
     if (!restaurant) return INVALID;
 
@@ -211,6 +212,16 @@ export async function placeOrder(input: Input): Promise<Result> {
           })),
         },
       });
+    }
+
+    // Stock (only when the owner turned auto-hide on): the WHOLE order's need per ingredient,
+    // quantity x (base + chosen choices), must be on hand. Soft check: simultaneous orders may
+    // slightly overshoot (accepted). Customers only learn ITEMS_UNAVAILABLE, never which or why.
+    if (
+      restaurant.autoHideOutOfStock &&
+      (await orderIsShort(restaurant.id, [...lines.values()].map((l) => ({ menuItemId: l.id, choiceIds: l.choiceIds, quantity: l.quantity }))))
+    ) {
+      return { ok: false, error: "ITEMS_UNAVAILABLE" };
     }
 
     // One nested write: the order, its lines and their choice snapshots together.

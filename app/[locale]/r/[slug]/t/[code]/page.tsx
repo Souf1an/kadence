@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { isValidTableCode } from "@/lib/table-code";
+import { loadStockFlags, type StockFlags } from "@/lib/stock-availability";
 
 type Params = Promise<{ slug: string; code: string }>;
 
@@ -76,6 +77,17 @@ async function Menu({ params }: { params: Params }) {
   if (!restaurant || restaurant.tables.length === 0) notFound();
   const tableNumber = restaurant.tables[0].number;
 
+  // Stock (only when the owner turned auto-hide on): BOOLEANS only, never ingredient data.
+  // Manual switches and stock are independent: either one makes a dish or choice unavailable.
+  const stock: StockFlags = restaurant.autoHideOutOfStock
+    ? await loadStockFlags(restaurant.id)
+    : { dishInStock: {}, choiceInStock: {} };
+  const dishInStock = (id: string) => stock.dishInStock[id] !== false;
+  const choiceInStock = (id: string) => stock.choiceInStock[id] !== false;
+  const categories = restaurant.categories
+    .map((c) => ({ ...c, items: c.items.filter((i) => dishInStock(i.id)) })) // hidden like sold out
+    .filter((c) => c.items.length > 0);
+
   return (
     <>
       <div className="mb-4">
@@ -88,8 +100,7 @@ async function Menu({ params }: { params: Params }) {
         slug={slug}
         tableCode={code}
         currency={restaurant.currency}
-        categories={restaurant.categories
-          .filter((c) => c.items.length > 0)
+        categories={categories
           .map((c) => ({
             id: c.id,
             name: c.translations[0]?.name ?? c.name,
@@ -98,9 +109,9 @@ async function Menu({ params }: { params: Params }) {
               name: i.translations[0]?.name ?? i.name,
               description: i.translations[0]?.description ?? i.description,
               price: i.price,
-              // A required group with no available choice: shown, but not orderable (the
-              // server rejects it too).
-              orderable: i.optionGroups.every((g) => !g.required || g.choices.some((c) => c.isAvailable)),
+              // A required group with no available (switch on AND in stock) choice: shown, but
+              // not orderable (the server rejects it too).
+              orderable: i.optionGroups.every((g) => !g.required || g.choices.some((c) => c.isAvailable && choiceInStock(c.id))),
               groups: i.optionGroups.map((g) => ({
                 id: g.id,
                 name: g.translations[0]?.name ?? g.name,
@@ -109,7 +120,7 @@ async function Menu({ params }: { params: Params }) {
                   id: c.id,
                   name: c.translations[0]?.name ?? c.name,
                   priceDelta: c.priceDelta,
-                  isAvailable: c.isAvailable,
+                  isAvailable: c.isAvailable && choiceInStock(c.id),
                 })),
               })),
             })),

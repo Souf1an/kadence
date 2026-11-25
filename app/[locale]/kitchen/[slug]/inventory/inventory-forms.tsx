@@ -12,6 +12,7 @@ import {
   wasteAction,
 } from "@/lib/inventory";
 import type { InventoryState } from "@/lib/inventory-run";
+import { setAutoHideOutOfStockAction, type RecipeState } from "@/lib/recipes";
 
 const input = "mt-1 block w-full rounded-md border px-3 py-2";
 const small = "rounded-md border px-3 py-1 text-sm disabled:opacity-50";
@@ -194,6 +195,25 @@ export function ArchiveToggle({ slug, ingredientId, archived }: { slug: string; 
         {archived ? t("unarchive") : t("archive")}
       </button>
       {state?.ok === false && <Result state={state} />}
+    </form>
+  );
+}
+
+// Owner setting: hide dishes and choices whose ingredients are short. Deduction happens either way.
+export function AutoHideToggle({ slug, enabled }: { slug: string; enabled: boolean }) {
+  const t = useTranslations("Inventory");
+  const tErr = useTranslations("Errors");
+  const [state, action, pending] = useActionState<RecipeState, FormData>(
+    setAutoHideOutOfStockAction.bind(null, slug, !enabled),
+    null,
+  );
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <span className="text-sm font-medium" aria-live="polite">{enabled ? t("autoHideOn") : t("autoHideOff")}</span>
+      <button type="submit" disabled={pending} className={small} aria-pressed={enabled}>
+        {enabled ? t("autoHideTurnOff") : t("autoHideTurnOn")}
+      </button>
+      {state?.ok === false && <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>}
     </form>
   );
 }

@@ -10,6 +10,9 @@ import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
 import { DishForm } from "@/components/dish-form";
 import { DishOptions } from "@/components/dish-options";
+import { OutOfStockBadge, RecipeEditor } from "@/components/recipe-editor";
+import { loadStockDetails } from "@/lib/stock-availability";
+import { toSafeNumber } from "@/lib/stats-core";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
 type Params = Promise<{ slug: string }>;
@@ -27,7 +30,7 @@ export default async function MenuEditorPage({ params }: { params: Params }) {
 
 async function MenuEditor({ params }: { params: Params }) {
   const { slug } = await params;
-  const [t, locale] = await Promise.all([getTranslations("MenuEditor"), getLocale()]);
+  const [t, tRecipes, locale] = await Promise.all([getTranslations("MenuEditor"), getTranslations("Recipes"), getLocale()]);
 
   const staff = await getStaffContext(slug);
   if (staff.status === "anonymous") redirect("/sign-in");
@@ -49,12 +52,36 @@ async function MenuEditor({ params }: { params: Params }) {
             orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
             include: {
               translations: true,
-              choices: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { translations: true } },
+              choices: {
+                orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                include: { translations: true, recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true } } } } },
+              },
             },
           },
+          recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true } } } },
         },
       },
     },
+  });
+
+  // Recipes (owner-only page): ingredient names and quantities are fine here.
+  const [ingredientRows, stock] = await Promise.all([
+    prisma.ingredient.findMany({
+      where: { restaurantId: staff.restaurant.id },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, displayUnit: true, archivedAt: true },
+    }),
+    loadStockDetails(staff.restaurant.id),
+  ]);
+  const ingredientName = new Map(ingredientRows.map((i) => [i.id, i.name]));
+  const activeIngredients = ingredientRows.filter((i) => !i.archivedAt).map(({ id, name, displayUnit }) => ({ id, name, displayUnit }));
+  const shortNames = (ids: string[] | undefined) => (ids ?? []).map((id) => ingredientName.get(id) ?? "?");
+  const lineView = (l: { id: string; ingredientId: string; quantity: bigint; ingredient: { name: string; displayUnit: (typeof ingredientRows)[number]["displayUnit"] } }) => ({
+    id: l.id,
+    ingredientId: l.ingredientId,
+    name: l.ingredient.name,
+    displayUnit: l.ingredient.displayUnit,
+    quantity: toSafeNumber(l.quantity, "quantity"),
   });
 
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
@@ -145,6 +172,7 @@ async function MenuEditor({ params }: { params: Params }) {
                                 {t("soldOut")}
                               </span>
                             )}
+                            <OutOfStockBadge names={shortNames(stock.dishShort[item.id])} />
                           </p>
                           <p className="text-sm text-gray-500">
                             {formatPrice(item.price, currency, locale)}
@@ -216,9 +244,25 @@ async function MenuEditor({ params }: { params: Params }) {
                                 priceDelta: c.priceDelta,
                                 isAvailable: c.isAvailable,
                                 translations: Object.fromEntries(c.translations.map((tr) => [tr.locale, tr.name])),
+                                recipe: c.recipeLines.map(lineView),
+                                short: shortNames(stock.choiceShort[c.id]),
                               })),
                             }))}
+                            ingredients={activeIngredients}
                           />
+                          <details className="mt-6 border-t pt-4">
+                            <summary className="cursor-pointer text-sm font-semibold">
+                              {tRecipes("dishHeading")} ({item.recipeLines.length})
+                            </summary>
+                            <div className="mt-3">
+                              <RecipeEditor
+                                slug={slug}
+                                target={{ kind: "dish", id: item.id }}
+                                lines={item.recipeLines.map(lineView)}
+                                ingredients={activeIngredients}
+                              />
+                            </div>
+                          </details>
                         </div>
                       </details>
                     </li>

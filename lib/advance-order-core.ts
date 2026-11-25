@@ -1,0 +1,53 @@
+// Moving an order to its next status. Plain module (testable without a request): the server
+// action in lib/advance-order.ts passes it getStaffContext(slug). Not "use server".
+//
+// Double-tap guard (unchanged): the status update includes the CURRENT status in its WHERE, so
+// exactly one of two simultaneous taps matches (count 1); the other waits for the first one's
+// row lock, re-checks the WHERE, matches 0 rows and gets ALREADY_MOVED.
+// PENDING -> PREPARING also deducts stock (lib/stock-consumption.ts) in the SAME transaction,
+// and only when this tap's update matched, so status and stock always change together.
+import { prisma } from "@/lib/prisma";
+import { NEXT, canAdvance, CAN_ADVANCE } from "@/lib/order-rules";
+import { consumeForOrder } from "@/lib/stock-consumption";
+
+export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "SERVER_ERROR";
+export type AdvanceResult = { ok: true } | { ok: false; error: AdvanceError };
+
+type From = keyof typeof NEXT;
+type Staff =
+  | { status: "anonymous" | "forbidden" }
+  | { status: "ok"; role: string; restaurant: { id: string }; user: { id: string } };
+
+// Same generous limits as inventory (a burst of starts shares the pool with the board).
+const TX = { maxWait: 10_000, timeout: 10_000 } as const;
+
+export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unknown): Promise<AdvanceResult> {
+  if (typeof orderId !== "string" || typeof from !== "string" || !Object.hasOwn(NEXT, from)) {
+    return { ok: false, error: "NOT_ALLOWED" };
+  }
+  if (staff.status !== "ok" || !Object.hasOwn(CAN_ADVANCE, staff.role)) return { ok: false, error: "NOT_ALLOWED" };
+  if (!canAdvance(staff.role as keyof typeof CAN_ADVANCE, from)) return { ok: false, error: "NOT_ALLOWED" };
+  const restaurantId = staff.restaurant.id;
+  const where = { id: orderId, restaurantId, status: from as From };
+  const data = { status: NEXT[from as From] };
+
+  try {
+    let moved: boolean;
+    if (from === "PENDING") {
+      moved = await prisma.$transaction(async (tx) => {
+        const r = await tx.order.updateMany({ where, data });
+        if (r.count !== 1) return false; // someone else moved it: deduct nothing
+        await consumeForOrder(tx, restaurantId, orderId, staff.user.id);
+        return true;
+      }, TX);
+    } else {
+      moved = (await prisma.order.updateMany({ where, data })).count === 1;
+    }
+    return moved ? { ok: true } : { ok: false, error: "ALREADY_MOVED" };
+  } catch (error) {
+    // Name and code only. The whole transaction rolled back: the tap is safe to repeat.
+    const e = error as { name?: string; code?: string };
+    console.error("advanceOrder failed", { name: e?.name, code: e?.code });
+    return { ok: false, error: "SERVER_ERROR" };
+  }
+}

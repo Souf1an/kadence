@@ -364,8 +364,32 @@ function testPublicCode() {
   };
   walk("app/[locale]/r");
   files.push("lib/place-order.ts", "app/[locale]/page.tsx");
-  const hits = files.filter((f) => /ingredient|stockMovement|inventory/i.test(readFileSync(f, "utf8")));
-  check(`public menu, ordering and home code (${files.length} files) never mention ingredients or stock`, hits.length === 0, hits.join(", "));
+  // Since inventory step 3 the public menu and placeOrder may use exactly two BOOLEAN-only calls
+  // from lib/stock-availability.ts (loadStockFlags, orderIsShort). Anything else that touches
+  // ingredients or movements in their CODE (comments stripped) fails.
+  const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const hits = files.filter((f) => /ingredient|stockMovement|inventory|recipe(Line|s-core)|stock-consumption/i.test(code(f)));
+  check(`public menu, ordering and home code (${files.length} files) never touch ingredients, recipes or movements`, hits.length === 0, hits.join(", "));
+  // EVERY mention of the module must be a plain named import of the allowed names: namespace or
+  // default imports, `export ... from`, relative paths, require() or import() all fail.
+  const ALLOWED = ["loadStockFlags", "orderIsShort", "StockFlags"];
+  const bad: string[] = [];
+  let imports = 0;
+  for (const f of files) {
+    const src = code(f);
+    const mentions = (src.match(/stock-availability/g) ?? []).length;
+    const named = [...src.matchAll(/^import\s+(type\s+)?\{([^}]*)\}\s+from\s+"@\/lib\/stock-availability";?$/gm)];
+    imports += named.length;
+    if (named.length !== mentions) bad.push(`${f}: ${mentions - named.length} non-allowlisted reference(s)`);
+    for (const m of named) {
+      const names = m[2].split(",").map((s) => s.trim().replace(/^type\s+/, "")).filter(Boolean);
+      const extra = names.filter((n) => !ALLOWED.includes(n));
+      if (extra.length > 0) bad.push(`${f}: imports ${extra.join(", ")}`);
+    }
+  }
+  check(`...and import only loadStockFlags / orderIsShort (booleans) from lib/stock-availability (${imports} import(s))`, bad.length === 0, bad.join("; "));
+  const stockSrc = code("lib/stock-availability.ts");
+  check("lib/stock-availability.ts never selects ingredient names (allowlist: id, onHand, quantities)", !/name:\s*true/.test(stockSrc));
 }
 
 // ---- 6. Page over HTTP (only with BASE_URL) ------------------------------------------------------------

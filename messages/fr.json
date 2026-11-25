@@ -131,7 +131,11 @@
     "CHOICE_LIMIT": "Un groupe peut avoir au maximum 12 choix.",
     "LAST_CHOICE": "Un groupe doit garder au moins un choix. Supprimez plutôt le groupe.",
     "OPTION_NAME_TOO_LONG": "Ce nom est trop long (60 caractères max.).",
-    "PRICE_DELTA_INVALID": "Saisissez un supplément comme 5 ou 5,50 (ou laissez vide)."
+    "PRICE_DELTA_INVALID": "Saisissez un supplément comme 5 ou 5,50 (ou laissez vide).",
+    "RECIPE_DUPLICATE": "Cet ingrédient est déjà dans cette recette. Modifiez plutôt sa quantité.",
+    "RECIPE_LINE_LIMIT": "Cette recette a atteint le nombre maximal d'ingrédients (30 pour un plat, 10 pour un choix).",
+    "INGREDIENT_IN_RECIPES": "Cet ingrédient est utilisé dans une recette. Retirez-le d'abord de toutes les recettes.",
+    "ALREADY_MOVED": "Quelqu'un d'autre a déjà fait avancer cette commande."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -282,7 +286,8 @@
     "types": {
       "RESTOCK": "Réapprovisionnement",
       "WASTE": "Perte",
-      "STOCKTAKE": "Inventaire"
+      "STOCKTAKE": "Inventaire",
+      "CONSUMPTION": "Utilisé dans une commande"
     },
     "kinds": {
       "MASS": "Poids",
@@ -302,7 +307,18 @@
       "ML": "millilitres (ml)",
       "L": "litres (l)",
       "PC": "pièces (pce)"
-    }
+    },
+    "usedIn": "Plats : {dishes} · Choix : {choices}",
+    "autoHideHeading": "Masquer les plats en rupture de stock",
+    "autoHideHint": "Activé, un plat (ou un choix) n'est plus proposé aux clients dès qu'un de ses ingrédients est sous la quantité d'une portion. Le stock est déduit quand la cuisine commence à préparer une commande, que ce réglage soit activé ou non.",
+    "autoHideOn": "Activé",
+    "autoHideOff": "Désactivé (par défaut)",
+    "autoHideTurnOn": "Activer",
+    "autoHideTurnOff": "Désactiver",
+    "wouldHide": "Seraient masqués maintenant si vous activez",
+    "hiddenNow": "Masqués aux clients en ce moment",
+    "nothingHidden": "Rien : chaque plat a assez de stock pour une portion.",
+    "unavailableDish": "{name} (affiché comme indisponible : aucun choix en stock)"
   },
   "DishDialog": {
     "required": "obligatoire",
@@ -366,5 +382,23 @@
     "saved": "Enregistré.",
     "translationsHint": "Traductions (laissez vide pour utiliser le nom par défaut)",
     "translationName": "{language} : nom"
+  },
+  "Recipes": {
+    "dishHeading": "Recette (stock)",
+    "choiceHeading": "Ingrédients en plus pour ce choix",
+    "dishHint": "Ce qu'utilise UNE portion. Le stock est déduit quand la cuisine commence à préparer une commande.",
+    "choiceHint": "S'ajoute à la recette du plat quand le client choisit cette option.",
+    "empty": "Aucun ingrédient pour l'instant.",
+    "ingredient": "Ingrédient",
+    "perPortion": "Quantité par portion",
+    "quantity": "Quantité ({unit})",
+    "add": "Ajouter",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "remove": "Retirer",
+    "removeLine": "Retirer {name} de la recette",
+    "linesUsed": "{count, plural, one {# ingrédient} other {# ingrédients}} sur {max}",
+    "noIngredients": "Ajoutez d'abord des ingrédients dans la page Stocks.",
+    "outOfStock": "En rupture : {names}"
   }
 }

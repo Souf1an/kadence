@@ -131,7 +131,11 @@
     "CHOICE_LIMIT": "A group can have at most 12 choices.",
     "LAST_CHOICE": "A group needs at least one choice. Delete the group instead.",
     "OPTION_NAME_TOO_LONG": "That name is too long (60 characters max).",
-    "PRICE_DELTA_INVALID": "Enter an extra price like 5 or 5.50 (or leave it blank)."
+    "PRICE_DELTA_INVALID": "Enter an extra price like 5 or 5.50 (or leave it blank).",
+    "RECIPE_DUPLICATE": "This ingredient is already in this recipe. Change its quantity instead.",
+    "RECIPE_LINE_LIMIT": "This recipe has reached its maximum number of ingredients (30 for a dish, 10 for a choice).",
+    "INGREDIENT_IN_RECIPES": "This ingredient is used in a recipe. Remove it from every recipe first.",
+    "ALREADY_MOVED": "Someone else already moved this order."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -282,7 +286,8 @@
     "types": {
       "RESTOCK": "Restock",
       "WASTE": "Waste",
-      "STOCKTAKE": "Stocktake"
+      "STOCKTAKE": "Stocktake",
+      "CONSUMPTION": "Used in an order"
     },
     "kinds": {
       "MASS": "Weight",
@@ -302,7 +307,18 @@
       "ML": "millilitres (ml)",
       "L": "litres (l)",
       "PC": "pieces (pc)"
-    }
+    },
+    "usedIn": "Dishes: {dishes} · Choices: {choices}",
+    "autoHideHeading": "Hide dishes when stock runs out",
+    "autoHideHint": "When on, customers no longer see a dish (or a choice) once one of its ingredients is below what one portion needs. Stock is deducted when the kitchen starts preparing an order, whether this is on or off.",
+    "autoHideOn": "On",
+    "autoHideOff": "Off (default)",
+    "autoHideTurnOn": "Turn on",
+    "autoHideTurnOff": "Turn off",
+    "wouldHide": "Would be hidden right now if turned on",
+    "hiddenNow": "Hidden from customers right now",
+    "nothingHidden": "Nothing: every dish has enough stock for one portion.",
+    "unavailableDish": "{name} (shown as unavailable: no choice in stock)"
   },
   "DishDialog": {
     "required": "required",
@@ -366,5 +382,23 @@
     "saved": "Saved.",
     "translationsHint": "Translations (leave blank to use the default name)",
     "translationName": "{language}: name"
+  },
+  "Recipes": {
+    "dishHeading": "Recipe (stock)",
+    "choiceHeading": "Extra ingredients for this choice",
+    "dishHint": "What ONE portion uses. Stock is deducted when the kitchen starts preparing an order.",
+    "choiceHint": "Added to the dish's recipe when a customer picks this choice.",
+    "empty": "No ingredients yet.",
+    "ingredient": "Ingredient",
+    "perPortion": "Quantity per portion",
+    "quantity": "Quantity ({unit})",
+    "add": "Add",
+    "save": "Save",
+    "saving": "Saving…",
+    "remove": "Remove",
+    "removeLine": "Remove {name} from the recipe",
+    "linesUsed": "{count, plural, one {# ingredient} other {# ingredients}} of {max}",
+    "noIngredients": "Add ingredients on the Inventory page first.",
+    "outOfStock": "Out of stock: {names}"
   }
 }

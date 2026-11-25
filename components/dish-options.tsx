@@ -21,6 +21,7 @@ import {
   updateGroupAction,
   type OptionState,
 } from "@/lib/menu-options";
+import { OutOfStockBadge, RecipeEditor, type RecipeIngredient, type RecipeLineView } from "@/components/recipe-editor";
 
 export type EditorChoice = {
   id: string;
@@ -28,6 +29,8 @@ export type EditorChoice = {
   priceDelta: number;
   isAvailable: boolean;
   translations: Record<string, string>;
+  recipe: RecipeLineView[]; // extra ingredients for this choice (inventory step 3)
+  short: string[]; // names of ingredients too low for one portion (base + this choice)
 };
 export type EditorGroup = {
   id: string;
@@ -165,7 +168,8 @@ function ChoiceForm({ slug, groupId, currency, choice }: { slug: string; groupId
   );
 }
 
-export function DishOptions({ slug, dishId, currency, groups }: { slug: string; dishId: string; currency: string; groups: EditorGroup[] }) {
+export function DishOptions({ slug, dishId, currency, groups, ingredients }: { slug: string; dishId: string; currency: string; groups: EditorGroup[]; ingredients: RecipeIngredient[] }) {
+  const tRecipes = useTranslations("Recipes");
   const t = useTranslations("MenuOptions");
   const locale = useLocale();
 
@@ -212,6 +216,7 @@ export function DishOptions({ slug, dishId, currency, groups }: { slug: string; 
                           {c.priceDelta > 0 ? `+${formatPrice(c.priceDelta, currency, locale)}` : t("noExtra")}
                         </span>
                         {!c.isAvailable && <span className="ms-2 rounded bg-gray-200 px-2 py-0.5 text-xs">{t("soldOut")}</span>}
+                        <OutOfStockBadge names={c.short} />
                       </p>
                       <div className="flex flex-wrap items-start gap-2">
                         <ActionButton action={setChoiceAvailabilityAction.bind(null, slug, c.id, !c.isAvailable)}>
@@ -226,6 +231,14 @@ export function DishOptions({ slug, dishId, currency, groups }: { slug: string; 
                       <summary className="cursor-pointer text-xs underline">{t("editChoice")}</summary>
                       <div className="mt-2">
                         <ChoiceForm slug={slug} groupId={g.id} currency={currency} choice={c} />
+                      </div>
+                    </details>
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs underline">
+                        {tRecipes("choiceHeading")} ({c.recipe.length})
+                      </summary>
+                      <div className="mt-2">
+                        <RecipeEditor slug={slug} target={{ kind: "choice", id: c.id }} lines={c.recipe} ingredients={ingredients} />
                       </div>
                     </details>
                   </li>

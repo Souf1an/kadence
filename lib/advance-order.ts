@@ -1,39 +1,23 @@
 "use server";
 
+// Server action behind the board's advance button. Authorization and the double-tap guard live
+// in lib/advance-order-core.ts (testable); this wrapper only reads the session and refreshes.
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
-import { NEXT, canAdvance } from "@/lib/order-rules";
+import { advanceOrderAs, type AdvanceResult } from "@/lib/advance-order-core";
 
-type From = keyof typeof NEXT;
-
-export async function advanceOrder(
-  slug: string,
-  orderId: string,
-  from: string,
-): Promise<{ ok: boolean }> {
-  if (
-    typeof slug !== "string" ||
-    typeof orderId !== "string" ||
-    !Object.hasOwn(NEXT, from)
-  ) {
-    return { ok: false };
-  }
-
+export async function advanceOrder(slug: string, orderId: string, from: string): Promise<AdvanceResult> {
+  if (typeof slug !== "string") return { ok: false, error: "NOT_ALLOWED" };
   try {
-    const staff = await getStaffContext(slug);
-    if (staff.status !== "ok") return { ok: false };
-    if (!canAdvance(staff.role, from)) return { ok: false };
-
-    const result = await prisma.order.updateMany({
-      where: { id: orderId, restaurantId: staff.restaurant.id, status: from as From },
-      data: { status: NEXT[from as From] },
-    });
-
-    revalidatePath(`/kitchen/${slug}`);
-    return { ok: result.count === 1 };
+    const result = await advanceOrderAs(await getStaffContext(slug), orderId, from);
+    if (result.ok) {
+      revalidatePath("/[locale]/kitchen/[slug]", "page");
+      revalidatePath("/[locale]/kitchen/[slug]/inventory", "page"); // stock changed when preparation started
+    }
+    return result;
   } catch (error) {
-    console.error("advanceOrder failed", error);
-    return { ok: false };
+    const e = error as { name?: string; code?: string };
+    console.error("advanceOrder failed", { name: e?.name, code: e?.code });
+    return { ok: false, error: "SERVER_ERROR" };
   }
 }

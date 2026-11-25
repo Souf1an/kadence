@@ -8,7 +8,9 @@ import { formatQuantity, quantityToInput, UNITS_BY_KIND } from "@/lib/inventory-
 import { formatDate, formatPrice, formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { LanguageSwitcher } from "@/components/language-switcher";
-import { AddIngredientForm, ArchiveToggle, EditIngredientForm, MovementForm } from "./inventory-forms";
+import { prisma } from "@/lib/prisma";
+import { loadStockDetails } from "@/lib/stock-availability";
+import { AddIngredientForm, ArchiveToggle, AutoHideToggle, EditIngredientForm, MovementForm } from "./inventory-forms";
 
 type Params = Promise<{ slug: string }>;
 
@@ -38,6 +40,27 @@ async function Inventory({ params }: { params: Params }) {
   // Movement times: offsets from the database (lib/local-time.ts), formatted by the shared helpers.
   const offsetOf = await getLocalOffsets(all.flatMap((i) => i.movements.map((m) => m.createdAt)));
   const currency = staff.restaurant.currency;
+
+  // Auto-hide preview: what customers would currently not be able to order if the setting is on
+  // (computed whatever the setting is). Dishes already switched off by hand are left out.
+  const [stock, dishes, settings] = await Promise.all([
+    loadStockDetails(staff.restaurant.id),
+    prisma.menuItem.findMany({
+      where: { restaurantId: staff.restaurant.id, isAvailable: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, optionGroups: { select: { required: true, choices: { select: { id: true, isAvailable: true } } } } },
+    }),
+    prisma.restaurant.findUniqueOrThrow({ where: { id: staff.restaurant.id }, select: { autoHideOutOfStock: true } }),
+  ]);
+  const wouldHide = dishes.filter((d) => (stock.dishShort[d.id] ?? []).length > 0);
+  const wouldBlock = dishes.filter(
+    (d) =>
+      (stock.dishShort[d.id] ?? []).length === 0 &&
+      d.optionGroups.some((g) => g.required && !g.choices.some((c) => c.isAvailable && (stock.choiceShort[c.id] ?? []).length === 0)) &&
+      // only when stock is the reason (not the manual switches alone)
+      d.optionGroups.every((g) => !g.required || g.choices.some((c) => c.isAvailable)),
+  );
+
   const qty = (i: IngredientRow, v: number, signed = false) =>
     `${formatQuantity(v, i.displayUnit, locale, signed)} ${t(`units.${i.displayUnit}`)}`;
 
@@ -53,6 +76,9 @@ async function Inventory({ params }: { params: Params }) {
           {i.low && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{t("low")}</span>}
         </div>
       </div>
+      {(i.usedInDishes > 0 || i.usedInChoices > 0) && (
+        <p className="mt-1 text-xs text-gray-500">{t("usedIn", { dishes: i.usedInDishes, choices: i.usedInChoices })}</p>
+      )}
       {i.lowStockThreshold > 0 && (
         <p className="mt-1 text-xs text-gray-500">
           {t("alertAt")}: <span dir="ltr">{qty(i, i.lowStockThreshold)}</span>
@@ -137,6 +163,31 @@ async function Inventory({ params }: { params: Params }) {
               ))}
             </ul>
           </>
+        )}
+      </section>
+
+      <section className="mt-6 rounded-xl border p-4">
+        <h2 className="font-semibold">{t("autoHideHeading")}</h2>
+        <p className="mt-1 text-sm text-gray-600">{t("autoHideHint")}</p>
+        <div className="mt-3">
+          <AutoHideToggle slug={slug} enabled={settings.autoHideOutOfStock} />
+        </div>
+        <h3 className="mt-4 text-sm font-semibold">
+          {settings.autoHideOutOfStock ? t("hiddenNow") : t("wouldHide")}
+        </h3>
+        {wouldHide.length === 0 && wouldBlock.length === 0 ? (
+          <p className="mt-1 text-sm text-gray-600">{t("nothingHidden")}</p>
+        ) : (
+          <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+            {wouldHide.map((d) => (
+              <li key={d.id} className="rounded-full border px-3 py-0.5">{d.name}</li>
+            ))}
+            {wouldBlock.map((d) => (
+              <li key={d.id} className="rounded-full border border-dashed px-3 py-0.5">
+                {t("unavailableDish", { name: d.name })}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

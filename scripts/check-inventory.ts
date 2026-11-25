@@ -1,6 +1,7 @@
 // Read-only integrity check of the stock ledger (safe to run against production: SELECT only).
 // For every ingredient: onHand must equal SUM(delta) of its movements. Also: every movement must
-// belong to the same restaurant as its ingredient. Prints restaurant slug, ingredient name and
+// belong to the same restaurant as its ingredient, and every CONSUMPTION movement's order must
+// belong to that restaurant too (inventory step 3). Prints restaurant slug, ingredient name and
 // numbers only; exits non-zero on any mismatch.
 //
 //   npm run check:inventory                (dev database from .env)
@@ -29,13 +30,23 @@ async function main() {
     JOIN "Ingredient" i ON i."id" = m."ingredientId"
     WHERE m."restaurantId" <> i."restaurantId"`;
 
+  // CONSUMPTION movements reference the order that consumed them (orderId; NULL only if the order
+  // was deleted later). Its restaurant must be the movement's.
+  const crossOrder = await prisma.$queryRaw<{ n: bigint }[]>`
+    SELECT count(*)::bigint AS n FROM "StockMovement" m
+    JOIN "Order" o ON o."id" = m."orderId"
+    WHERE m."type" = 'CONSUMPTION' AND m."restaurantId" <> o."restaurantId"`;
+
   for (const m of mismatches) {
     console.log(`MISMATCH  ${m.slug} / ${m.name}: onHand ${toSafeNumber(m.on_hand)} but SUM(delta) ${toSafeNumber(m.total)} over ${toSafeNumber(m.n)} movement(s) (thousandths)`);
   }
   const foreign = toSafeNumber(crossTenant[0].n);
   if (foreign > 0) console.log(`MISMATCH  ${foreign} movement(s) belong to a different restaurant than their ingredient`);
 
-  const bad = mismatches.length + (foreign > 0 ? 1 : 0);
+  const foreignOrders = toSafeNumber(crossOrder[0].n);
+  if (foreignOrders > 0) console.log(`MISMATCH  ${foreignOrders} consumption movement(s) belong to a different restaurant than their order`);
+
+  const bad = mismatches.length + (foreign > 0 ? 1 : 0) + (foreignOrders > 0 ? 1 : 0);
   console.log(bad === 0 ? "PASS  every onHand equals the sum of its movements." : `FAIL  ${bad} problem(s) found.`);
   await prisma.$disconnect();
   process.exitCode = bad === 0 ? 0 : 1;

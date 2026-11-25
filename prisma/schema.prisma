@@ -13,11 +13,14 @@ datasource db {
 }
 
 model Restaurant {
-  id        String   @id @default(cuid())
-  name      String
-  slug      String   @unique
-  currency  String   @default("MAD")
-  createdAt DateTime @default(now())
+  id                 String   @id @default(cuid())
+  name               String
+  slug               String   @unique
+  currency           String   @default("MAD")
+  createdAt          DateTime @default(now())
+  // Owner setting (inventory step 3): hide dishes/choices whose ingredients are short. Starts OFF;
+  // stock is deducted either way.
+  autoHideOutOfStock Boolean  @default(false)
 
   tables     DiningTable[]
   categories Category[]
@@ -73,6 +76,7 @@ model MenuItem {
   orderItems   OrderItem[]
   translations MenuItemTranslation[]
   optionGroups OptionGroup[]
+  recipeLines  RecipeLine[]
 
   @@unique([restaurantId, name])
   @@index([restaurantId])
@@ -284,6 +288,7 @@ model OptionChoice {
   group            OptionGroup               @relation(fields: [groupId], references: [id], onDelete: Cascade)
   translations     OptionChoiceTranslation[]
   orderItemChoices OrderItemChoice[]
+  recipeLines      ChoiceRecipeLine[]
 
   @@index([groupId])
 }
@@ -328,6 +333,36 @@ model OrderItemChoice {
   @@index([optionChoiceId])
 }
 
+// ---- Recipes (inventory step 3) -----------------------------------------------------------
+// quantity: thousandths of the ingredient's BASE unit PER PORTION (same convention as
+// StockMovement.delta), 1 to 1,000,000,000 (CHECK constraint, written by hand). No restaurantId
+// column: lines scope through the dish or choice, and code checks that the ingredient belongs to
+// the same restaurant. Ingredients are Restrict (a used ingredient cannot even be archived).
+
+model RecipeLine {
+  id           String     @id @default(cuid())
+  menuItemId   String
+  menuItem     MenuItem   @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  ingredientId String
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  quantity     BigInt
+
+  @@unique([menuItemId, ingredientId])
+  @@index([ingredientId])
+}
+
+model ChoiceRecipeLine {
+  id             String       @id @default(cuid())
+  optionChoiceId String
+  optionChoice   OptionChoice @relation(fields: [optionChoiceId], references: [id], onDelete: Cascade)
+  ingredientId   String
+  ingredient     Ingredient   @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  quantity       BigInt
+
+  @@unique([optionChoiceId, ingredientId])
+  @@index([ingredientId])
+}
+
 // ---- Inventory (step 1: stock ledger) -------------------------------------------------------
 // Quantities are integers in THOUSANDTHS of the base unit (gram, millilitre, piece); see
 // lib/inventory-units.ts. onHand is a cached balance: it must always equal the SUM of the
@@ -347,11 +382,13 @@ enum DisplayUnit {
   PC
 }
 
-// Extend later with CONSUMPTION (recipes, linked to orderId) and REVERSAL.
+// A future cancel-after-start feature must ADD a compensating type (for example REVERSAL) and
+// write compensating movements; never delete or edit CONSUMPTION movements.
 enum StockMovementType {
   RESTOCK
   WASTE
   STOCKTAKE
+  CONSUMPTION // deducted when the kitchen starts preparing an order (lib/stock-consumption.ts)
 }
 
 model Ingredient {
@@ -368,7 +405,9 @@ model Ingredient {
   archivedAt        DateTime?
   createdAt         DateTime    @default(now())
 
-  stockMovements StockMovement[]
+  stockMovements    StockMovement[]
+  recipeLines       RecipeLine[]
+  choiceRecipeLines ChoiceRecipeLine[]
 
   @@index([restaurantId, archivedAt])
 }
@@ -393,4 +432,6 @@ model StockMovement {
   @@unique([restaurantId, idempotencyKey])
   @@index([ingredientId, createdAt])
   @@index([restaurantId, createdAt])
+  // CONSUMPTION movements reference their order; deleting an order (SET NULL) must not scan.
+  @@index([orderId])
 }
