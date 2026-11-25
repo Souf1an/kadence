@@ -9,6 +9,7 @@ import { deleteCategory, moveCategory } from "@/lib/menu-categories";
 import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
 import { DishForm } from "@/components/dish-form";
+import { DishOptions } from "@/components/dish-options";
 import { LanguageSwitcher } from "@/components/language-switcher";
 
 type Params = Promise<{ slug: string }>;
@@ -41,7 +42,17 @@ async function MenuEditor({ params }: { params: Params }) {
       translations: true,
       items: {
         orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-        include: { translations: true },
+        include: {
+          translations: true,
+          // Scoped by the category's restaurantId above (options hang off the dish).
+          optionGroups: {
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            include: {
+              translations: true,
+              choices: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: { translations: true } },
+            },
+          },
+        },
       },
     },
   });
@@ -188,6 +199,25 @@ async function MenuEditor({ params }: { params: Params }) {
                                 ]),
                               ),
                             }}
+                          />
+                          {/* A sibling of the dish form, never inside it (no nested forms). */}
+                          <DishOptions
+                            slug={slug}
+                            dishId={item.id}
+                            currency={currency}
+                            groups={item.optionGroups.map((g) => ({
+                              id: g.id,
+                              name: g.name,
+                              required: g.required,
+                              translations: Object.fromEntries(g.translations.map((tr) => [tr.locale, tr.name])),
+                              choices: g.choices.map((c) => ({
+                                id: c.id,
+                                name: c.name,
+                                priceDelta: c.priceDelta,
+                                isAvailable: c.isAvailable,
+                                translations: Object.fromEntries(c.translations.map((tr) => [tr.locale, tr.name])),
+                              })),
+                            }))}
                           />
                         </div>
                       </details>

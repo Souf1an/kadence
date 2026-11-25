@@ -7,7 +7,10 @@
     "cartSummary": "{count, plural, one {# article} other {# articles}} · {total}",
     "placeOrder": "Commander",
     "sending": "Envoi…",
-    "orderSent": "Commande envoyée ! Réf. : {ref}"
+    "orderSent": "Commande envoyée ! Réf. : {ref}",
+    "unavailable": "Indisponible pour le moment",
+    "inOrder": "{count} dans votre commande",
+    "viewOrder": "Voir la commande"
   },
   "Roles": {
     "OWNER": "Propriétaire",
@@ -48,7 +51,9 @@
     "tables": "Tables",
     "stats": "Statistiques",
     "inventory": "Stocks",
-    "lowStockBadge": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}"
+    "lowStockBadge": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}",
+    "choice": "{group} : {choice}",
+    "note": "Note :"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -119,7 +124,14 @@
     "KEY_INVALID": "Ce formulaire a expiré. Actualisez la page et réessayez.",
     "INGREDIENT_LIMIT": "Vous avez atteint le nombre maximal d'ingrédients actifs (500).",
     "INGREDIENT_ARCHIVED": "Cet ingrédient est archivé. Restaurez-le d'abord.",
-    "STOCK_OUT_OF_RANGE": "Le stock sortirait de la plage autorisée."
+    "STOCK_OUT_OF_RANGE": "Le stock sortirait de la plage autorisée.",
+    "OPTION_REQUIRED": "Choisissez une option pour chaque groupe obligatoire.",
+    "CHOICE_UNAVAILABLE": "L'un de vos choix n'est plus disponible. Veuillez le modifier.",
+    "GROUP_LIMIT": "Un plat peut avoir au maximum 3 groupes d'options.",
+    "CHOICE_LIMIT": "Un groupe peut avoir au maximum 12 choix.",
+    "LAST_CHOICE": "Un groupe doit garder au moins un choix. Supprimez plutôt le groupe.",
+    "OPTION_NAME_TOO_LONG": "Ce nom est trop long (60 caractères max.).",
+    "PRICE_DELTA_INVALID": "Saisissez un supplément comme 5 ou 5,50 (ou laissez vide)."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -291,5 +303,68 @@
       "L": "litres (l)",
       "PC": "pièces (pce)"
     }
+  },
+  "DishDialog": {
+    "required": "obligatoire",
+    "optional": "facultatif",
+    "none": "Aucun",
+    "unavailable": "indisponible",
+    "extra": "+{price}",
+    "noteLabel": "Note pour la cuisine (facultative)",
+    "noteHelp": "Par exemple : sans sel.",
+    "noteCounter": "{used}/{max}",
+    "price": "Prix : {price}",
+    "chooseRequired": "Choisissez une option dans chaque groupe obligatoire.",
+    "cancel": "Annuler",
+    "addToOrder": "Ajouter à la commande"
+  },
+  "OrderDialog": {
+    "title": "Votre commande",
+    "close": "Fermer",
+    "choice": "{group} : {choice}",
+    "noteShown": "Note :",
+    "addNote": "Ajouter une note",
+    "editNote": "Modifier la note",
+    "saveNote": "Enregistrer la note",
+    "cancel": "Annuler",
+    "remove": "Retirer",
+    "removeLine": "Retirer {name} de la commande",
+    "total": "Total : {total}",
+    "allergy": "En cas d'allergie, prévenez aussi un membre du personnel."
+  },
+  "MenuOptions": {
+    "heading": "Options",
+    "hint": "Des choix à l'intérieur de ce plat, par exemple le type de pâtes. Le client en choisit un par groupe.",
+    "groupsUsed": "{count, plural, one {# groupe d'options} other {# groupes d'options}} sur {max}",
+    "choicesUsed": "{count} choix sur {max}",
+    "noGroups": "Aucune option pour l'instant.",
+    "required": "Obligatoire",
+    "optional": "Facultatif",
+    "requiredLabel": "Obligatoire (le client doit en choisir un)",
+    "groupName": "Nom du groupe (par exemple : Pâtes)",
+    "firstChoice": "Premier choix",
+    "choiceName": "Nom du choix (par exemple : Spaghetti)",
+    "priceDelta": "Supplément ({currency} ; laissez vide si aucun)",
+    "noExtra": "sans supplément",
+    "deleteGroup": "Supprimer le groupe",
+    "deleteChoice": "Supprimer",
+    "editGroup": "Modifier le groupe",
+    "editChoice": "Modifier le choix",
+    "addGroup": "Ajouter un groupe d'options",
+    "addGroupSubmit": "Ajouter le groupe",
+    "addChoice": "Ajouter un choix",
+    "addChoiceSubmit": "Ajouter le choix",
+    "blockedWarning": "Ce groupe obligatoire n'a aucun choix disponible : les clients ne peuvent pas commander ce plat.",
+    "available": "Disponible à la commande",
+    "soldOut": "Épuisé",
+    "markSoldOut": "Marquer épuisé",
+    "markAvailable": "Marquer disponible",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "save": "Enregistrer",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "translationsHint": "Traductions (laissez vide pour utiliser le nom par défaut)",
+    "translationName": "{language} : nom"
   }
 }

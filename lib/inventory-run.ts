@@ -1,25 +1,32 @@
-// The permission wrapper for inventory server actions. Plain module (testable without a
-// request): lib/inventory.ts passes it the result of getOwnerContext(slug), which is null for
-// anonymous users, non-members, KITCHEN and WAITER (lib/owner.ts ownerFrom).
-import type { InventoryResult } from "@/lib/inventory-core";
+// The permission wrapper for owner-only server actions (inventory, dish options). Plain module
+// (testable without a request): the "use server" files pass it the result of
+// getOwnerContext(slug), which is null for anonymous users, non-members, KITCHEN and WAITER
+// (lib/owner.ts ownerFrom).
+import type { InventoryError } from "@/lib/inventory-core";
 
-export type InventoryState = InventoryResult | { ok: false; error: "NOT_ALLOWED" | "SERVER_ERROR" } | null;
+type CoreResult<E extends string> = { ok: true; id?: string } | { ok: false; error: E };
+export type OwnerState<E extends string> =
+  | { ok: true }
+  | { ok: false; error: E | "NOT_ALLOWED" | "SERVER_ERROR" }
+  | null;
+export type InventoryState = OwnerState<InventoryError>;
 type Owner = { restaurant: { id: string }; user: { id: string } } | null;
 
-export async function runAsOwner(
+export async function runAsOwner<E extends string>(
   owner: Owner,
-  action: (ctx: { restaurantId: string; userId: string }) => Promise<InventoryResult>,
+  action: (ctx: { restaurantId: string; userId: string }) => Promise<CoreResult<E>>,
   refresh: () => void = () => {},
-): Promise<InventoryState> {
+  label = "owner action",
+): Promise<OwnerState<E>> {
   if (!owner) return { ok: false, error: "NOT_ALLOWED" };
   try {
     const result = await action({ restaurantId: owner.restaurant.id, userId: owner.user.id });
     if (result.ok) refresh();
     return result.ok ? { ok: true } : result; // ids stay on the server
   } catch (error) {
-    // Name and code only (Prisma/pg messages can contain query details).
+    // Name and code only: Prisma/pg messages can contain query details and user input.
     const e = error as { name?: string; code?: string };
-    console.error("inventory action failed", { name: e?.name, code: e?.code });
+    console.error(`${label} failed`, { name: e?.name, code: e?.code });
     return { ok: false, error: "SERVER_ERROR" };
   }
 }

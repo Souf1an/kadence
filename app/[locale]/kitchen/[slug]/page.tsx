@@ -47,7 +47,18 @@ async function Board({ params }: { params: Params }) {
     },
     orderBy: { createdAt: "asc" },
     // Staff see table numbers only; the table's code is never loaded here.
-    include: { table: { select: { number: true } }, items: true },
+    // Option snapshots (default-language names) in the dish's group order, never by id.
+    include: {
+      table: { select: { number: true } },
+      items: {
+        include: {
+          choices: {
+            orderBy: { sortOrder: "asc" },
+            select: { id: true, groupName: true, choiceName: true },
+          },
+        },
+      },
+    },
   });
 
   // Recipes are read live from the dish, only for roles allowed to see them.
@@ -137,6 +148,20 @@ async function Board({ params }: { params: Params }) {
                         return (
                           <li key={item.id}>
                             {t("line", { quantity: item.quantity, name: item.name })}
+                            {item.choices.length > 0 && (
+                              <ul className="ms-4 text-xs text-gray-700">
+                                {item.choices.map((c) => (
+                                  <li key={c.id}>{t("choice", { group: c.groupName, choice: c.choiceName })}</li>
+                                ))}
+                              </ul>
+                            )}
+                            {/* Customer note: plain text (React escapes it), highlighted. dir="auto"
+                                so an Arabic note reads correctly on an English board. */}
+                            {item.note && (
+                              <p className="ms-4 mt-1 rounded-md border-s-4 border-yellow-500 bg-yellow-100 px-2 py-1 text-sm font-semibold text-yellow-950">
+                                {t("note")} <span dir="auto">{item.note}</span>
+                              </p>
+                            )}
                             {recipe && (
                               <details className="mt-1 ms-4">
                                 <summary className="cursor-pointer text-xs text-amber-700 underline">

@@ -134,6 +134,8 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
+**Still dev-only (as of 25 Nov 2026), production needs `migrate deploy` for both:** `20261124223318_add_inventory_ledger` (ingredients and stock movements) and `20261125154436_add_dish_options` (dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`). Both are additive (new tables, one nullable column), so code that predates them keeps working. Both enable RLS on their new tables in the same migration; `add_dish_options` also adds two CHECK constraints on `priceDelta` (checked in section 5, item 7). Back up first (above), then run the block above once; `migrate status` lists exactly these two before, none after.
+
 **Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later.
 
 ---
@@ -166,6 +168,12 @@ Run each block in **SQL Editor** on the **production** project.
    ```
 5. **Security Advisor**: Advisors → **Security Advisor** must show no RLS warnings.
 6. **Realtime public channels**: in **Realtime → Settings**, the toggle **"Allow public access to channels"** must stay **enabled** (the default). The kitchen board listens on a *public* channel that carries only an empty "something changed" ping, because Supabase private channels require Supabase Auth and this app uses Better Auth. Disabling it would silently stop live updates (the board falls back to refreshing every 30 seconds).
+7. **Option price checks exist** (after `add_dish_options`). Must return **two** rows:
+
+   ```sql
+   SELECT conname FROM pg_constraint
+   WHERE conname IN ('OptionChoice_priceDelta_range', 'OrderItemChoice_priceDelta_nonnegative');
+   ```
 
 ---
 

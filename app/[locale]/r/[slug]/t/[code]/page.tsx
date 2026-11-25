@@ -45,6 +45,27 @@ async function Menu({ params }: { params: Params }) {
               description: true,
               price: true,
               translations: { where: { locale } },
+              // Options: allowlist too. Names (+ this locale's translation), required flag,
+              // extra price, availability, order. Nothing private.
+              optionGroups: {
+                orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                select: {
+                  id: true,
+                  name: true,
+                  required: true,
+                  translations: { where: { locale }, select: { name: true } },
+                  choices: {
+                    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+                    select: {
+                      id: true,
+                      name: true,
+                      priceDelta: true,
+                      isAvailable: true,
+                      translations: { where: { locale }, select: { name: true } },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -77,6 +98,20 @@ async function Menu({ params }: { params: Params }) {
               name: i.translations[0]?.name ?? i.name,
               description: i.translations[0]?.description ?? i.description,
               price: i.price,
+              // A required group with no available choice: shown, but not orderable (the
+              // server rejects it too).
+              orderable: i.optionGroups.every((g) => !g.required || g.choices.some((c) => c.isAvailable)),
+              groups: i.optionGroups.map((g) => ({
+                id: g.id,
+                name: g.translations[0]?.name ?? g.name,
+                required: g.required,
+                choices: g.choices.map((c) => ({
+                  id: c.id,
+                  name: c.translations[0]?.name ?? c.name,
+                  priceDelta: c.priceDelta,
+                  isAvailable: c.isAvailable,
+                })),
+              })),
             })),
           }))}
       />

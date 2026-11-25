@@ -7,7 +7,10 @@
     "cartSummary": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {{count} أطباق} many {{count} طبقًا} other {{count} طبق}} · {total}",
     "placeOrder": "إرسال الطلب",
     "sending": "جارٍ الإرسال…",
-    "orderSent": "تم إرسال الطلب! المرجع: {ref}"
+    "orderSent": "تم إرسال الطلب! المرجع: {ref}",
+    "unavailable": "غير متاح حاليًا",
+    "inOrder": "{count, plural, zero {لا شيء في طلبك} one {طبق واحد في طلبك} two {طبقان في طلبك} few {{count} أطباق في طلبك} many {{count} طبقًا في طلبك} other {{count} طبق في طلبك}}",
+    "viewOrder": "عرض الطلب"
   },
   "Roles": {
     "OWNER": "المالك",
@@ -48,7 +51,9 @@
     "tables": "الطاولات",
     "stats": "الإحصائيات",
     "inventory": "المخزون",
-    "lowStockBadge": "{count, plural, zero {لا مكوّنات منخفضة المخزون} one {مكوّن واحد منخفض المخزون} two {مكوّنان منخفضا المخزون} few {{count} مكوّنات منخفضة المخزون} many {{count} مكوّنًا منخفض المخزون} other {{count} مكوّن منخفض المخزون}}"
+    "lowStockBadge": "{count, plural, zero {لا مكوّنات منخفضة المخزون} one {مكوّن واحد منخفض المخزون} two {مكوّنان منخفضا المخزون} few {{count} مكوّنات منخفضة المخزون} many {{count} مكوّنًا منخفض المخزون} other {{count} مكوّن منخفض المخزون}}",
+    "choice": "{group}: {choice}",
+    "note": "ملاحظة:"
   },
   "Team": {
     "loading": "جارٍ تحميل الفريق…",
@@ -119,7 +124,14 @@
     "KEY_INVALID": "انتهت صلاحية هذا النموذج. حدّث الصفحة وحاول مرة أخرى.",
     "INGREDIENT_LIMIT": "لقد بلغت الحد الأقصى لعدد المكوّنات النشطة (500).",
     "INGREDIENT_ARCHIVED": "هذا المكوّن مؤرشف. استعده أولًا.",
-    "STOCK_OUT_OF_RANGE": "سيخرج المخزون بذلك عن النطاق المسموح به."
+    "STOCK_OUT_OF_RANGE": "سيخرج المخزون بذلك عن النطاق المسموح به.",
+    "OPTION_REQUIRED": "يُرجى اختيار خيار لكل مجموعة إلزامية.",
+    "CHOICE_UNAVAILABLE": "أحد اختياراتك لم يعد متاحًا. يُرجى تغييره.",
+    "GROUP_LIMIT": "يمكن أن يحتوي الطبق على 3 مجموعات خيارات كحد أقصى.",
+    "CHOICE_LIMIT": "يمكن أن تحتوي المجموعة على 12 خيارًا كحد أقصى.",
+    "LAST_CHOICE": "يجب أن تحتفظ المجموعة بخيار واحد على الأقل. احذف المجموعة بدلًا من ذلك.",
+    "OPTION_NAME_TOO_LONG": "هذا الاسم طويل جدًا (60 حرفًا كحد أقصى).",
+    "PRICE_DELTA_INVALID": "أدخل سعرًا إضافيًا مثل 5 أو 5.50 (أو اتركه فارغًا)."
   },
   "MenuEditor": {
     "loading": "جارٍ تحميل القائمة…",
@@ -291,5 +303,68 @@
       "L": "لتر (ل)",
       "PC": "قطع (قطعة)"
     }
+  },
+  "DishDialog": {
+    "required": "إلزامي",
+    "optional": "اختياري",
+    "none": "بدون",
+    "unavailable": "غير متاح",
+    "extra": "+{price}",
+    "noteLabel": "ملاحظة للمطبخ (اختياري)",
+    "noteHelp": "مثلًا: بدون ملح.",
+    "noteCounter": "{used}/{max}",
+    "price": "السعر: {price}",
+    "chooseRequired": "اختر خيارًا واحدًا في كل مجموعة إلزامية.",
+    "cancel": "إلغاء",
+    "addToOrder": "إضافة إلى الطلب"
+  },
+  "OrderDialog": {
+    "title": "طلبك",
+    "close": "إغلاق",
+    "choice": "{group}: {choice}",
+    "noteShown": "ملاحظة:",
+    "addNote": "إضافة ملاحظة",
+    "editNote": "تعديل الملاحظة",
+    "saveNote": "حفظ الملاحظة",
+    "cancel": "إلغاء",
+    "remove": "إزالة",
+    "removeLine": "إزالة {name} من الطلب",
+    "total": "المجموع: {total}",
+    "allergy": "في حالة الحساسية، يُرجى إخبار أحد الموظفين أيضًا."
+  },
+  "MenuOptions": {
+    "heading": "الخيارات",
+    "hint": "خيارات داخل هذا الطبق، مثل نوع المعكرونة. يختار الزبون خيارًا واحدًا في كل مجموعة.",
+    "groupsUsed": "{count, plural, zero {لا مجموعات خيارات} one {مجموعة خيارات واحدة} two {مجموعتا خيارات} few {{count} مجموعات خيارات} many {{count} مجموعةَ خيارات} other {{count} مجموعة خيارات}} من أصل {max}",
+    "choicesUsed": "{count, plural, zero {لا خيارات} one {خيار واحد} two {خياران} few {{count} خيارات} many {{count} خيارًا} other {{count} خيار}} من أصل {max}",
+    "noGroups": "لا توجد خيارات بعد.",
+    "required": "إلزامي",
+    "optional": "اختياري",
+    "requiredLabel": "إلزامي (يجب على الزبون اختيار واحد)",
+    "groupName": "اسم المجموعة (مثلًا: المعكرونة)",
+    "firstChoice": "الخيار الأول",
+    "choiceName": "اسم الخيار (مثلًا: سباغيتي)",
+    "priceDelta": "سعر إضافي ({currency}؛ اتركه فارغًا إن لم يوجد)",
+    "noExtra": "بدون تكلفة إضافية",
+    "deleteGroup": "حذف المجموعة",
+    "deleteChoice": "حذف",
+    "editGroup": "تعديل المجموعة",
+    "editChoice": "تعديل الخيار",
+    "addGroup": "إضافة مجموعة خيارات",
+    "addGroupSubmit": "إضافة المجموعة",
+    "addChoice": "إضافة خيار",
+    "addChoiceSubmit": "إضافة الخيار",
+    "blockedWarning": "لا يوجد خيار متاح في هذه المجموعة الإلزامية، لذا لا يمكن للزبائن طلب هذا الطبق.",
+    "available": "متاح للطلب",
+    "soldOut": "نفدت الكمية",
+    "markSoldOut": "تحديد كنافد",
+    "markAvailable": "تحديد كمتاح",
+    "moveUp": "نقل للأعلى",
+    "moveDown": "نقل للأسفل",
+    "save": "حفظ التغييرات",
+    "saving": "جارٍ الحفظ…",
+    "saved": "تم الحفظ.",
+    "translationsHint": "الترجمات (اتركها فارغة لاستخدام الاسم الافتراضي)",
+    "translationName": "{language}: الاسم"
   }
 }

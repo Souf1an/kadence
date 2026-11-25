@@ -72,6 +72,7 @@ model MenuItem {
   category     Category              @relation(fields: [categoryId], references: [id])
   orderItems   OrderItem[]
   translations MenuItemTranslation[]
+  optionGroups OptionGroup[]
 
   @@unique([restaurantId, name])
   @@index([restaurantId])
@@ -104,14 +105,17 @@ model Order {
 }
 
 model OrderItem {
-  id         String    @id @default(cuid())
+  id         String            @id @default(cuid())
   name       String
   unitPrice  Int
   quantity   Int
   orderId    String
-  order      Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order      Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItemId String?
-  menuItem   MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  menuItem   MenuItem?         @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  // Customer note (plain text, sanitized in lib/order-note.ts). Never logged.
+  note       String?
+  choices    OrderItemChoice[]
 
   // Postgres does not index foreign keys automatically. orderId: joins from Order
   // (stats, cascading deletes); menuItemId: grouping sales per dish, SET NULL on delete.
@@ -249,6 +253,79 @@ model MenuItemTranslation {
   menuItem    MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
 
   @@unique([menuItemId, locale])
+}
+
+// ---- Dish options (inventory step 2) -------------------------------------------------------
+// Single-choice groups inside a dish (for example the pasta type). No restaurantId column, like
+// OrderItem and the translation tables: every query scopes through the dish
+// (menuItem: { restaurantId }). Deleting a dish cascades to its groups, choices and translations.
+
+model OptionGroup {
+  id           String                   @id @default(cuid())
+  name         String
+  required     Boolean                  @default(true)
+  sortOrder    Int                      @default(0)
+  menuItemId   String
+  menuItem     MenuItem                 @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  choices      OptionChoice[]
+  translations OptionGroupTranslation[]
+
+  @@index([menuItemId])
+}
+
+model OptionChoice {
+  id               String                    @id @default(cuid())
+  name             String
+  // Integer centimes, 0 to 9,999,999 (never negative; checked in code AND by a CHECK constraint).
+  priceDelta       Int                       @default(0)
+  isAvailable      Boolean                   @default(true)
+  sortOrder        Int                       @default(0)
+  groupId          String
+  group            OptionGroup               @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  translations     OptionChoiceTranslation[]
+  orderItemChoices OrderItemChoice[]
+
+  @@index([groupId])
+}
+
+model OptionGroupTranslation {
+  id      String      @id @default(cuid())
+  locale  String
+  name    String
+  groupId String
+  group   OptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, locale])
+}
+
+model OptionChoiceTranslation {
+  id       String       @id @default(cuid())
+  locale   String
+  name     String
+  choiceId String
+  choice   OptionChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+
+  @@unique([choiceId, locale])
+}
+
+// SNAPSHOT of a chosen option at order time (default-language names, like OrderItem.name), so
+// receipts survive edits and deletions. It belongs to the order line (cascade with it); the
+// link to the live choice is cleared when the choice is deleted.
+model OrderItemChoice {
+  id             String        @id @default(cuid())
+  groupName      String
+  choiceName     String
+  priceDelta     Int
+  orderItemId    String
+  orderItem      OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  optionChoiceId String?
+  optionChoice   OptionChoice? @relation(fields: [optionChoiceId], references: [id], onDelete: SetNull)
+  // Position in the dish's group order at order time; the board sorts by this, never by id.
+  sortOrder      Int           @default(0)
+
+  @@index([orderItemId])
+  // Deleting a choice sets optionChoiceId to NULL on its snapshots; this keeps that from scanning.
+  @@index([optionChoiceId])
 }
 
 // ---- Inventory (step 1: stock ledger) -------------------------------------------------------

@@ -7,7 +7,10 @@
     "cartSummary": "{count, plural, one {# item} other {# items}} · {total}",
     "placeOrder": "Place order",
     "sending": "Sending…",
-    "orderSent": "Order sent! Ref: {ref}"
+    "orderSent": "Order sent! Ref: {ref}",
+    "unavailable": "Unavailable right now",
+    "inOrder": "{count} in your order",
+    "viewOrder": "View order"
   },
   "Roles": {
     "OWNER": "Owner",
@@ -48,7 +51,9 @@
     "tables": "Tables",
     "stats": "Stats",
     "inventory": "Inventory",
-    "lowStockBadge": "{count, plural, one {# ingredient low on stock} other {# ingredients low on stock}}"
+    "lowStockBadge": "{count, plural, one {# ingredient low on stock} other {# ingredients low on stock}}",
+    "choice": "{group}: {choice}",
+    "note": "Note:"
   },
   "Team": {
     "loading": "Loading team…",
@@ -119,7 +124,14 @@
     "KEY_INVALID": "This form has expired. Refresh the page and try again.",
     "INGREDIENT_LIMIT": "You have reached the maximum number of active ingredients (500).",
     "INGREDIENT_ARCHIVED": "This ingredient is archived. Restore it first.",
-    "STOCK_OUT_OF_RANGE": "That would take the stock beyond the allowed range."
+    "STOCK_OUT_OF_RANGE": "That would take the stock beyond the allowed range.",
+    "OPTION_REQUIRED": "Please choose an option for every required group.",
+    "CHOICE_UNAVAILABLE": "One of your choices is no longer available. Please change it.",
+    "GROUP_LIMIT": "A dish can have at most 3 option groups.",
+    "CHOICE_LIMIT": "A group can have at most 12 choices.",
+    "LAST_CHOICE": "A group needs at least one choice. Delete the group instead.",
+    "OPTION_NAME_TOO_LONG": "That name is too long (60 characters max).",
+    "PRICE_DELTA_INVALID": "Enter an extra price like 5 or 5.50 (or leave it blank)."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -291,5 +303,68 @@
       "L": "litres (l)",
       "PC": "pieces (pc)"
     }
+  },
+  "DishDialog": {
+    "required": "required",
+    "optional": "optional",
+    "none": "None",
+    "unavailable": "unavailable",
+    "extra": "+{price}",
+    "noteLabel": "Note for the kitchen (optional)",
+    "noteHelp": "For example: no salt.",
+    "noteCounter": "{used}/{max}",
+    "price": "Price: {price}",
+    "chooseRequired": "Choose one option in each required group.",
+    "cancel": "Cancel",
+    "addToOrder": "Add to order"
+  },
+  "OrderDialog": {
+    "title": "Your order",
+    "close": "Close",
+    "choice": "{group}: {choice}",
+    "noteShown": "Note:",
+    "addNote": "Add a note",
+    "editNote": "Edit note",
+    "saveNote": "Save note",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "removeLine": "Remove {name} from the order",
+    "total": "Total: {total}",
+    "allergy": "For allergies, please also tell a member of staff."
+  },
+  "MenuOptions": {
+    "heading": "Options",
+    "hint": "Choices inside this dish, for example the pasta type. Customers pick one per group.",
+    "groupsUsed": "{count, plural, one {# option group} other {# option groups}} of {max}",
+    "choicesUsed": "{count, plural, one {# choice} other {# choices}} of {max}",
+    "noGroups": "No options yet.",
+    "required": "Required",
+    "optional": "Optional",
+    "requiredLabel": "Required (customers must choose one)",
+    "groupName": "Group name (for example: Pasta)",
+    "firstChoice": "First choice",
+    "choiceName": "Choice name (for example: Spaghetti)",
+    "priceDelta": "Extra price ({currency}; leave blank for none)",
+    "noExtra": "no extra charge",
+    "deleteGroup": "Delete group",
+    "deleteChoice": "Delete",
+    "editGroup": "Edit group",
+    "editChoice": "Edit choice",
+    "addGroup": "Add an option group",
+    "addGroupSubmit": "Add group",
+    "addChoice": "Add a choice",
+    "addChoiceSubmit": "Add choice",
+    "blockedWarning": "This required group has no available choice, so customers cannot order this dish.",
+    "available": "Available to order",
+    "soldOut": "Sold out",
+    "markSoldOut": "Mark sold out",
+    "markAvailable": "Mark available",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "translationsHint": "Translations (leave blank to use the default name)",
+    "translationName": "{language}: name"
   }
 }
