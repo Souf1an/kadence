@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { ownerFrom } from "@/lib/owner";
 
 export async function getStaffContext(slug: string) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -21,6 +22,5 @@ export async function getStaffContext(slug: string) {
 }
 
 export async function getOwnerContext(slug: string) {
-  const staff = await getStaffContext(slug);
-  return staff.status === "ok" && staff.role === "OWNER" ? staff : null;
+  return ownerFrom(await getStaffContext(slug));
 }

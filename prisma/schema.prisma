@@ -27,6 +27,9 @@ model Restaurant {
   memberships Membership[]
 
   invitations Invitation[]
+
+  ingredients    Ingredient[]
+  stockMovements StockMovement[]
 }
 
 model DiningTable {
@@ -94,6 +97,8 @@ model Order {
   table        DiningTable @relation(fields: [tableId], references: [id])
   items        OrderItem[]
 
+  stockMovements StockMovement[]
+
   @@index([restaurantId, status, createdAt])
   @@index([tableId, createdAt])
 }
@@ -126,6 +131,8 @@ model User {
   accounts      Account[]
   memberships   Membership[]
   invitations   Invitation[]
+
+  stockMovements StockMovement[]
 
   @@unique([email])
   @@map("user")
@@ -242,4 +249,71 @@ model MenuItemTranslation {
   menuItem    MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
 
   @@unique([menuItemId, locale])
+}
+
+// ---- Inventory (step 1: stock ledger) -------------------------------------------------------
+// Quantities are integers in THOUSANDTHS of the base unit (gram, millilitre, piece); see
+// lib/inventory-units.ts. onHand is a cached balance: it must always equal the SUM of the
+// ingredient's movements (scripts/check-inventory.ts). Ingredients are archived, never deleted.
+
+enum UnitKind {
+  MASS
+  VOLUME
+  COUNT
+}
+
+enum DisplayUnit {
+  G
+  KG
+  ML
+  L
+  PC
+}
+
+// Extend later with CONSUMPTION (recipes, linked to orderId) and REVERSAL.
+enum StockMovementType {
+  RESTOCK
+  WASTE
+  STOCKTAKE
+}
+
+model Ingredient {
+  id                String      @id @default(cuid())
+  restaurantId      String
+  restaurant        Restaurant  @relation(fields: [restaurantId], references: [id])
+  // Unique per restaurant case-insensitively: index on (restaurantId, lower(name)), written by
+  // hand in the migration SQL (Prisma's schema cannot express it).
+  name              String
+  unitKind          UnitKind
+  displayUnit       DisplayUnit
+  lowStockThreshold BigInt      @default(0) // thousandths; 0 = no alert
+  onHand            BigInt      @default(0) // thousandths; may be negative
+  archivedAt        DateTime?
+  createdAt         DateTime    @default(now())
+
+  stockMovements StockMovement[]
+
+  @@index([restaurantId, archivedAt])
+}
+
+model StockMovement {
+  id             String            @id @default(cuid())
+  restaurantId   String
+  restaurant     Restaurant        @relation(fields: [restaurantId], references: [id])
+  ingredientId   String
+  ingredient     Ingredient        @relation(fields: [ingredientId], references: [id])
+  type           StockMovementType
+  delta          BigInt // signed thousandths
+  costCentimes   Int? // RESTOCK only: total price paid
+  note           String?
+  orderId        String?
+  order          Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User              @relation(fields: [createdById], references: [id])
+  createdAt      DateTime          @default(now())
+  idempotencyKey String
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([ingredientId, createdAt])
+  @@index([restaurantId, createdAt])
 }

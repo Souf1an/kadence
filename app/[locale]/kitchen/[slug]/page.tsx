@@ -10,6 +10,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
+import { countLowStock } from "@/lib/inventory-core";
 import { getStaffContext } from "@/lib/staff";
 
 type Params = Promise<{ slug: string }>;
@@ -69,6 +70,8 @@ async function Board({ params }: { params: Params }) {
 
   // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
   const offsetOf = await getLocalOffsets(orders.map((o) => o.createdAt));
+  // Low-stock badge for the owner's Inventory link (one count query; owners only).
+  const lowStock = staff.role === "OWNER" ? await countLowStock(staff.restaurant.id) : 0;
 
   return (
     <>
@@ -92,6 +95,17 @@ async function Board({ params }: { params: Params }) {
               </Link>
               <Link href={`/kitchen/${slug}/stats`} className="underline">
                 {t("stats")}
+              </Link>
+              <Link href={`/kitchen/${slug}/inventory`} className="underline">
+                {t("inventory")}
+                {lowStock > 0 && (
+                  <span
+                    className="ms-1 rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white no-underline"
+                    aria-label={t("lowStockBadge", { count: lowStock })}
+                  >
+                    {lowStock}
+                  </span>
+                )}
               </Link>
             </>
           )}

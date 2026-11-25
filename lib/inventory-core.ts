@@ -1,0 +1,401 @@
+// Inventory (ingredient stock ledger), database layer. NOT "use server": these functions trust
+// the restaurantId and userId they are given, so only call them after the OWNER check
+// (lib/inventory.ts -> runAsOwner). Every query is scoped by restaurantId. Errors are codes.
+//
+// Ledger rules:
+// - Every change of stock is a StockMovement (RESTOCK, WASTE, STOCKTAKE; later CONSUMPTION and
+//   REVERSAL). Ingredient.onHand is a cached balance and must always equal SUM(delta)
+//   (scripts/check-inventory.ts verifies it). Stock may go negative.
+// - Each movement and its onHand change happen in ONE transaction.
+// - Idempotency: the movement is inserted first with INSERT ... ON CONFLICT DO NOTHING on the
+//   UNIQUE (restaurantId, idempotencyKey) index. Nothing inserted = this submission was already
+//   applied: return ok and change nothing. No read-then-write check.
+// - Restock and waste: atomic "onHand = onHand + delta" (Prisma increment), with the bounds in
+//   the WHERE clause. Stocktake: SELECT ... FOR UPDATE locks the row, so delta = counted - onHand
+//   is computed from the value no other transaction can change before we commit.
+// - Quantities are BigInt in the database (thousandths can exceed int4); every value leaving
+//   this module is converted with toSafeNumber, so no BigInt reaches React or JSON.
+import { Prisma } from "@/app/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { toSafeNumber } from "@/lib/stats-core";
+import {
+  isDisplayUnit,
+  MAX_QUANTITY,
+  ON_HAND_LIMIT,
+  parseCost,
+  parseQuantity,
+  UNIT_KIND_OF,
+  type DisplayUnit,
+  type QuantityError,
+  type UnitKind,
+} from "@/lib/inventory-units";
+
+export const MAX_ACTIVE_INGREDIENTS = 500;
+export const MAX_NAME = 80;
+export const MAX_NOTE = 200;
+export const HISTORY_LIMIT = 20;
+
+export type InventoryError =
+  | QuantityError
+  | "NAME_EMPTY"
+  | "NAME_TOO_LONG"
+  | "NAME_TAKEN"
+  | "UNIT_INVALID"
+  | "UNIT_KIND_LOCKED"
+  | "COST_INVALID"
+  | "NOTE_TOO_LONG"
+  | "KEY_INVALID"
+  | "INGREDIENT_LIMIT"
+  | "INGREDIENT_ARCHIVED"
+  | "STOCK_OUT_OF_RANGE"
+  | "NOT_FOUND";
+
+export type InventoryResult = { ok: true; id?: string } | { ok: false; error: InventoryError };
+
+const fail = (error: InventoryError): InventoryResult => ({ ok: false, error });
+const NAME_INDEX = "Ingredient_restaurantId_lower_name_key";
+
+// A violation of the hand-written lower(name) index. Prisma 7 + pg adapter put the index name
+// at meta.driverAdapterError.cause.constraint.index (same as in lib/tables-core.ts).
+function isNameConflict(e: unknown): boolean {
+  if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== "P2002") return false;
+  const meta = e.meta as { driverAdapterError?: { cause?: { constraint?: { index?: string } } } } | undefined;
+  return `${meta?.driverAdapterError?.cause?.constraint?.index ?? ""} ${e.message}`.includes(NAME_INDEX);
+}
+
+// Interactive transactions: wait up to 10 s for a pooled connection and allow 10 s to run.
+// Prisma's default maxWait (2 s) failed with P2028 under a burst of 20 parallel restocks while
+// a server shared the same pool (seen in test-inventory, Nov 25, 2026).
+const TX = { maxWait: 10_000, timeout: 10_000 } as const;
+
+// Thrown inside a transaction to roll it back with a result code.
+class Abort extends Error {
+  constructor(readonly code: InventoryError) {
+    super(code);
+  }
+}
+
+// ---- Validation --------------------------------------------------------------------------
+
+function cleanName(raw: unknown): { ok: true; name: string } | { ok: false; error: InventoryError } {
+  const name = String(raw ?? "").trim().replace(/\s+/g, " ");
+  if (!name) return { ok: false, error: "NAME_EMPTY" };
+  if (name.length > MAX_NAME) return { ok: false, error: "NAME_TOO_LONG" };
+  return { ok: true, name };
+}
+
+function cleanNote(raw: unknown): { ok: true; note: string | null } | { ok: false; error: InventoryError } {
+  const note = String(raw ?? "").trim();
+  if (note.length > MAX_NOTE) return { ok: false, error: "NOTE_TOO_LONG" };
+  return { ok: true, note: note || null };
+}
+
+// Random per form submission (16 to 64 characters: letters, digits, "-" and "_").
+export function isIdempotencyKey(key: unknown): key is string {
+  return typeof key === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(key);
+}
+
+// Threshold: "" means 0 ("no alert").
+function parseThreshold(raw: unknown, unit: DisplayUnit) {
+  const s = String(raw ?? "").trim();
+  return s === "" ? ({ ok: true, value: 0 } as const) : parseQuantity(s, unit, { allowZero: true });
+}
+
+async function nameTaken(restaurantId: string, name: string, exceptId?: string) {
+  const hit = await prisma.ingredient.findFirst({
+    where: { restaurantId, name: { equals: name, mode: "insensitive" }, ...(exceptId ? { id: { not: exceptId } } : {}) },
+    select: { id: true },
+  });
+  return hit !== null;
+}
+
+// ---- Ingredients ----------------------------------------------------------------------------
+
+export type IngredientInput = { name: unknown; displayUnit: unknown; lowStockThreshold: unknown };
+
+export async function addIngredient(restaurantId: string, input: IngredientInput): Promise<InventoryResult> {
+  const name = cleanName(input.name);
+  if (!name.ok) return fail(name.error);
+  if (!isDisplayUnit(input.displayUnit)) return fail("UNIT_INVALID");
+  const unit = input.displayUnit;
+  const threshold = parseThreshold(input.lowStockThreshold, unit);
+  if (!threshold.ok) return fail(threshold.error);
+
+  // Soft limit (like the order limits): simultaneous adds could slightly exceed it.
+  const active = await prisma.ingredient.count({ where: { restaurantId, archivedAt: null } });
+  if (active >= MAX_ACTIVE_INGREDIENTS) return fail("INGREDIENT_LIMIT");
+  if (await nameTaken(restaurantId, name.name)) return fail("NAME_TAKEN");
+
+  try {
+    const created = await prisma.ingredient.create({
+      data: {
+        restaurantId,
+        name: name.name,
+        unitKind: UNIT_KIND_OF[unit],
+        displayUnit: unit,
+        lowStockThreshold: BigInt(threshold.value),
+      },
+      select: { id: true },
+    });
+    return { ok: true, id: created.id };
+  } catch (e) {
+    if (isNameConflict(e)) return fail("NAME_TAKEN"); // lost a race with the same name
+    throw e;
+  }
+}
+
+// Rename, threshold, display unit. The unit KIND (mass/volume/count) can change only while the
+// ingredient has no movements; afterwards only units of the same kind are allowed.
+export async function updateIngredient(restaurantId: string, ingredientId: string, input: IngredientInput): Promise<InventoryResult> {
+  const name = cleanName(input.name);
+  if (!name.ok) return fail(name.error);
+  if (!isDisplayUnit(input.displayUnit)) return fail("UNIT_INVALID");
+  const unit = input.displayUnit;
+  const threshold = parseThreshold(input.lowStockThreshold, unit);
+  if (!threshold.ok) return fail(threshold.error);
+
+  const current = await prisma.ingredient.findFirst({
+    where: { id: ingredientId, restaurantId },
+    select: { unitKind: true, _count: { select: { stockMovements: true } } },
+  });
+  if (!current) return fail("NOT_FOUND");
+  const kind: UnitKind = UNIT_KIND_OF[unit];
+  if (kind !== current.unitKind && current._count.stockMovements > 0) return fail("UNIT_KIND_LOCKED");
+  if (await nameTaken(restaurantId, name.name, ingredientId)) return fail("NAME_TAKEN");
+
+  try {
+    const updated = await prisma.ingredient.updateMany({
+      where: {
+        id: ingredientId,
+        restaurantId,
+        // Re-check in the same statement: a movement recorded in the meantime locks the kind.
+        ...(kind !== current.unitKind ? { stockMovements: { none: {} } } : {}),
+      },
+      data: { name: name.name, displayUnit: unit, unitKind: kind, lowStockThreshold: BigInt(threshold.value) },
+    });
+    if (updated.count === 0) return fail(kind !== current.unitKind ? "UNIT_KIND_LOCKED" : "NOT_FOUND");
+    return { ok: true };
+  } catch (e) {
+    if (isNameConflict(e)) return fail("NAME_TAKEN");
+    throw e;
+  }
+}
+
+// Archive instead of delete: the movement history must survive. Repeating it is harmless.
+export async function archiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
+  const r = await prisma.ingredient.updateMany({
+    where: { id: ingredientId, restaurantId, archivedAt: null },
+    data: { archivedAt: new Date() },
+  });
+  if (r.count === 1) return { ok: true };
+  const exists = await prisma.ingredient.count({ where: { id: ingredientId, restaurantId } });
+  return exists ? { ok: true } : fail("NOT_FOUND");
+}
+
+export async function unarchiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
+  const exists = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { archivedAt: true } });
+  if (!exists) return fail("NOT_FOUND");
+  if (!exists.archivedAt) return { ok: true };
+  const active = await prisma.ingredient.count({ where: { restaurantId, archivedAt: null } });
+  if (active >= MAX_ACTIVE_INGREDIENTS) return fail("INGREDIENT_LIMIT");
+  await prisma.ingredient.updateMany({ where: { id: ingredientId, restaurantId }, data: { archivedAt: null } });
+  return { ok: true };
+}
+
+// ---- Movements --------------------------------------------------------------------------------
+
+type MovementMeta = { userId: string; idempotencyKey: unknown; note: unknown };
+
+async function unitOf(restaurantId: string, ingredientId: string): Promise<DisplayUnit | null> {
+  const row = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { displayUnit: true } });
+  return row?.displayUnit ?? null;
+}
+
+// Why a guarded update matched no row: gone/foreign, archived, or the balance bound.
+async function explainMiss(restaurantId: string, ingredientId: string): Promise<InventoryError> {
+  const row = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { archivedAt: true } });
+  if (!row) return "NOT_FOUND";
+  if (row.archivedAt) return "INGREDIENT_ARCHIVED";
+  return "STOCK_OUT_OF_RANGE";
+}
+
+// Restock (+) and waste (-): insert the movement (idempotent), then atomic increment.
+async function applyDelta(
+  restaurantId: string,
+  ingredientId: string,
+  type: "RESTOCK" | "WASTE",
+  delta: number,
+  costCentimes: number | null,
+  note: string | null,
+  meta: MovementMeta & { idempotencyKey: string },
+): Promise<InventoryResult> {
+  const d = BigInt(delta);
+  const limit = BigInt(ON_HAND_LIMIT);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const inserted = await tx.stockMovement.createMany({
+        data: [{ restaurantId, ingredientId, type, delta: d, costCentimes, note, createdById: meta.userId, idempotencyKey: meta.idempotencyKey }],
+        skipDuplicates: true, // ON CONFLICT DO NOTHING (unique restaurantId + idempotencyKey)
+      });
+      if (inserted.count === 0) return; // already applied: no-op
+      const updated = await tx.ingredient.updateMany({
+        where: { id: ingredientId, restaurantId, archivedAt: null, onHand: { gte: -limit - d, lte: limit - d } },
+        data: { onHand: { increment: d } },
+      });
+      if (updated.count === 0) throw new Abort("NOT_FOUND"); // rolls back the movement too
+    }, TX);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Abort) return fail(await explainMiss(restaurantId, ingredientId));
+    throw e;
+  }
+}
+
+async function prepare(restaurantId: string, ingredientId: string, meta: MovementMeta) {
+  if (!isIdempotencyKey(meta.idempotencyKey)) return { ok: false as const, error: "KEY_INVALID" as const };
+  const note = cleanNote(meta.note);
+  if (!note.ok) return { ok: false as const, error: note.error };
+  const unit = await unitOf(restaurantId, ingredientId);
+  if (!unit) return { ok: false as const, error: "NOT_FOUND" as const };
+  return { ok: true as const, unit, note: note.note, key: meta.idempotencyKey };
+}
+
+export async function restock(
+  restaurantId: string,
+  ingredientId: string,
+  input: { quantity: unknown; cost: unknown } & MovementMeta,
+): Promise<InventoryResult> {
+  const p = await prepare(restaurantId, ingredientId, input);
+  if (!p.ok) return fail(p.error);
+  const qty = parseQuantity(String(input.quantity ?? ""), p.unit);
+  if (!qty.ok) return fail(qty.error);
+  const cost = parseCost(String(input.cost ?? ""));
+  if (!cost.ok) return fail(cost.error);
+  return applyDelta(restaurantId, ingredientId, "RESTOCK", qty.value, cost.value, p.note, { ...input, idempotencyKey: p.key });
+}
+
+export async function recordWaste(
+  restaurantId: string,
+  ingredientId: string,
+  input: { quantity: unknown } & MovementMeta,
+): Promise<InventoryResult> {
+  const p = await prepare(restaurantId, ingredientId, input);
+  if (!p.ok) return fail(p.error);
+  const qty = parseQuantity(String(input.quantity ?? ""), p.unit);
+  if (!qty.ok) return fail(qty.error);
+  return applyDelta(restaurantId, ingredientId, "WASTE", -qty.value, null, p.note, { ...input, idempotencyKey: p.key });
+}
+
+// Stocktake: the counted quantity becomes the new balance; the movement records the difference.
+export async function stocktake(
+  restaurantId: string,
+  ingredientId: string,
+  input: { counted: unknown } & MovementMeta,
+): Promise<InventoryResult> {
+  const p = await prepare(restaurantId, ingredientId, input);
+  if (!p.ok) return fail(p.error);
+  const counted = parseQuantity(String(input.counted ?? ""), p.unit, { allowZero: true });
+  if (!counted.ok) return fail(counted.error);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ onHand: bigint; archivedAt: Date | null }[]>`
+        SELECT "onHand", "archivedAt" FROM "Ingredient"
+        WHERE "id" = ${ingredientId} AND "restaurantId" = ${restaurantId}
+        FOR UPDATE`;
+      if (rows.length === 0) throw new Abort("NOT_FOUND");
+      if (rows[0].archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
+      const target = BigInt(counted.value);
+      const inserted = await tx.stockMovement.createMany({
+        data: [{
+          restaurantId, ingredientId, type: "STOCKTAKE", delta: target - rows[0].onHand, note: p.note,
+          createdById: input.userId, idempotencyKey: p.key,
+        }],
+        skipDuplicates: true,
+      });
+      if (inserted.count === 0) return; // already applied
+      await tx.ingredient.updateMany({ where: { id: ingredientId, restaurantId }, data: { onHand: target } });
+    }, TX);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof Abort) return fail(e.code);
+    throw e;
+  }
+}
+
+// ---- Reads for the owner page and the kitchen board ------------------------------------------
+
+export type MovementRow = {
+  id: string;
+  type: "RESTOCK" | "WASTE" | "STOCKTAKE";
+  delta: number;
+  costCentimes: number | null;
+  note: string | null;
+  createdAt: Date;
+  createdBy: string;
+};
+export type IngredientRow = {
+  id: string;
+  name: string;
+  unitKind: UnitKind;
+  displayUnit: DisplayUnit;
+  onHand: number;
+  lowStockThreshold: number;
+  archived: boolean;
+  low: boolean; // threshold set and onHand at or below it
+  movementCount: number;
+  movements: MovementRow[]; // newest first, at most HISTORY_LIMIT
+};
+
+export async function listInventory(restaurantId: string): Promise<IngredientRow[]> {
+  const rows = await prisma.ingredient.findMany({
+    where: { restaurantId },
+    orderBy: { name: "asc" },
+    select: {
+      id: true, name: true, unitKind: true, displayUnit: true, onHand: true, lowStockThreshold: true, archivedAt: true,
+      _count: { select: { stockMovements: true } },
+      stockMovements: {
+        orderBy: { createdAt: "desc" },
+        take: HISTORY_LIMIT,
+        select: { id: true, type: true, delta: true, costCentimes: true, note: true, createdAt: true, createdBy: { select: { name: true } } },
+      },
+    },
+  });
+  return rows.map((r) => {
+    const onHand = toSafeNumber(r.onHand, "onHand");
+    const threshold = toSafeNumber(r.lowStockThreshold, "lowStockThreshold");
+    return {
+      id: r.id,
+      name: r.name,
+      unitKind: r.unitKind,
+      displayUnit: r.displayUnit,
+      onHand,
+      lowStockThreshold: threshold,
+      archived: r.archivedAt !== null,
+      low: threshold > 0 && onHand <= threshold,
+      movementCount: r._count.stockMovements,
+      movements: r.stockMovements.map((m) => ({
+        id: m.id,
+        type: m.type,
+        delta: toSafeNumber(m.delta, "delta"),
+        costCentimes: m.costCentimes,
+        note: m.note,
+        createdAt: m.createdAt,
+        createdBy: m.createdBy.name,
+      })),
+    };
+  });
+}
+
+// One cheap query for the kitchen board badge: active ingredients at or below their threshold.
+export async function countLowStock(restaurantId: string): Promise<number> {
+  return prisma.ingredient.count({
+    where: {
+      restaurantId,
+      archivedAt: null,
+      lowStockThreshold: { gt: 0 },
+      onHand: { lte: prisma.ingredient.fields.lowStockThreshold },
+    },
+  });
+}
+
+export { MAX_QUANTITY, ON_HAND_LIMIT };

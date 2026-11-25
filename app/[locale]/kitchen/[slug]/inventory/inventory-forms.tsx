@@ -1,0 +1,199 @@
+"use client";
+
+import { useActionState, useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
+import {
+  addIngredientAction,
+  archiveIngredientAction,
+  restockAction,
+  stocktakeAction,
+  unarchiveIngredientAction,
+  updateIngredientAction,
+  wasteAction,
+} from "@/lib/inventory";
+import type { InventoryState } from "@/lib/inventory-run";
+
+const input = "mt-1 block w-full rounded-md border px-3 py-2";
+const small = "rounded-md border px-3 py-1 text-sm disabled:opacity-50";
+const submit = "rounded-md bg-black px-4 py-2 text-sm text-white disabled:opacity-50";
+const UNIT_GROUPS = [
+  ["MASS", ["G", "KG"]],
+  ["VOLUME", ["ML", "L"]],
+  ["COUNT", ["PC"]],
+] as const;
+
+function Result({ state }: { state: InventoryState }) {
+  const t = useTranslations("Inventory");
+  const tErr = useTranslations("Errors");
+  if (state?.ok === false) return <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>;
+  if (state?.ok) return <p className="text-sm text-green-700">{t("saved")}</p>;
+  return null;
+}
+
+// 32 hex characters from the browser's CSPRNG (works on plain http too, unlike randomUUID).
+function newKey() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Idempotency key per submission: created at submit time, reused if the same submission is
+// sent again (double click, retry after a lost response), and replaced after a success.
+function useIdempotentAction(action: (formData: FormData) => void, state: InventoryState) {
+  const key = useRef<string | null>(null);
+  useEffect(() => {
+    if (state?.ok) key.current = null;
+  }, [state]);
+  return (formData: FormData) => {
+    key.current ??= newKey();
+    formData.set("idempotencyKey", key.current);
+    action(formData);
+  };
+}
+
+function UnitSelect({ name, value, units }: { name: string; value?: string; units: readonly string[] }) {
+  const t = useTranslations("Inventory");
+  return (
+    <select name={name} defaultValue={value ?? units[0]} className={input} required>
+      {UNIT_GROUPS.filter(([, us]) => us.some((u) => units.includes(u))).map(([kind, us]) => (
+        <optgroup key={kind} label={t(`kinds.${kind}`)}>
+          {us.filter((u) => units.includes(u)).map((u) => (
+            <option key={u} value={u}>
+              {t(`unitNames.${u}`)}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
+export function AddIngredientForm({ slug }: { slug: string }) {
+  const t = useTranslations("Inventory");
+  const [state, action, pending] = useActionState<InventoryState, FormData>(addIngredientAction.bind(null, slug), null);
+  return (
+    <form action={action} className="grid gap-3 sm:grid-cols-3">
+      <label className="block text-sm">
+        {t("name")}
+        <input name="name" required maxLength={80} className={input} />
+      </label>
+      <label className="block text-sm">
+        {t("unit")}
+        <UnitSelect name="displayUnit" units={["G", "KG", "ML", "L", "PC"]} />
+      </label>
+      <label className="block text-sm">
+        {t("threshold")}
+        <input name="lowStockThreshold" inputMode="decimal" dir="ltr" className={input} placeholder="0" />
+      </label>
+      <p className="text-xs text-gray-500 sm:col-span-3">{t("thresholdHint")}</p>
+      <div className="flex items-center gap-3 sm:col-span-3">
+        <button type="submit" disabled={pending} className={submit}>
+          {pending ? t("saving") : t("addSubmit")}
+        </button>
+        <Result state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function EditIngredientForm(props: {
+  slug: string;
+  ingredientId: string;
+  name: string;
+  displayUnit: string;
+  units: readonly string[];
+  threshold: string;
+  kindLocked: boolean;
+}) {
+  const t = useTranslations("Inventory");
+  const [state, action, pending] = useActionState<InventoryState, FormData>(
+    updateIngredientAction.bind(null, props.slug, props.ingredientId),
+    null,
+  );
+  return (
+    <form action={action} className="mt-2 space-y-2">
+      <label className="block text-sm">
+        {t("name")}
+        <input name="name" required maxLength={80} defaultValue={props.name} className={input} />
+      </label>
+      <label className="block text-sm">
+        {t("unit")}
+        <UnitSelect name="displayUnit" value={props.displayUnit} units={props.units} />
+      </label>
+      {props.kindLocked && <p className="text-xs text-gray-500">{t("kindLocked")}</p>}
+      <label className="block text-sm">
+        {t("threshold")}
+        <input name="lowStockThreshold" inputMode="decimal" dir="ltr" defaultValue={props.threshold} className={input} placeholder="0" />
+      </label>
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className={small}>
+          {pending ? t("saving") : t("save")}
+        </button>
+        <Result state={state} />
+      </div>
+    </form>
+  );
+}
+
+const MOVEMENT_ACTIONS = { restock: restockAction, waste: wasteAction, stocktake: stocktakeAction } as const;
+
+export function MovementForm(props: {
+  slug: string;
+  ingredientId: string;
+  kind: "restock" | "waste" | "stocktake";
+  unitLabel: string;
+  currency: string;
+}) {
+  const t = useTranslations("Inventory");
+  const [state, action, pending] = useActionState<InventoryState, FormData>(
+    MOVEMENT_ACTIONS[props.kind].bind(null, props.slug, props.ingredientId),
+    null,
+  );
+  const submitWithKey = useIdempotentAction(action, state);
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state?.ok) formRef.current?.reset();
+  }, [state]);
+
+  return (
+    <form ref={formRef} action={submitWithKey} className="mt-2 space-y-2">
+      <label className="block text-sm">
+        {props.kind === "stocktake" ? t("counted", { unit: props.unitLabel }) : t("quantity", { unit: props.unitLabel })}
+        <input name={props.kind === "stocktake" ? "counted" : "quantity"} required inputMode="decimal" dir="ltr" className={input} />
+      </label>
+      {props.kind === "stocktake" && <p className="text-xs text-gray-500">{t("stocktakeHint")}</p>}
+      {props.kind === "restock" && (
+        <label className="block text-sm">
+          {t("cost", { currency: props.currency })}
+          <input name="cost" inputMode="decimal" dir="ltr" className={input} />
+        </label>
+      )}
+      <label className="block text-sm">
+        {t("note")}
+        <input name="note" maxLength={200} className={input} />
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pending} className={small}>
+          {pending ? t("saving") : t(`submit.${props.kind}`)}
+        </button>
+        <Result state={state} />
+      </div>
+    </form>
+  );
+}
+
+export function ArchiveToggle({ slug, ingredientId, archived }: { slug: string; ingredientId: string; archived: boolean }) {
+  const t = useTranslations("Inventory");
+  const [state, action, pending] = useActionState<InventoryState, FormData>(
+    (archived ? unarchiveIngredientAction : archiveIngredientAction).bind(null, slug, ingredientId),
+    null,
+  );
+  return (
+    <form action={action} className="flex items-center gap-2">
+      <button type="submit" disabled={pending} className={small}>
+        {archived ? t("unarchive") : t("archive")}
+      </button>
+      {state?.ok === false && <Result state={state} />}
+    </form>
+  );
+}

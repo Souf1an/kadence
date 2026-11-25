@@ -46,7 +46,9 @@
     "line": "{quantity} × {name}",
     "recipe": "Recette",
     "tables": "Tables",
-    "stats": "Statistiques"
+    "stats": "Statistiques",
+    "inventory": "Stocks",
+    "lowStockBadge": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -106,7 +108,18 @@
     "NUMBER_TAKEN": "Ce numéro de table existe déjà.",
     "TABLE_LIMIT": "Vous avez atteint le nombre maximal de tables (200).",
     "COUNT_INVALID": "Saisissez un nombre de 1 à 50.",
-    "TABLE_HAS_ORDERS": "Cette table a un historique de commandes et ne peut pas être supprimée. Vous pouvez régénérer son code."
+    "TABLE_HAS_ORDERS": "Cette table a un historique de commandes et ne peut pas être supprimée. Vous pouvez régénérer son code.",
+    "QUANTITY_INVALID": "Saisissez une quantité comme 2 ou 1,5.",
+    "QUANTITY_TOO_PRECISE": "Trop de décimales pour cette unité (3 au maximum pour g, ml et pièces ; 6 pour kg et l).",
+    "QUANTITY_TOO_LARGE": "Cette quantité est trop grande (1 000 kg, 1 000 l ou 1 000 000 pièces au maximum en une fois).",
+    "UNIT_INVALID": "Choisissez une unité.",
+    "UNIT_KIND_LOCKED": "Cet ingrédient a déjà des mouvements de stock : son type d'unité (poids, volume ou nombre) ne peut plus changer.",
+    "COST_INVALID": "Saisissez un coût comme 120 ou 120,50.",
+    "NOTE_TOO_LONG": "La note est trop longue (200 caractères max.).",
+    "KEY_INVALID": "Ce formulaire a expiré. Actualisez la page et réessayez.",
+    "INGREDIENT_LIMIT": "Vous avez atteint le nombre maximal d'ingrédients actifs (500).",
+    "INGREDIENT_ARCHIVED": "Cet ingrédient est archivé. Restaurez-le d'abord.",
+    "STOCK_OUT_OF_RANGE": "Le stock sortirait de la plage autorisée."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -211,5 +224,72 @@
     "byTable": "Ventes par table",
     "table": "Table",
     "tableLabel": "Table {number}"
+  },
+  "Inventory": {
+    "loading": "Chargement des stocks…",
+    "title": "{restaurant} · Stocks",
+    "back": "Retour à la cuisine",
+    "lowHeading": "Stock bas",
+    "lowNone": "Aucun ingrédient n'est au niveau d'alerte ou en dessous.",
+    "lowCount": "{count, plural, one {# ingrédient est} other {# ingrédients sont}} au niveau d'alerte ou en dessous.",
+    "empty": "Aucun ingrédient pour l'instant. Ajoutez le premier ci-dessous.",
+    "onHand": "En stock",
+    "alertAt": "Alerte à partir de",
+    "low": "Stock bas",
+    "negative": "Stock négatif",
+    "restock": "Réapprovisionner",
+    "waste": "Perte",
+    "stocktake": "Inventaire",
+    "edit": "Modifier",
+    "archive": "Archiver",
+    "unarchive": "Restaurer",
+    "history": "Historique ({count, plural, one {# mouvement} other {# mouvements}})",
+    "noMovements": "Aucun mouvement pour l'instant.",
+    "by": "par {name}",
+    "quantity": "Quantité ({unit})",
+    "counted": "Quantité comptée ({unit})",
+    "stocktakeHint": "Saisissez ce que vous avez compté. L'écart avec le stock actuel est enregistré.",
+    "cost": "Coût total payé (facultatif, {currency})",
+    "note": "Note (facultative)",
+    "submit": {
+      "restock": "Ajouter au stock",
+      "waste": "Enregistrer la perte",
+      "stocktake": "Enregistrer le comptage"
+    },
+    "saving": "Enregistrement…",
+    "saved": "Enregistré.",
+    "addHeading": "Ajouter un ingrédient",
+    "name": "Nom",
+    "unit": "Unité",
+    "threshold": "Alerte à partir de (facultatif)",
+    "thresholdHint": "Dans l'unité choisie. Laissez vide ou 0 pour aucune alerte. Le stock peut passer sous zéro.",
+    "kindLocked": "Du stock a été enregistré : seules les unités du même type sont disponibles.",
+    "addSubmit": "Ajouter l'ingrédient",
+    "save": "Enregistrer",
+    "archivedHeading": "Archivés ({count, plural, one {# ingrédient} other {# ingrédients}})",
+    "types": {
+      "RESTOCK": "Réapprovisionnement",
+      "WASTE": "Perte",
+      "STOCKTAKE": "Inventaire"
+    },
+    "kinds": {
+      "MASS": "Poids",
+      "VOLUME": "Volume",
+      "COUNT": "Nombre"
+    },
+    "units": {
+      "G": "g",
+      "KG": "kg",
+      "ML": "ml",
+      "L": "l",
+      "PC": "pce"
+    },
+    "unitNames": {
+      "G": "grammes (g)",
+      "KG": "kilogrammes (kg)",
+      "ML": "millilitres (ml)",
+      "L": "litres (l)",
+      "PC": "pièces (pce)"
+    }
   }
 }

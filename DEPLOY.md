@@ -290,12 +290,13 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
    ```
 
    With Cache Components, "not found" and "redirect to sign-in" are often streamed inside a 200 response rather than sent as a 404 or 3xx status; the smoke test accepts both forms.
-2b. **[Local] Time zone against the PRODUCTION database** (read-only: one `SELECT`; displayed times use the production Postgres's tz data, which can differ from the dev project's):
+2b. **[Local] Time zone and stock ledger against the PRODUCTION database** (both read-only: `SELECT` only; displayed times use the production Postgres's tz data, which can differ from the dev project's):
 
    ```powershell
    $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
    $s = Read-Host "Production DATABASE_URL" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
    npm run check:tz            # must exit 0 (database offsets correct); a Node tz WARNING here concerns only your local Node
+   npm run check:inventory     # must exit 0: every ingredient's stock equals the sum of its movements
    Remove-Item Env:DATABASE_URL, Env:DOTENV_CONFIG_PATH
    ```
 
@@ -347,6 +348,7 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
 npm audit --omit=dev
 npm audit signatures
 npm run check:tz      # dev database + local Node; for production, see section 9 step 2b
+npm run check:inventory   # stock ledger integrity (dev); for production, see section 9 step 2b
 ```
 
 Plus: Supabase **Security Advisor** clean, Dependabot alerts reviewed, and after every Prisma upgrade: `npm ls effect` (remove the `effect` override in `package.json` once Prisma's own dependency is 3.22.1 or later).

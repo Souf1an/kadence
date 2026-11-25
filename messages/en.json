@@ -46,7 +46,9 @@
     "line": "{quantity} × {name}",
     "recipe": "Recipe",
     "tables": "Tables",
-    "stats": "Stats"
+    "stats": "Stats",
+    "inventory": "Inventory",
+    "lowStockBadge": "{count, plural, one {# ingredient low on stock} other {# ingredients low on stock}}"
   },
   "Team": {
     "loading": "Loading team…",
@@ -106,7 +108,18 @@
     "NUMBER_TAKEN": "That table number already exists.",
     "TABLE_LIMIT": "You have reached the maximum number of tables (200).",
     "COUNT_INVALID": "Enter a number from 1 to 50.",
-    "TABLE_HAS_ORDERS": "This table has order history and can't be deleted. You can regenerate its code instead."
+    "TABLE_HAS_ORDERS": "This table has order history and can't be deleted. You can regenerate its code instead.",
+    "QUANTITY_INVALID": "Enter a quantity like 2 or 1.5.",
+    "QUANTITY_TOO_PRECISE": "Too many decimals for this unit (at most 3 for g, ml and pieces; 6 for kg and l).",
+    "QUANTITY_TOO_LARGE": "That quantity is too large (at most 1,000 kg, 1,000 l or 1,000,000 pieces at once).",
+    "UNIT_INVALID": "Choose a unit.",
+    "UNIT_KIND_LOCKED": "This ingredient already has stock movements, so its unit type (weight, volume or count) can't change.",
+    "COST_INVALID": "Enter a cost like 120 or 120.50.",
+    "NOTE_TOO_LONG": "The note is too long (200 characters max).",
+    "KEY_INVALID": "This form has expired. Refresh the page and try again.",
+    "INGREDIENT_LIMIT": "You have reached the maximum number of active ingredients (500).",
+    "INGREDIENT_ARCHIVED": "This ingredient is archived. Restore it first.",
+    "STOCK_OUT_OF_RANGE": "That would take the stock beyond the allowed range."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -211,5 +224,72 @@
     "byTable": "Sales by table",
     "table": "Table",
     "tableLabel": "Table {number}"
+  },
+  "Inventory": {
+    "loading": "Loading inventory…",
+    "title": "{restaurant} · Inventory",
+    "back": "Back to kitchen",
+    "lowHeading": "Low stock",
+    "lowNone": "No ingredient is at or below its alert level.",
+    "lowCount": "{count, plural, one {# ingredient is} other {# ingredients are}} at or below the alert level.",
+    "empty": "No ingredients yet. Add your first one below.",
+    "onHand": "In stock",
+    "alertAt": "Alert at or below",
+    "low": "Low stock",
+    "negative": "Negative stock",
+    "restock": "Restock",
+    "waste": "Waste",
+    "stocktake": "Stocktake",
+    "edit": "Edit",
+    "archive": "Archive",
+    "unarchive": "Restore",
+    "history": "History ({count, plural, one {# movement} other {# movements}})",
+    "noMovements": "No movements yet.",
+    "by": "by {name}",
+    "quantity": "Quantity ({unit})",
+    "counted": "Counted quantity ({unit})",
+    "stocktakeHint": "Enter what you counted. The difference from the current stock is recorded.",
+    "cost": "Total cost paid (optional, {currency})",
+    "note": "Note (optional)",
+    "submit": {
+      "restock": "Add to stock",
+      "waste": "Record waste",
+      "stocktake": "Save count"
+    },
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "addHeading": "Add an ingredient",
+    "name": "Name",
+    "unit": "Unit",
+    "threshold": "Alert at or below (optional)",
+    "thresholdHint": "In the unit you choose. Leave empty or 0 for no alert. Stock can go below zero.",
+    "kindLocked": "Stock has been recorded, so only units of the same type are available.",
+    "addSubmit": "Add ingredient",
+    "save": "Save changes",
+    "archivedHeading": "Archived ({count, plural, one {# ingredient} other {# ingredients}})",
+    "types": {
+      "RESTOCK": "Restock",
+      "WASTE": "Waste",
+      "STOCKTAKE": "Stocktake"
+    },
+    "kinds": {
+      "MASS": "Weight",
+      "VOLUME": "Volume",
+      "COUNT": "Count"
+    },
+    "units": {
+      "G": "g",
+      "KG": "kg",
+      "ML": "ml",
+      "L": "l",
+      "PC": "pc"
+    },
+    "unitNames": {
+      "G": "grams (g)",
+      "KG": "kilograms (kg)",
+      "ML": "millilitres (ml)",
+      "L": "litres (l)",
+      "PC": "pieces (pc)"
+    }
   }
 }
