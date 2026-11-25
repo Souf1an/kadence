@@ -96,6 +96,10 @@ model Order {
   status       OrderStatus @default(PENDING)
   note         String?
   createdAt    DateTime    @default(now())
+  // Set by consumeForOrder when preparation starts (same transaction): TRUE only if every line
+  // has a live dish with a base recipe, live chosen choices, and known costs for every ingredient.
+  // NULL = consumption has not run, or ran before cost tracking existed (never backfilled).
+  costComplete Boolean?
   restaurantId String
   restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
   tableId      String
@@ -402,6 +406,9 @@ model Ingredient {
   displayUnit       DisplayUnit
   lowStockThreshold BigInt      @default(0) // thousandths; 0 = no alert
   onHand            BigInt      @default(0) // thousandths; may be negative
+  // Weighted average cost in MICRO-centimes per BASE unit (g, ml, piece); NULL = unknown. Updated only by
+  // costed restocks (lib/cost-math.ts). CHECK 1..1e18 written by hand in the migration.
+  avgCostMicro      BigInt?
   archivedAt        DateTime?
   createdAt         DateTime    @default(now())
 
@@ -421,6 +428,11 @@ model StockMovement {
   type           StockMovementType
   delta          BigInt // signed thousandths
   costCentimes   Int? // RESTOCK only: total price paid
+  // CONSUMPTION and WASTE only: value of the quantity moved at the average cost at that moment, rounded
+  // half up to centimes, and the average used (micro-centimes per base unit). Both NULL = cost unknown.
+  // Snapshots: never recomputed (CHECKs written by hand in the migration).
+  valueCentimes  BigInt?
+  unitCostMicro  BigInt?
   note           String?
   orderId        String?
   order          Order?            @relation(fields: [orderId], references: [id], onDelete: SetNull)

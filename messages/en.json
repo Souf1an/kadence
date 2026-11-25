@@ -119,7 +119,7 @@
     "QUANTITY_TOO_LARGE": "That quantity is too large (at most 1,000 kg, 1,000 l or 1,000,000 pieces at once).",
     "UNIT_INVALID": "Choose a unit.",
     "UNIT_KIND_LOCKED": "This ingredient already has stock movements, so its unit type (weight, volume or count) can't change.",
-    "COST_INVALID": "Enter a cost like 120 or 120.50.",
+    "COST_INVALID": "Enter a cost above 0 (for example 120 or 120.50), or leave it blank.",
     "NOTE_TOO_LONG": "The note is too long (200 characters max).",
     "KEY_INVALID": "This form has expired. Refresh the page and try again.",
     "INGREDIENT_LIMIT": "You have reached the maximum number of active ingredients (500).",
@@ -318,7 +318,12 @@
     "wouldHide": "Would be hidden right now if turned on",
     "hiddenNow": "Hidden from customers right now",
     "nothingHidden": "Nothing: every dish has enough stock for one portion.",
-    "unavailableDish": "{name} (shown as unavailable: no choice in stock)"
+    "unavailableDish": "{name} (shown as unavailable: no choice in stock)",
+    "noCostYet": "No cost yet",
+    "avgCost": "Average cost: about {price} / {unit}",
+    "paid": "paid {price}",
+    "value": "value {price}",
+    "valueUnknown": "value unknown"
   },
   "DishDialog": {
     "required": "required",
@@ -399,6 +404,33 @@
     "removeLine": "Remove {name} from the recipe",
     "linesUsed": "{count, plural, one {# ingredient} other {# ingredients}} of {max}",
     "noIngredients": "Add ingredients on the Inventory page first.",
-    "outOfStock": "Out of stock: {names}"
+    "outOfStock": "Out of stock: {names}",
+    "costPerPortion": "Cost per portion: {cost}",
+    "marginVsPrice": "margin at {price}: {margin}",
+    "costUnknown": "Cost unknown: no cost yet for {names}",
+    "extraCost": "Extra cost per portion: {cost}"
+  },
+  "Costs": {
+    "heading": "Costs and margin",
+    "explain": "Margin only counts orders whose ingredient costs are all known.",
+    "costOfGoods": "Cost of goods",
+    "grossMargin": "Gross margin",
+    "coverage": "Cost coverage",
+    "coverageLine": "Cost coverage: {coverage}",
+    "previousCoverage": "Previous period: {coverage}",
+    "notComplete": "{count, plural, one {# order} other {# orders}} without complete cost data",
+    "notCompleteDetail": "Missing costs: {incomplete} · Before cost tracking: {untracked}",
+    "wasteHeading": "Waste",
+    "wasteTotal": "Value of waste with a known cost: {value}",
+    "wasteUnknown": "{count, plural, one {# waste entry} other {# waste entries}} without a cost",
+    "noWaste": "No waste recorded in this period.",
+    "ingredient": "Ingredient",
+    "value": "Value",
+    "partlyUnknown": "partly unknown",
+    "dishesHeading": "Dish profitability (estimate)",
+    "dishesNote": "Estimate: today's recipes at today's average costs. The totals above are exact.",
+    "estimatedCost": "Estimated cost",
+    "estimatedMargin": "Estimated margin",
+    "costUnknown": "cost unknown"
   }
 }

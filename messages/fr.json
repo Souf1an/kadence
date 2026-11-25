@@ -119,7 +119,7 @@
     "QUANTITY_TOO_LARGE": "Cette quantité est trop grande (1 000 kg, 1 000 l ou 1 000 000 pièces au maximum en une fois).",
     "UNIT_INVALID": "Choisissez une unité.",
     "UNIT_KIND_LOCKED": "Cet ingrédient a déjà des mouvements de stock : son type d'unité (poids, volume ou nombre) ne peut plus changer.",
-    "COST_INVALID": "Saisissez un coût comme 120 ou 120,50.",
+    "COST_INVALID": "Saisissez un coût supérieur à 0 (par exemple 120 ou 120,50), ou laissez vide.",
     "NOTE_TOO_LONG": "La note est trop longue (200 caractères max.).",
     "KEY_INVALID": "Ce formulaire a expiré. Actualisez la page et réessayez.",
     "INGREDIENT_LIMIT": "Vous avez atteint le nombre maximal d'ingrédients actifs (500).",
@@ -318,7 +318,12 @@
     "wouldHide": "Seraient masqués maintenant si vous activez",
     "hiddenNow": "Masqués aux clients en ce moment",
     "nothingHidden": "Rien : chaque plat a assez de stock pour une portion.",
-    "unavailableDish": "{name} (affiché comme indisponible : aucun choix en stock)"
+    "unavailableDish": "{name} (affiché comme indisponible : aucun choix en stock)",
+    "noCostYet": "Pas encore de coût",
+    "avgCost": "Coût moyen : environ {price} / {unit}",
+    "paid": "payé {price}",
+    "value": "valeur {price}",
+    "valueUnknown": "valeur inconnue"
   },
   "DishDialog": {
     "required": "obligatoire",
@@ -399,6 +404,33 @@
     "removeLine": "Retirer {name} de la recette",
     "linesUsed": "{count, plural, one {# ingrédient} other {# ingrédients}} sur {max}",
     "noIngredients": "Ajoutez d'abord des ingrédients dans la page Stocks.",
-    "outOfStock": "En rupture : {names}"
+    "outOfStock": "En rupture : {names}",
+    "costPerPortion": "Coût par portion : {cost}",
+    "marginVsPrice": "marge au prix de {price} : {margin}",
+    "costUnknown": "Coût inconnu : pas encore de coût pour {names}",
+    "extraCost": "Coût en plus par portion : {cost}"
+  },
+  "Costs": {
+    "heading": "Coûts et marge",
+    "explain": "La marge ne compte que les commandes dont tous les coûts d'ingrédients sont connus.",
+    "costOfGoods": "Coût matière",
+    "grossMargin": "Marge brute",
+    "coverage": "Couverture des coûts",
+    "coverageLine": "Couverture des coûts : {coverage}",
+    "previousCoverage": "Période précédente : {coverage}",
+    "notComplete": "{count, plural, one {# commande} other {# commandes}} sans données de coût complètes",
+    "notCompleteDetail": "Coûts manquants : {incomplete} · Avant le suivi des coûts : {untracked}",
+    "wasteHeading": "Pertes",
+    "wasteTotal": "Valeur des pertes au coût connu : {value}",
+    "wasteUnknown": "{count, plural, one {# perte} other {# pertes}} sans coût",
+    "noWaste": "Aucune perte enregistrée sur cette période.",
+    "ingredient": "Ingrédient",
+    "value": "Valeur",
+    "partlyUnknown": "en partie inconnue",
+    "dishesHeading": "Rentabilité des plats (estimation)",
+    "dishesNote": "Estimation : recettes et coûts moyens d'aujourd'hui. Les totaux ci-dessus sont exacts.",
+    "estimatedCost": "Coût estimé",
+    "estimatedMargin": "Marge estimée",
+    "costUnknown": "coût inconnu"
   }
 }

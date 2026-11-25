@@ -10,14 +10,19 @@
 // - Idempotency: the movement is inserted first with INSERT ... ON CONFLICT DO NOTHING on the
 //   UNIQUE (restaurantId, idempotencyKey) index. Nothing inserted = this submission was already
 //   applied: return ok and change nothing. No read-then-write check.
-// - Restock and waste: atomic "onHand = onHand + delta" (Prisma increment), with the bounds in
-//   the WHERE clause. Stocktake: SELECT ... FOR UPDATE locks the row, so delta = counted - onHand
-//   is computed from the value no other transaction can change before we commit.
+// - Every movement (restock, waste, stocktake, and consumption in lib/stock-consumption.ts) first
+//   locks the Ingredient row (SELECT ... FOR UPDATE) and gets its createdAt INSIDE that lock
+//   (lib/stock-lock.ts), so movements replay in exactly the order they were applied.
+// - Costs (step 16, lib/cost-math.ts): a costed restock updates the weighted average
+//   (avgCostMicro); waste stores a snapshot (valueCentimes + unitCostMicro) at the average in force,
+//   or NULL when unknown. Stocktake never touches costs.
 // - Quantities are BigInt in the database (thousandths can exceed int4); every value leaving
 //   this module is converted with toSafeNumber, so no BigInt reaches React or JSON.
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { toSafeNumber } from "@/lib/stats-core";
+import { avgCentimesPer, CostOutOfRange, restockAverage, snapshotValue } from "@/lib/cost-math";
+import { lockIngredient, nextMovementTime } from "@/lib/stock-lock";
 import {
   isDisplayUnit,
   MAX_QUANTITY,
@@ -34,6 +39,8 @@ export const MAX_ACTIVE_INGREDIENTS = 500;
 export const MAX_NAME = 80;
 export const MAX_NOTE = 200;
 export const HISTORY_LIMIT = 20;
+// Base units (g, ml, piece) in one display unit, for showing an average per kg or per litre.
+export const BASE_UNITS_PER_DISPLAY: Record<DisplayUnit, number> = { G: 1, KG: 1000, ML: 1, L: 1000, PC: 1 };
 
 export type InventoryError =
   | QuantityError
@@ -223,15 +230,8 @@ async function unitOf(restaurantId: string, ingredientId: string): Promise<Displ
   return row?.displayUnit ?? null;
 }
 
-// Why a guarded update matched no row: gone/foreign, archived, or the balance bound.
-async function explainMiss(restaurantId: string, ingredientId: string): Promise<InventoryError> {
-  const row = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { archivedAt: true } });
-  if (!row) return "NOT_FOUND";
-  if (row.archivedAt) return "INGREDIENT_ARCHIVED";
-  return "STOCK_OUT_OF_RANGE";
-}
-
-// Restock (+) and waste (-): insert the movement (idempotent), then atomic increment.
+// Restock (+) and waste (-), one transaction: lock the row, take the time inside the lock,
+// insert the movement first (idempotent), then change onHand (and the average for a costed restock).
 async function applyDelta(
   restaurantId: string,
   ingredientId: string,
@@ -245,20 +245,38 @@ async function applyDelta(
   const limit = BigInt(ON_HAND_LIMIT);
   try {
     await prisma.$transaction(async (tx) => {
+      const row = await lockIngredient(tx, restaurantId, ingredientId);
+      if (!row) throw new Abort("NOT_FOUND");
+      if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
+      const after = row.onHand + d;
+      if (after < -limit || after > limit) throw new Abort("STOCK_OUT_OF_RANGE");
+      let snapshot: ReturnType<typeof snapshotValue> = null;
+      let avg = row.avgCostMicro;
+      try {
+        if (type === "WASTE") snapshot = snapshotValue(-d, row.avgCostMicro);
+        else avg = restockAverage(row.onHand, row.avgCostMicro, d, costCentimes === null ? null : BigInt(costCentimes));
+      } catch (e) {
+        if (e instanceof CostOutOfRange) throw new Abort("STOCK_OUT_OF_RANGE");
+        throw e;
+      }
       const inserted = await tx.stockMovement.createMany({
-        data: [{ restaurantId, ingredientId, type, delta: d, costCentimes, note, createdById: meta.userId, idempotencyKey: meta.idempotencyKey }],
+        data: [{
+          restaurantId, ingredientId, type, delta: d, costCentimes, note, createdById: meta.userId, idempotencyKey: meta.idempotencyKey,
+          createdAt: await nextMovementTime(tx, ingredientId),
+          valueCentimes: snapshot?.valueCentimes ?? null,
+          unitCostMicro: snapshot?.unitCostMicro ?? null,
+        }],
         skipDuplicates: true, // ON CONFLICT DO NOTHING (unique restaurantId + idempotencyKey)
       });
       if (inserted.count === 0) return; // already applied: no-op
-      const updated = await tx.ingredient.updateMany({
-        where: { id: ingredientId, restaurantId, archivedAt: null, onHand: { gte: -limit - d, lte: limit - d } },
-        data: { onHand: { increment: d } },
+      await tx.ingredient.updateMany({
+        where: { id: ingredientId, restaurantId },
+        data: { onHand: { increment: d }, ...(type === "RESTOCK" ? { avgCostMicro: avg } : {}) },
       });
-      if (updated.count === 0) throw new Abort("NOT_FOUND"); // rolls back the movement too
     }, TX);
     return { ok: true };
   } catch (e) {
-    if (e instanceof Abort) return fail(await explainMiss(restaurantId, ingredientId));
+    if (e instanceof Abort) return fail(e.code);
     throw e;
   }
 }
@@ -310,17 +328,14 @@ export async function stocktake(
   if (!counted.ok) return fail(counted.error);
   try {
     await prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<{ onHand: bigint; archivedAt: Date | null }[]>`
-        SELECT "onHand", "archivedAt" FROM "Ingredient"
-        WHERE "id" = ${ingredientId} AND "restaurantId" = ${restaurantId}
-        FOR UPDATE`;
-      if (rows.length === 0) throw new Abort("NOT_FOUND");
-      if (rows[0].archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
+      const row = await lockIngredient(tx, restaurantId, ingredientId);
+      if (!row) throw new Abort("NOT_FOUND");
+      if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
       const target = BigInt(counted.value);
       const inserted = await tx.stockMovement.createMany({
         data: [{
-          restaurantId, ingredientId, type: "STOCKTAKE", delta: target - rows[0].onHand, note: p.note,
-          createdById: input.userId, idempotencyKey: p.key,
+          restaurantId, ingredientId, type: "STOCKTAKE", delta: target - row.onHand, note: p.note,
+          createdById: input.userId, idempotencyKey: p.key, createdAt: await nextMovementTime(tx, ingredientId),
         }],
         skipDuplicates: true,
       });
@@ -341,6 +356,7 @@ export type MovementRow = {
   type: "RESTOCK" | "WASTE" | "STOCKTAKE" | "CONSUMPTION";
   delta: number;
   costCentimes: number | null;
+  valueCentimes: number | null; // CONSUMPTION and WASTE snapshot; null = cost unknown
   note: string | null;
   createdAt: Date;
   createdBy: string;
@@ -357,6 +373,7 @@ export type IngredientRow = {
   movementCount: number;
   usedInDishes: number; // dishes whose base recipe uses it
   usedInChoices: number; // option choices whose extra recipe uses it
+  avgCostPerDisplayUnit: number | null; // centimes per display unit (rounded half up); null = no cost yet
   movements: MovementRow[]; // newest first, at most HISTORY_LIMIT
 };
 
@@ -365,12 +382,12 @@ export async function listInventory(restaurantId: string): Promise<IngredientRow
     where: { restaurantId },
     orderBy: { name: "asc" },
     select: {
-      id: true, name: true, unitKind: true, displayUnit: true, onHand: true, lowStockThreshold: true, archivedAt: true,
+      id: true, name: true, unitKind: true, displayUnit: true, onHand: true, lowStockThreshold: true, archivedAt: true, avgCostMicro: true,
       _count: { select: { stockMovements: true, recipeLines: true, choiceRecipeLines: true } },
       stockMovements: {
         orderBy: { createdAt: "desc" },
         take: HISTORY_LIMIT,
-        select: { id: true, type: true, delta: true, costCentimes: true, note: true, createdAt: true, createdBy: { select: { name: true } } },
+        select: { id: true, type: true, delta: true, costCentimes: true, valueCentimes: true, note: true, createdAt: true, createdBy: { select: { name: true } } },
       },
     },
   });
@@ -389,11 +406,14 @@ export async function listInventory(restaurantId: string): Promise<IngredientRow
       movementCount: r._count.stockMovements,
       usedInDishes: r._count.recipeLines,
       usedInChoices: r._count.choiceRecipeLines,
+      avgCostPerDisplayUnit: r.avgCostMicro === null ? null
+        : toSafeNumber(avgCentimesPer(r.avgCostMicro, BigInt(BASE_UNITS_PER_DISPLAY[r.displayUnit])), "average cost"),
       movements: r.stockMovements.map((m) => ({
         id: m.id,
         type: m.type,
         delta: toSafeNumber(m.delta, "delta"),
         costCentimes: m.costCentimes,
+        valueCentimes: m.valueCentimes === null ? null : toSafeNumber(m.valueCentimes, "value"),
         note: m.note,
         createdAt: m.createdAt,
         createdBy: m.createdBy.name,

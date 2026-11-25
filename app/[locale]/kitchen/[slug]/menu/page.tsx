@@ -10,7 +10,8 @@ import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
 import { DishForm } from "@/components/dish-form";
 import { DishOptions } from "@/components/dish-options";
-import { OutOfStockBadge, RecipeEditor } from "@/components/recipe-editor";
+import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/recipe-editor";
+import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 import { loadStockDetails } from "@/lib/stock-availability";
 import { toSafeNumber } from "@/lib/stats-core";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -54,11 +55,11 @@ async function MenuEditor({ params }: { params: Params }) {
               translations: true,
               choices: {
                 orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-                include: { translations: true, recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true } } } } },
+                include: { translations: true, recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true, avgCostMicro: true } } } } },
               },
             },
           },
-          recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true } } } },
+          recipeLines: { include: { ingredient: { select: { name: true, displayUnit: true, avgCostMicro: true } } } },
         },
       },
     },
@@ -83,6 +84,18 @@ async function MenuEditor({ params }: { params: Params }) {
     displayUnit: l.ingredient.displayUnit,
     quantity: toSafeNumber(l.quantity, "quantity"),
   });
+
+  // Cost of one portion from the CURRENT recipe and average costs (exact, rounded half up once).
+  const recipeCost = (
+    lines: { quantity: bigint; ingredient: { name: string; avgCostMicro: bigint | null } }[],
+    priceCentimes?: number,
+  ): RecipeCost => {
+    if (lines.length === 0) return { kind: "empty" };
+    const missing = lines.filter((l) => l.ingredient.avgCostMicro === null).map((l) => l.ingredient.name);
+    if (missing.length > 0) return { kind: "unknown", names: missing };
+    const exact = lines.reduce((sum, l) => sum + l.quantity * (l.ingredient.avgCostMicro as bigint), BigInt(0));
+    return { kind: "known", costCentimes: toSafeNumber(divRoundHalfUp(exact, SCALE), "portion cost"), priceCentimes };
+  };
 
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
   const button = "rounded-md border px-3 py-1 text-sm disabled:opacity-30";
@@ -245,6 +258,7 @@ async function MenuEditor({ params }: { params: Params }) {
                                 isAvailable: c.isAvailable,
                                 translations: Object.fromEntries(c.translations.map((tr) => [tr.locale, tr.name])),
                                 recipe: c.recipeLines.map(lineView),
+                                recipeCost: recipeCost(c.recipeLines),
                                 short: shortNames(stock.choiceShort[c.id]),
                               })),
                             }))}
@@ -260,6 +274,8 @@ async function MenuEditor({ params }: { params: Params }) {
                                 target={{ kind: "dish", id: item.id }}
                                 lines={item.recipeLines.map(lineView)}
                                 ingredients={activeIngredients}
+                                cost={recipeCost(item.recipeLines, item.price)}
+                                currency={currency}
                               />
                             </div>
                           </details>

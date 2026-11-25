@@ -7,6 +7,7 @@
 import { useActionState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatQuantity, quantityToInput, type DisplayUnit } from "@/lib/inventory-units";
+import { formatPrice, formatShare } from "@/lib/format";
 import {
   addChoiceRecipeLineAction,
   addDishRecipeLineAction,
@@ -20,6 +21,11 @@ import {
 export type RecipeIngredient = { id: string; name: string; displayUnit: DisplayUnit };
 export type RecipeLineView = { id: string; ingredientId: string; name: string; displayUnit: DisplayUnit; quantity: number };
 type Target = { kind: "dish" | "choice"; id: string };
+// Computed on the server (owner-only page) from the CURRENT recipe and average costs.
+export type RecipeCost =
+  | { kind: "empty" }
+  | { kind: "unknown"; names: string[] } // ingredients without a cost yet
+  | { kind: "known"; costCentimes: number; priceCentimes?: number }; // price only for a dish
 
 // Mirrors lib/recipes-core.ts (the server enforces them).
 const MAX_LINES = { dish: 30, choice: 10 } as const;
@@ -113,11 +119,15 @@ export function RecipeEditor({
   target,
   lines,
   ingredients,
+  cost,
+  currency,
 }: {
   slug: string;
   target: Target;
   lines: RecipeLineView[];
   ingredients: RecipeIngredient[]; // ACTIVE ingredients of this restaurant
+  cost: RecipeCost;
+  currency: string;
 }) {
   const t = useTranslations("Recipes");
   const tInv = useTranslations("Inventory");
@@ -128,6 +138,7 @@ export function RecipeEditor({
   return (
     <div className="space-y-2">
       <p className="text-xs text-gray-500">{target.kind === "dish" ? t("dishHint") : t("choiceHint")}</p>
+      <CostLine kind={target.kind} cost={cost} currency={currency} locale={locale} />
       {lines.length === 0 && <p className="text-xs text-gray-500">{t("empty")}</p>}
       <ul className="space-y-2">
         {lines.map((l) => (
@@ -145,5 +156,25 @@ export function RecipeEditor({
       <p className="text-xs text-gray-500">{t("linesUsed", { count: lines.length, max })}</p>
       {lines.length < max && <AddForm slug={slug} target={target} ingredients={ingredients.filter((i) => !used.has(i.id))} />}
     </div>
+  );
+}
+
+function CostLine({ kind, cost, currency, locale }: { kind: Target["kind"]; cost: RecipeCost; currency: string; locale: string }) {
+  const t = useTranslations("Recipes");
+  if (cost.kind === "empty") return null;
+  if (cost.kind === "unknown") {
+    return <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">{t("costUnknown", { names: cost.names.join(", ") })}</p>;
+  }
+  const money = (c: number) => formatPrice(c, currency, locale);
+  if (kind === "choice" || cost.priceCentimes === undefined) {
+    return <p className="text-xs text-gray-700">{t("extraCost", { cost: money(cost.costCentimes) })}</p>;
+  }
+  const margin = cost.priceCentimes - cost.costCentimes;
+  return (
+    <p className="text-xs text-gray-700">
+      {t("costPerPortion", { cost: money(cost.costCentimes) })} ·{" "}
+      {t("marginVsPrice", { price: money(cost.priceCentimes), margin: money(margin) })}{" "}
+      {cost.priceCentimes > 0 && <span dir="ltr">({formatShare(margin / cost.priceCentimes, locale)})</span>}
+    </p>
   );
 }

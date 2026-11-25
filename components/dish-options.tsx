@@ -21,7 +21,7 @@ import {
   updateGroupAction,
   type OptionState,
 } from "@/lib/menu-options";
-import { OutOfStockBadge, RecipeEditor, type RecipeIngredient, type RecipeLineView } from "@/components/recipe-editor";
+import { OutOfStockBadge, RecipeEditor, type RecipeCost, type RecipeIngredient, type RecipeLineView } from "@/components/recipe-editor";
 
 export type EditorChoice = {
   id: string;
@@ -31,6 +31,7 @@ export type EditorChoice = {
   translations: Record<string, string>;
   recipe: RecipeLineView[]; // extra ingredients for this choice (inventory step 3)
   short: string[]; // names of ingredients too low for one portion (base + this choice)
+  recipeCost: RecipeCost; // cost of the extras, from current average costs (owner-only page)
 };
 export type EditorGroup = {
   id: string;
@@ -238,7 +239,7 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
                         {tRecipes("choiceHeading")} ({c.recipe.length})
                       </summary>
                       <div className="mt-2">
-                        <RecipeEditor slug={slug} target={{ kind: "choice", id: c.id }} lines={c.recipe} ingredients={ingredients} />
+                        <RecipeEditor slug={slug} target={{ kind: "choice", id: c.id }} lines={c.recipe} ingredients={ingredients} cost={c.recipeCost} currency={currency} />
                       </div>
                     </details>
                   </li>

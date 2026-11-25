@@ -119,7 +119,7 @@
     "QUANTITY_TOO_LARGE": "هذه الكمية كبيرة جدًا (1000 كغ أو 1000 ل أو 1000000 قطعة كحد أقصى في المرة الواحدة).",
     "UNIT_INVALID": "اختر وحدة.",
     "UNIT_KIND_LOCKED": "لهذا المكوّن حركات مخزون بالفعل، لذا لا يمكن تغيير نوع وحدته (الوزن أو الحجم أو العدد).",
-    "COST_INVALID": "أدخل تكلفة مثل 120 أو 120.50.",
+    "COST_INVALID": "أدخل تكلفة أكبر من 0 (مثل 120 أو 120.50)، أو اتركها فارغة.",
     "NOTE_TOO_LONG": "الملاحظة طويلة جدًا (200 حرف كحد أقصى).",
     "KEY_INVALID": "انتهت صلاحية هذا النموذج. حدّث الصفحة وحاول مرة أخرى.",
     "INGREDIENT_LIMIT": "لقد بلغت الحد الأقصى لعدد المكوّنات النشطة (500).",
@@ -318,7 +318,12 @@
     "wouldHide": "ستُخفى الآن عند التفعيل",
     "hiddenNow": "مخفية عن الزبائن الآن",
     "nothingHidden": "لا شيء: لكل طبق مخزون يكفي لحصة واحدة.",
-    "unavailableDish": "{name} (يظهر غير متاح: لا يوجد خيار في المخزون)"
+    "unavailableDish": "{name} (يظهر غير متاح: لا يوجد خيار في المخزون)",
+    "noCostYet": "لا توجد تكلفة بعد",
+    "avgCost": "متوسط التكلفة: حوالي {price} / {unit}",
+    "paid": "المدفوع {price}",
+    "value": "القيمة {price}",
+    "valueUnknown": "القيمة غير معروفة"
   },
   "DishDialog": {
     "required": "إلزامي",
@@ -399,6 +404,33 @@
     "removeLine": "إزالة {name} من الوصفة",
     "linesUsed": "{count, plural, zero {لا مكوّنات} one {مكوّن واحد} two {مكوّنان} few {{count} مكوّنات} many {{count} مكوّنًا} other {{count} مكوّن}} من أصل {max}",
     "noIngredients": "أضف المكوّنات أولًا في صفحة المخزون.",
-    "outOfStock": "نفد من المخزون: {names}"
+    "outOfStock": "نفد من المخزون: {names}",
+    "costPerPortion": "التكلفة لكل حصة: {cost}",
+    "marginVsPrice": "الهامش بسعر {price}: {margin}",
+    "costUnknown": "التكلفة غير معروفة: لا توجد تكلفة بعد لـ {names}",
+    "extraCost": "التكلفة الإضافية لكل حصة: {cost}"
+  },
+  "Costs": {
+    "heading": "التكاليف والهامش",
+    "explain": "لا يحتسب الهامش إلا الطلبات التي تُعرف تكاليف كل مكوّناتها.",
+    "costOfGoods": "تكلفة البضاعة",
+    "grossMargin": "الهامش الإجمالي",
+    "coverage": "تغطية التكاليف",
+    "coverageLine": "تغطية التكاليف: {coverage}",
+    "previousCoverage": "الفترة السابقة: {coverage}",
+    "notComplete": "{count, plural, zero {لا طلبات} one {طلب واحد} two {طلبان} few {{count} طلبات} many {{count} طلبًا} other {{count} طلب}} دون بيانات تكلفة كاملة",
+    "notCompleteDetail": "تكاليف ناقصة: {incomplete} · قبل تتبّع التكاليف: {untracked}",
+    "wasteHeading": "الهدر",
+    "wasteTotal": "قيمة الهدر ذي التكلفة المعروفة: {value}",
+    "wasteUnknown": "{count, plural, zero {لا عمليات هدر} one {عملية هدر واحدة} two {عمليتا هدر} few {{count} عمليات هدر} many {{count} عملية هدر} other {{count} عملية هدر}} دون تكلفة",
+    "noWaste": "لا يوجد هدر مسجّل في هذه الفترة.",
+    "ingredient": "المكوّن",
+    "value": "القيمة",
+    "partlyUnknown": "غير معروفة جزئيًا",
+    "dishesHeading": "ربحية الأطباق (تقدير)",
+    "dishesNote": "تقدير: وصفات اليوم بمتوسط تكاليف اليوم. المجاميع أعلاه دقيقة.",
+    "estimatedCost": "التكلفة المقدّرة",
+    "estimatedMargin": "الهامش المقدّر",
+    "costUnknown": "تكلفة غير معروفة"
   }
 }

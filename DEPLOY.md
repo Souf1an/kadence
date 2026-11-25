@@ -134,12 +134,27 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Still dev-only (as of 25 Nov 2026), production needs `migrate deploy` for THREE migrations:**
+**Still dev-only (as of 25 Nov 2026), production needs `migrate deploy` for FOUR migrations:**
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
+4. `20261125204141_add_ingredient_costs`: `Ingredient.avgCostMicro`, `StockMovement.valueCentimes` and `unitCostMicro`, `Order.costComplete` (all nullable), and five CHECK constraints (columns only, no RLS change).
 
-All three are additive (new tables, new columns with defaults or nullable, one new enum value), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7 and 8). Back up first (above), then run the block above once; `migrate status` lists exactly these three before, none after.
+All four are additive (new tables, new columns with defaults or nullable, one new enum value), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7 and 8). Back up first (above), then run the block above once; `migrate status` lists exactly these four before, none after.
+
+**Then, once, the cost backfill** (after migration 4): `scripts/backfill-costs.ts` computes each ingredient's average cost from its existing costed restocks. It never invents values for old consumption and waste movements (they stay "unknown") and never touches `Order.costComplete`. It refuses to run unless `DATABASE_URL` and `DIRECT_URL` are BOTH set and point at the same project, so set both, to the PRODUCTION values (transaction pooler and session pooler, same project ref):
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"     # never fall back to the dev .env
+$s = Read-Host "Production DATABASE_URL (transaction pooler, 6543)" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+$s = Read-Host "Production DIRECT_URL (session pooler, 5432)" -AsSecureString; $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
+npx tsx scripts/backfill-costs.ts --dry-run          # prints the masked project ref, counts and the ingredient names it would set
+npx tsx scripts/backfill-costs.ts                    # writes; running it again must report "changed: 0"
+npm run check:inventory                              # must now pass the cost replay too
+Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
+```
+
+Check the masked ref it prints is the PRODUCTION one before the second command.
 
 **Postgres version (needed by `add_recipes`):** it runs `ALTER TYPE "StockMovementType" ADD VALUE 'CONSUMPTION'` together with other statements, which needs **PostgreSQL 12 or newer** (older versions refuse `ADD VALUE` inside a transaction). The migration never *uses* the new value, which no version allows in the same transaction. Check production first, read-only, in the Supabase SQL Editor:
 
@@ -202,6 +217,16 @@ Run each block in **SQL Editor** on the **production** project.
      AND grantee IN ('anon', 'authenticated');
    ```
    Then run `npm run check:inventory` against production (section 9, step 2b): it now also checks that every consumption movement belongs to its order's restaurant.
+9. **Cost checks** (after `add_ingredient_costs`). The first query must return **five** rows; the second must return **no rows** (RLS and grants are unchanged by this migration; items 2 and 3 above still apply):
+
+   ```sql
+   SELECT conname FROM pg_constraint
+   WHERE conname IN ('Ingredient_avgCostMicro_range', 'StockMovement_valueCentimes_range',
+                     'StockMovement_unitCostMicro_range', 'StockMovement_value_pair', 'StockMovement_value_types');
+
+   SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity;
+   ```
+   Run the cost backfill (section 4) BEFORE `npm run check:inventory`: until then the replay reports every ingredient that has costed restocks but no stored average yet.
 
 ---
 

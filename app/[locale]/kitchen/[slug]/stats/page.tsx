@@ -8,6 +8,7 @@ import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core"
 import { addDays, parseRange, RANGE_KEYS, resolveRange } from "@/lib/stats-range";
 import { formatChange, formatLocalDay, formatNumber, formatPrice, formatShare } from "@/lib/format";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { BarChart } from "./charts";
 
 type Params = Promise<{ slug: string }>;
@@ -26,7 +27,7 @@ export default async function StatsPage({ params, searchParams }: { params: Para
 
 async function Stats({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const { slug } = await params;
-  const [t, locale] = await Promise.all([getTranslations("Stats"), getLocale()]);
+  const [t, tc, tInv, locale] = await Promise.all([getTranslations("Stats"), getTranslations("Costs"), getTranslations("Inventory"), getLocale()]);
 
   const staff = await getStaffContext(slug);
   const access = statsAccess(staff);
@@ -57,6 +58,16 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
     { label: t("kpi.averageOrder"), value: hasSales ? money(current.averageOrder) : "—", field: "averageOrder", empty: !hasSales },
     { label: t("kpi.itemsSold"), value: num(current.items), field: "items" },
   ];
+
+  // Costs and margin (owner-only page). Margin figures are only shown with their coverage, and as
+  // a dash when no order of the period has complete costs (never an invented cost).
+  const costs = data.costs;
+  const cc = costs.current;
+  const cp = costs.previous;
+  const hasCost = cc.completeOrders > 0;
+  const share = (r: number | null) => (r === null ? "—" : formatShare(r, locale));
+  const coverageLine = tc("coverageLine", { coverage: share(cc.coverage) });
+  const notComplete = cc.incompleteOrders + cc.untrackedOrders;
 
   const bestDay = data.byDay.reduce((best, d) => (d.sales > best.sales ? d : best), data.byDay[0]);
   const busiest = data.byHour.reduce((best, h) => (h.orders > best.orders ? h : best), data.byHour[0]);
@@ -229,6 +240,108 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
           </section>
         </>
       )}
+
+      <section className="mt-8 rounded-xl border p-4" aria-labelledby="costs-heading">
+        <h2 id="costs-heading" className="font-semibold">{tc("heading")}</h2>
+        <p className="mt-1 text-sm text-gray-600">{tc("explain")}</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border p-3">
+            <p className="text-sm text-gray-500">{tc("costOfGoods")}</p>
+            <p className="mt-1 text-xl font-semibold">{hasCost ? money(cc.costOfGoods) : "—"}</p>
+            <p className="mt-1 text-xs text-gray-500">{coverageLine}</p>
+            <p className="mt-1 text-xs text-gray-500">
+              <span dir="ltr" className="font-medium">{hasCost && cp.completeOrders > 0 ? formatChange(cc.costOfGoods, cp.costOfGoods, locale) : "—"}</span>{" "}
+              {t("vsPrevious")}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-sm text-gray-500">{tc("grossMargin")}</p>
+            <p className="mt-1 text-xl font-semibold">
+              {hasCost ? money(cc.margin) : "—"}{" "}
+              {hasCost && <span dir="ltr" className="text-sm font-normal text-gray-600">({share(cc.marginShare)})</span>}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">{coverageLine}</p>
+            <p className="mt-1 text-xs text-gray-500">
+              <span dir="ltr" className="font-medium">{hasCost && cp.completeOrders > 0 ? formatChange(cc.margin, cp.margin, locale) : "—"}</span>{" "}
+              {t("vsPrevious")}
+            </p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-sm text-gray-500">{tc("coverage")}</p>
+            <p className="mt-1 text-xl font-semibold" dir="ltr">{share(cc.coverage)}</p>
+            <p className="mt-1 text-xs text-gray-500">{tc("previousCoverage", { coverage: share(cp.coverage) })}</p>
+            <p className="mt-1 text-xs text-gray-500">{tc("notComplete", { count: notComplete })}</p>
+            {notComplete > 0 && (
+              <p className="mt-1 text-xs text-gray-500">{tc("notCompleteDetail", { incomplete: cc.incompleteOrders, untracked: cc.untrackedOrders })}</p>
+            )}
+          </div>
+        </div>
+
+        <h3 className="mt-6 font-semibold">{tc("wasteHeading")}</h3>
+        <p className="mt-1 text-sm">
+          {tc("wasteTotal", { value: money(costs.waste.value) })}
+          {costs.waste.unknown > 0 && <span className="text-gray-600"> · {tc("wasteUnknown", { count: costs.waste.unknown })}</span>}
+        </p>
+        {costs.wasteTop.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-500">{tc("noWaste")}</p>
+        ) : (
+          <table className="mt-2 w-full text-sm">
+            <thead className="text-gray-500">
+              <tr>
+                <th scope="col" className="py-1 text-start font-normal">{tc("ingredient")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{tc("value")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {costs.wasteTop.map((w, i) => (
+                <tr key={`${w.name}-${i}`} className="border-t">
+                  <td className="py-1.5">{w.name}</td>
+                  <td className="py-1.5 text-end" dir="ltr">
+                    {isDisplayUnit(w.unit) ? `${formatQuantity(w.quantity, w.unit, locale)} ${tInv(`units.${w.unit}`)}` : num(w.quantity)}
+                  </td>
+                  <td className="py-1.5 text-end">
+                    {money(w.value)}
+                    {w.unknown > 0 && <span className="ms-1 text-xs text-gray-500">({tc("partlyUnknown")})</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <h3 className="mt-6 font-semibold">{tc("dishesHeading")}</h3>
+        <p className="mt-1 text-sm text-gray-600">{tc("dishesNote")}</p>
+        {costs.dishes.length === 0 ? (
+          <p className="mt-2 text-sm text-gray-500">{t("empty")}</p>
+        ) : (
+          <table className="mt-2 w-full text-sm">
+            <thead className="text-gray-500">
+              <tr>
+                <th scope="col" className="py-1 text-start font-normal">{t("dish")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{t("sales")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{tc("estimatedCost")}</th>
+                <th scope="col" className="py-1 text-end font-normal">{tc("estimatedMargin")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {costs.dishes.map((d, i) => (
+                <tr key={`${d.name}-${i}`} className="border-t">
+                  <td className="py-1.5">
+                    {d.name}
+                    {d.removed && <span className="ms-1 text-xs text-gray-500">({t("removed")})</span>}
+                  </td>
+                  <td className="py-1.5 text-end">{num(d.quantity)}</td>
+                  <td className="py-1.5 text-end">{money(d.sales)}</td>
+                  <td className="py-1.5 text-end">{d.estimatedCost === null ? tc("costUnknown") : money(d.estimatedCost)}</td>
+                  <td className="py-1.5 text-end">{d.estimatedMargin === null ? "—" : money(d.estimatedMargin)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
     </>
   );
 }

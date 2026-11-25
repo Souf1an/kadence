@@ -76,6 +76,11 @@ async function Inventory({ params }: { params: Params }) {
           {i.low && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">{t("low")}</span>}
         </div>
       </div>
+      <p className="mt-1 text-xs text-gray-600">
+        {i.avgCostPerDisplayUnit === null
+          ? t("noCostYet")
+          : t("avgCost", { price: formatPrice(i.avgCostPerDisplayUnit, currency, locale), unit: t(`units.${i.displayUnit}`) })}
+      </p>
       {(i.usedInDishes > 0 || i.usedInChoices > 0) && (
         <p className="mt-1 text-xs text-gray-500">{t("usedIn", { dishes: i.usedInDishes, choices: i.usedInChoices })}</p>
       )}
@@ -120,7 +125,12 @@ async function Inventory({ params }: { params: Params }) {
                 <li key={m.id} className="border-t pt-1">
                   <span className="font-medium">{t(`types.${m.type}`)}</span>{" "}
                   <span dir="ltr" className={m.delta < 0 ? "text-red-700" : "text-green-800"}>{qty(i, m.delta, true)}</span>
-                  {m.costCentimes !== null && <span className="text-gray-600"> · {formatPrice(m.costCentimes, currency, locale)}</span>}
+                  {m.costCentimes !== null && <span className="text-gray-600"> · {t("paid", { price: formatPrice(m.costCentimes, currency, locale) })}</span>}
+                  {(m.type === "WASTE" || m.type === "CONSUMPTION") && (
+                    <span className="text-gray-600">
+                      {" "}· {m.valueCentimes === null ? t("valueUnknown") : t("value", { price: formatPrice(m.valueCentimes, currency, locale) })}
+                    </span>
+                  )}
                   <span className="block text-xs text-gray-500">
                     {formatDate(m.createdAt, locale, offsetOf(m.createdAt))} {formatTime(m.createdAt, locale, offsetOf(m.createdAt))} ·{" "}
                     {t("by", { name: m.createdBy })}

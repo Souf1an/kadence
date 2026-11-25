@@ -20,10 +20,21 @@
 // Only $queryRaw tagged templates (parameterized). Postgres SUM/COUNT return bigint (or numeric),
 // so every aggregate is cast to bigint in SQL and converted with toSafeNumber: no BigInt ever
 // leaves this module. recipeNotes and table codes are never selected.
+//
+// Costs (step 16, OWNER only, like everything here):
+// - COST OF GOODS = SUM(valueCentimes) of the CONSUMPTION movements of SERVED orders in the range
+//   whose costComplete IS TRUE (set when preparation started: every line had a live dish with a
+//   base recipe, live chosen choices, and known costs for every ingredient). Margin = sales of
+//   those orders minus their cost of goods. COVERAGE = sales of cost-complete orders / all sales.
+//   Orders with costComplete FALSE or NULL are counted separately; their costs are never guessed.
+// - WASTE = WASTE movements created in the range (same local-day rules), value where known.
+// - Dish profitability is an ESTIMATE: CURRENT recipes at CURRENT average costs (unknown when any
+//   piece is unknown, never skipped). Period totals above are exact (stored snapshots).
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { LocalDate, Period, ResolvedRange } from "@/lib/stats-range";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
+import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 
 const TZ = RESTAURANT_TIME_ZONE;
 
@@ -62,6 +73,12 @@ const servedIn = (restaurantId: string, p: Period) => Prisma.sql`
   AND o."status" = 'SERVED'
   AND o."createdAt" >= ${utcMidnight(p.start)}
   AND o."createdAt" <  ${utcMidnight(p.end)}`;
+
+// Stock movements of one restaurant created in [start, end) local days (same boundary rules).
+const movementsIn = (restaurantId: string, p: Period) => Prisma.sql`
+  m."restaurantId" = ${restaurantId}
+  AND m."createdAt" >= ${utcMidnight(p.start)}
+  AND m."createdAt" <  ${utcMidnight(p.end)}`;
 
 // ---- Queries (exported as Prisma.Sql so the test can EXPLAIN exactly what the page runs) ----
 
@@ -166,6 +183,65 @@ export const statsSql = {
     GROUP BY t."id", t."number"
     ORDER BY sales DESC, t."number" ASC
     LIMIT 10`,
+
+  costs: (restaurantId: string, p: Period) => Prisma.sql`
+    WITH ord AS (
+      SELECT o."id", o."costComplete" AS complete, COALESCE(SUM(${lineAmount}), 0)::bigint AS sales
+      FROM "Order" o
+      LEFT JOIN "OrderItem" oi ON oi."orderId" = o."id"
+      WHERE ${servedIn(restaurantId, p)}
+      GROUP BY o."id", o."costComplete"
+    ), cogs AS (
+      SELECT m."orderId", SUM(m."valueCentimes")::bigint AS cost
+      FROM "StockMovement" m
+      JOIN ord ON ord."id" = m."orderId" AND ord.complete IS TRUE
+      WHERE m."restaurantId" = ${restaurantId} AND m."type" = 'CONSUMPTION'
+      GROUP BY m."orderId"
+    )
+    SELECT COUNT(*)::bigint                                                     AS orders,
+           COALESCE(SUM(ord.sales), 0)::bigint                                  AS sales,
+           COUNT(*) FILTER (WHERE ord.complete IS TRUE)::bigint                 AS complete_orders,
+           COALESCE(SUM(ord.sales) FILTER (WHERE ord.complete IS TRUE), 0)::bigint AS complete_sales,
+           COALESCE(SUM(cogs.cost), 0)::bigint                                  AS cogs,
+           COUNT(*) FILTER (WHERE ord.complete IS FALSE)::bigint                AS incomplete_orders,
+           COUNT(*) FILTER (WHERE ord.complete IS NULL)::bigint                 AS untracked_orders
+    FROM ord LEFT JOIN cogs ON cogs."orderId" = ord."id"`,
+
+  waste: (restaurantId: string, p: Period) => Prisma.sql`
+    SELECT COUNT(*)::bigint                                           AS movements,
+           COUNT(*) FILTER (WHERE m."valueCentimes" IS NULL)::bigint  AS unknown,
+           COALESCE(SUM(m."valueCentimes"), 0)::bigint                AS value
+    FROM "StockMovement" m
+    WHERE ${movementsIn(restaurantId, p)} AND m."type" = 'WASTE'`,
+
+  wasteTop: (restaurantId: string, p: Period) => Prisma.sql`
+    SELECT i."name"                                                   AS name,
+           i."displayUnit"::text                                      AS unit,
+           SUM(-m."delta")::bigint                                    AS qty,
+           COALESCE(SUM(m."valueCentimes"), 0)::bigint                AS value,
+           COUNT(*) FILTER (WHERE m."valueCentimes" IS NULL)::bigint  AS unknown
+    FROM "StockMovement" m
+    JOIN "Ingredient" i ON i."id" = m."ingredientId" AND i."restaurantId" = ${restaurantId}
+    WHERE ${movementsIn(restaurantId, p)} AND m."type" = 'WASTE'
+    GROUP BY i."id", i."name", i."displayUnit"
+    ORDER BY value DESC, qty DESC, name ASC
+    LIMIT 10`,
+
+  // Sold lines grouped by dish and SET of chosen choices ('-' marks a deleted choice).
+  dishLines: (restaurantId: string, p: Period) => Prisma.sql`
+    WITH lines AS (
+      SELECT oi."menuItemId" AS mid, oi."name" AS copied, oi."quantity" AS qty, ${lineAmount} AS amount,
+             COALESCE((SELECT string_agg(COALESCE(c."optionChoiceId", '-'), ',' ORDER BY COALESCE(c."optionChoiceId", '-'))
+                       FROM "OrderItemChoice" c WHERE c."orderItemId" = oi."id"), '') AS choices
+      FROM "Order" o
+      JOIN "OrderItem" oi ON oi."orderId" = o."id"
+      WHERE ${servedIn(restaurantId, p)}
+    )
+    SELECT l.mid, MAX(l.copied) AS copied, l.choices, SUM(l.qty)::bigint AS qty, SUM(l.amount)::bigint AS sales,
+           (mi."id" IS NOT NULL) AS live, MAX(mi."name") AS current
+    FROM lines l
+    LEFT JOIN "MenuItem" mi ON mi."id" = l.mid AND mi."restaurantId" = ${restaurantId}
+    GROUP BY l.mid, CASE WHEN l.mid IS NULL THEN l.copied END, l.choices, mi."id"`,
 };
 
 // ---- Result types (plain, serializable) ------------------------------------------------------
@@ -267,6 +343,138 @@ export async function getSalesByTable(restaurantId: string, range: ResolvedRange
   }));
 }
 
+// ---- Costs ------------------------------------------------------------------------------------
+
+export type CostTotals = {
+  sales: number;
+  orders: number;
+  completeOrders: number;
+  completeSales: number;
+  costOfGoods: number; // of cost-complete orders only
+  margin: number; // completeSales - costOfGoods
+  marginShare: number | null; // margin / completeSales; null when there are no cost-complete sales
+  coverage: number | null; // completeSales / sales; null when there are no sales
+  incompleteOrders: number; // costComplete FALSE
+  untrackedOrders: number; // costComplete NULL (started before cost tracking, or never started)
+};
+export type WasteRow = { name: string; unit: string; quantity: number; value: number; unknown: number };
+export type DishCostRow = {
+  name: string;
+  removed: boolean;
+  quantity: number;
+  sales: number;
+  estimatedCost: number | null; // null = cost unknown
+  estimatedMargin: number | null;
+};
+export type CostStats = {
+  current: CostTotals;
+  previous: CostTotals;
+  waste: { movements: number; unknown: number; value: number };
+  wasteTop: WasteRow[];
+  dishes: DishCostRow[];
+};
+
+async function getCostTotals(restaurantId: string, p: Period): Promise<CostTotals> {
+  const [r] = await prisma.$queryRaw<Record<string, bigint>[]>(statsSql.costs(restaurantId, p));
+  const n = (k: string) => toSafeNumber(r?.[k], k);
+  const sales = n("sales");
+  const completeSales = n("complete_sales");
+  const costOfGoods = n("cogs");
+  const margin = completeSales - costOfGoods;
+  return {
+    sales,
+    orders: n("orders"),
+    completeOrders: n("complete_orders"),
+    completeSales,
+    costOfGoods,
+    margin,
+    marginShare: completeSales > 0 ? margin / completeSales : null,
+    coverage: sales > 0 ? completeSales / sales : null,
+    incompleteOrders: n("incomplete_orders"),
+    untrackedOrders: n("untracked_orders"),
+  };
+}
+
+// ESTIMATE per dish: current base recipe + current recipes of the chosen choices, at current
+// average costs. Unknown (never skipped) when the dish or a chosen choice was deleted, the dish has
+// no base recipe, or any needed ingredient has no average.
+async function getDishCosts(restaurantId: string, p: Period): Promise<DishCostRow[]> {
+  const groups = await prisma.$queryRaw<{ mid: string | null; copied: string; choices: string; qty: bigint; sales: bigint; live: boolean; current: string | null }[]>(
+    statsSql.dishLines(restaurantId, p),
+  );
+  const mids = [...new Set(groups.filter((g) => g.live && g.mid).map((g) => g.mid as string))];
+  const choiceIds = [...new Set(groups.flatMap((g) => (g.choices ? g.choices.split(",") : [])).filter((c) => c !== "-"))];
+  const [base, extra] = await Promise.all([
+    prisma.recipeLine.findMany({
+      where: { menuItemId: { in: mids }, menuItem: { restaurantId }, ingredient: { restaurantId } },
+      select: { menuItemId: true, quantity: true, ingredient: { select: { avgCostMicro: true } } },
+    }),
+    prisma.choiceRecipeLine.findMany({
+      where: { optionChoiceId: { in: choiceIds }, optionChoice: { group: { menuItem: { restaurantId } } }, ingredient: { restaurantId } },
+      select: { optionChoiceId: true, quantity: true, ingredient: { select: { avgCostMicro: true } } },
+    }),
+  ]);
+  // Cost of one portion in micro-centime-thousandths (exact), or null if unknown.
+  const sum = (lines: { quantity: bigint; ingredient: { avgCostMicro: bigint | null } }[]) =>
+    lines.reduce<bigint | null>((acc, l) => (acc === null || l.ingredient.avgCostMicro === null ? null : acc + l.quantity * l.ingredient.avgCostMicro), BigInt(0));
+
+  const rows = new Map<string, { name: string; removed: boolean; qty: number; sales: number; cost: bigint | null }>();
+  for (const g of groups) {
+    const key = g.live && g.mid ? `id:${g.mid}` : `name:${g.copied}`;
+    const row = rows.get(key) ?? { name: g.live && g.current ? g.current : g.copied, removed: !g.live, qty: 0, sales: 0, cost: BigInt(0) };
+    const qty = toSafeNumber(g.qty, "quantity");
+    row.qty += qty;
+    row.sales += toSafeNumber(g.sales, "sales");
+    let portion: bigint | null = null;
+    const chosen = g.choices ? g.choices.split(",") : [];
+    if (g.live && g.mid && !chosen.includes("-")) {
+      const baseLines = base.filter((b) => b.menuItemId === g.mid);
+      if (baseLines.length > 0) {
+        portion = sum(baseLines);
+        for (const c of chosen) {
+          const part = sum(extra.filter((e) => e.optionChoiceId === c));
+          portion = portion === null || part === null ? null : portion + part;
+        }
+      }
+    }
+    row.cost = row.cost === null || portion === null ? null : row.cost + portion * BigInt(qty);
+    rows.set(key, row);
+  }
+  return [...rows.values()]
+    .map((r) => {
+      const estimatedCost = r.cost === null ? null : toSafeNumber(divRoundHalfUp(r.cost, SCALE), "estimated cost");
+      return { name: r.name, removed: r.removed, quantity: r.qty, sales: r.sales, estimatedCost, estimatedMargin: estimatedCost === null ? null : r.sales - estimatedCost };
+    })
+    .sort((a, b) => b.sales - a.sales || a.name.localeCompare(b.name));
+}
+
+export async function getCostStats(restaurantId: string, range: ResolvedRange): Promise<CostStats> {
+  const [current, previous, waste, wasteTop, dishes] = await Promise.all([
+    getCostTotals(restaurantId, range.current),
+    getCostTotals(restaurantId, range.previous),
+    prisma.$queryRaw<{ movements: bigint; unknown: bigint; value: bigint }[]>(statsSql.waste(restaurantId, range.current)),
+    prisma.$queryRaw<{ name: string; unit: string; qty: bigint; value: bigint; unknown: bigint }[]>(statsSql.wasteTop(restaurantId, range.current)),
+    getDishCosts(restaurantId, range.current),
+  ]);
+  return {
+    current,
+    previous,
+    waste: {
+      movements: toSafeNumber(waste[0]?.movements, "waste movements"),
+      unknown: toSafeNumber(waste[0]?.unknown, "waste unknown"),
+      value: toSafeNumber(waste[0]?.value, "waste value"),
+    },
+    wasteTop: wasteTop.map((w) => ({
+      name: w.name,
+      unit: w.unit,
+      quantity: toSafeNumber(w.qty, "waste quantity"),
+      value: toSafeNumber(w.value, "waste value"),
+      unknown: toSafeNumber(w.unknown, "waste unknown"),
+    })),
+    dishes,
+  };
+}
+
 export type StatsDashboard = {
   kpis: Kpis;
   byDay: DayPoint[];
@@ -274,16 +482,18 @@ export type StatsDashboard = {
   topDishes: DishRow[];
   byCategory: CategoryRow[];
   byTable: TableRow[];
+  costs: CostStats;
 };
 
 export async function getStatsDashboard(restaurantId: string, range: ResolvedRange): Promise<StatsDashboard> {
-  const [kpis, byDay, byHour, topDishes, byCategory, byTable] = await Promise.all([
+  const [kpis, byDay, byHour, topDishes, byCategory, byTable, costs] = await Promise.all([
     getKpis(restaurantId, range),
     getSalesByDay(restaurantId, range),
     getOrdersByHour(restaurantId, range),
     getTopDishes(restaurantId, range),
     getSalesByCategory(restaurantId, range),
     getSalesByTable(restaurantId, range),
+    getCostStats(restaurantId, range),
   ]);
-  return { kpis, byDay, byHour, topDishes, byCategory, byTable };
+  return { kpis, byDay, byHour, topDishes, byCategory, byTable, costs };
 }

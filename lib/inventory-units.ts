@@ -79,12 +79,15 @@ export function formatQuantity(thousandths: number, unit: DisplayUnit, locale: s
 
 export type CostResult = { ok: true; value: number | null } | { ok: false; error: "COST_INVALID" };
 
-// Optional total cost of a restock, in centimes: "" -> null; "120", "120,5", "120.50" -> 12050.
+// Optional total cost of a restock, in centimes: "" -> null; "120", "120,5", "120.50" -> 12050; "0" -> COST_INVALID.
 // Integer math only; at most 9,999,999.99 (fits a Postgres integer).
 export function parseCost(input: string): CostResult {
   const s = normalizeDigits(String(input ?? "").trim());
   if (s === "") return { ok: true, value: null };
   const m = /^(\d{1,7})(?:[.,](\d{1,2}))?$/.exec(s);
   if (!m) return { ok: false, error: "COST_INVALID" };
-  return { ok: true, value: Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) };
+  const value = Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+  // 0 is refused: a free restock is entered with the cost left blank (average unchanged).
+  if (value === 0) return { ok: false, error: "COST_INVALID" };
+  return { ok: true, value };
 }
