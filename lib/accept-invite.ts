@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findValidInvitation } from "@/lib/invite-token";
+import { invitationRefusal } from "@/lib/demo-guard";
 
 export type AcceptError =
   | "NAME_REQUIRED"
@@ -12,7 +13,8 @@ export type AcceptError =
   | "PASSWORD_MISMATCH"
   | "INVITE_INVALID"
   | "ACCOUNT_EXISTS"
-  | "CREATE_FAILED";
+  | "CREATE_FAILED"
+  | "DEMO_RESTRICTED";
 
 export type AcceptResult =
   | { ok: true; email: string; slug: string }
@@ -34,6 +36,10 @@ export async function acceptInvite(token: string, formData: FormData): Promise<A
 
   const invitation = await findValidInvitation(token);
   if (!invitation) return fail(INVALID);
+  // Demo accounts (public credentials) never join anything; demo restaurants never invite.
+  if (invitationRefusal({ invitationEmail: invitation.email, restaurantIsDemo: invitation.restaurant.isDemo })) {
+    return fail("DEMO_RESTRICTED");
+  }
 
   const existing = await prisma.user.findUnique({
     where: { email: invitation.email },
@@ -72,7 +78,8 @@ export async function acceptInvite(token: string, formData: FormData): Promise<A
 
     return { ok: true, email: invitation.email, slug: invitation.restaurant.slug };
   } catch (error) {
-    console.error("acceptInvite failed", error);
+    const e = error as { name?: string; code?: string };
+    console.error("acceptInvite failed", { name: e?.name, code: e?.code });
     await prisma.invitation.updateMany({
       where: { id: invitation.id },
       data: { acceptedAt: null },
@@ -88,6 +95,10 @@ export async function joinInvite(token: string): Promise<void> {
   const invitation = await findValidInvitation(token);
   if (!invitation || invitation.email !== session.user.email.toLowerCase()) {
     redirect(`/invite/${token}`);
+  }
+  // Demo accounts (public credentials) never join anything; demo restaurants never invite.
+  if (invitationRefusal({ invitationEmail: invitation.email, restaurantIsDemo: invitation.restaurant.isDemo, userEmail: session.user.email })) {
+    redirect(`/invite/${token}?error=DEMO_RESTRICTED`);
   }
 
   const claimed = await prisma.invitation.updateMany({
@@ -113,7 +124,8 @@ export async function joinInvite(token: string): Promise<void> {
       },
     });
   } catch (error) {
-    console.error("joinInvite failed", error);
+    const e = error as { name?: string; code?: string };
+    console.error("joinInvite failed", { name: e?.name, code: e?.code });
     saved = false;
     await prisma.invitation.updateMany({
       where: { id: invitation.id },

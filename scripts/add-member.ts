@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { prisma } from "../lib/prisma";
+import { isDemoEmail } from "../lib/demo-config";
 
 const ROLES = ["OWNER", "KITCHEN", "WAITER"] as const;
 
@@ -14,6 +15,10 @@ async function main() {
   const user = await prisma.user.findUnique({ where: { email } });
   const restaurant = await prisma.restaurant.findUnique({ where: { slug } });
   if (!user || !restaurant) throw new Error("User or restaurant not found.");
+  // Demo accounts have PUBLIC credentials: they may only ever belong to the demo restaurant.
+  if (isDemoEmail(email) && !restaurant.isDemo) {
+    throw new Error("Refusing: @demo.invalid accounts may only be members of the demo restaurant.");
+  }
 
   await prisma.membership.upsert({
     where: { userId_restaurantId: { userId: user.id, restaurantId: restaurant.id } },

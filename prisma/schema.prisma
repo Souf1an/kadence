@@ -21,6 +21,9 @@ model Restaurant {
   // Owner setting (inventory step 3): hide dishes/choices whose ingredients are short. Starts OFF;
   // stock is deducted either way.
   autoHideOutOfStock Boolean  @default(false)
+  // Demo restaurant (step 17a): reset daily by lib/demo-seed.ts; some actions are refused there
+  // (DEMO_RESTRICTED). Code that deletes demo data touches ONLY restaurants with isDemo true.
+  isDemo             Boolean  @default(false)
 
   tables     DiningTable[]
   categories Category[]

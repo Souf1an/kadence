@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { InviteForm } from "@/components/invite-form";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
@@ -56,6 +57,7 @@ async function Team({ params }: { params: Params }) {
 
   return (
     <>
+      <DemoBanner isDemo={staff.restaurant.isDemo} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">
           {t("title", { restaurant: staff.restaurant.name })}

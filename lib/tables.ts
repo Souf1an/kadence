@@ -15,6 +15,7 @@ import {
 export type TableState = { ok: true } | { ok: false; error: TableError | "NOT_ALLOWED" } | null;
 
 const NOT_ALLOWED: TableState = { ok: false, error: "NOT_ALLOWED" };
+const DEMO_RESTRICTED: TableState = { ok: false, error: "DEMO_RESTRICTED" };
 
 function refresh() {
   revalidatePath("/[locale]/kitchen/[slug]/tables", "page");
@@ -27,15 +28,19 @@ function parseSmallInt(value: FormDataEntryValue | null): number | null {
   return /^\d{1,3}$/.test(s) ? Number(s) : null;
 }
 
-async function run(slug: string, action: (restaurantId: string) => Promise<TableState>) {
+async function run(slug: string, action: (restaurantId: string) => Promise<TableState>, demoRestricted = false) {
   const staff = await getOwnerContext(slug);
   if (!staff) return NOT_ALLOWED;
+  // Checked here too (the core checks again from the restaurant row).
+  if (demoRestricted && staff.restaurant.isDemo) return DEMO_RESTRICTED;
   try {
     const result = await action(staff.restaurant.id);
     if (result?.ok) refresh();
     return result;
   } catch (error) {
-    console.error("table action failed", error);
+    // Name and code only: Prisma/pg messages can contain query details.
+    const e = error as { name?: string; code?: string };
+    console.error("table action failed", { name: e?.name, code: e?.code });
     return { ok: false, error: "SERVER_ERROR" } as const;
   }
 }
@@ -49,9 +54,9 @@ export async function addTablesAction(slug: string, _prev: TableState, formData:
 }
 
 export async function regenerateCodeAction(slug: string, tableId: string) {
-  return run(slug, (restaurantId) => regenerateCode(restaurantId, tableId));
+  return run(slug, (restaurantId) => regenerateCode(restaurantId, tableId), true);
 }
 
 export async function deleteTableAction(slug: string, tableId: string) {
-  return run(slug, (restaurantId) => deleteTable(restaurantId, tableId));
+  return run(slug, (restaurantId) => deleteTable(restaurantId, tableId), true);
 }

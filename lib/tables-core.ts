@@ -17,6 +17,7 @@ export type TableError =
   | "TABLE_LIMIT"
   | "COUNT_INVALID"
   | "TABLE_HAS_ORDERS"
+  | "DEMO_RESTRICTED"
   | "NOT_FOUND"
   | "SERVER_ERROR";
 
@@ -117,12 +118,21 @@ export async function addTables(
   return fail("SERVER_ERROR");
 }
 
+// Demo restaurant (step 17a): its credentials are public, so actions that would break the shared
+// demo for every visitor (killing table 1's printed/landing-page QR, deleting tables) are refused.
+// Read from the restaurant row itself, so the core is safe whatever the caller checked.
+async function isDemoRestaurant(restaurantId: string) {
+  const r = await prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { isDemo: true } });
+  return r?.isDemo === true;
+}
+
 export async function regenerateCode(
   restaurantId: string,
   tableId: string,
   makeCode: MakeCode = generateTableCode,
 ): Promise<TableResult> {
   if (typeof tableId !== "string") return fail("NOT_FOUND");
+  if (await isDemoRestaurant(restaurantId)) return fail("DEMO_RESTRICTED");
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     try {
       // updateMany so the restaurantId filter applies: another restaurant's table matches nothing.
@@ -141,6 +151,7 @@ export async function regenerateCode(
 
 export async function deleteTable(restaurantId: string, tableId: string): Promise<TableResult> {
   if (typeof tableId !== "string") return fail("NOT_FOUND");
+  if (await isDemoRestaurant(restaurantId)) return fail("DEMO_RESTRICTED");
 
   const orders = await prisma.order.count({ where: { tableId, restaurantId } });
   if (orders > 0) return fail("TABLE_HAS_ORDERS");

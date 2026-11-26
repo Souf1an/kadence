@@ -134,13 +134,16 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Still dev-only (as of 25 Nov 2026), production needs `migrate deploy` for FOUR migrations:**
+**Still dev-only (as of 26 Nov 2026), production needs `migrate deploy` for SEVEN migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
 4. `20261125204141_add_ingredient_costs`: `Ingredient.avgCostMicro`, `StockMovement.valueCentimes` and `unitCostMicro`, `Order.costComplete` (all nullable), and five CHECK constraints (columns only, no RLS change).
+5. `20261125221200_add_restaurant_is_demo`: `Restaurant.isDemo` (default false; column only).
+6. `20261125230000_order_ping_skip_flag`: replaces the realtime trigger FUNCTION `notify_orders_changed()` with the same body plus an early return when the transaction-local setting `kadence.skip_order_ping` is `on` (used only by the demo reset). The trigger itself, SECURITY DEFINER, `search_path` and privileges are unchanged.
+7. `20261126090000_revoke_order_ping_execute`: revokes EXECUTE on `notify_orders_changed()` from `anon`, `authenticated` and `service_role` (Supabase's default privileges grant it to them directly; `REVOKE ... FROM PUBLIC` does not remove those grants). Triggers do not check EXECUTE when they fire, so the realtime ping keeps working. Each role is checked in `pg_roles` first, so it replays on a plain shadow database.
 
-All four are additive (new tables, new columns with defaults or nullable, one new enum value), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7 and 8). Back up first (above), then run the block above once; `migrate status` lists exactly these four before, none after.
+All seven are additive or behavior-preserving (new tables, new columns with defaults or nullable, one new enum value, one function body with an opt-in early return, a privilege revoke on a trigger function), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7 and 8). Back up first (above), then run the block above once; `migrate status` lists exactly these seven before, none after. Then run the cost backfill and the demo seed below, in that order.
 
 **Then, once, the cost backfill** (after migration 4): `scripts/backfill-costs.ts` computes each ingredient's average cost from its existing costed restocks. It never invents values for old consumption and waste movements (they stay "unknown") and never touches `Order.costComplete`. It refuses to run unless `DATABASE_URL` and `DIRECT_URL` are BOTH set and point at the same project, so set both, to the PRODUCTION values (transaction pooler and session pooler, same project ref):
 
@@ -155,6 +158,20 @@ Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
 Check the masked ref it prints is the PRODUCTION one before the second command.
+
+**Then, once, the demo restaurant** (after migrations 5 and 6, and after the backfill): `npm run demo:seed` creates "Café Atlas" (slug `demo`, `isDemo`), its three PUBLIC demo accounts (`owner@`, `kitchen@`, `waiter@demo.invalid`) and 30 days of history; the daily cron `/api/demo-reset` keeps it fresh afterwards. It refuses to run unless both URLs point at the same project, and refuses to touch a restaurant with slug `demo` that is not marked `isDemo`. `DEMO_PASSWORD` (at least 16 characters, its OWN value, never a reused secret: it will be shown on the landing page) must be the SAME value you put in Vercel (section 7):
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+$s = Read-Host "Production DATABASE_URL (transaction pooler, 6543)" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
+$s = Read-Host "Production DIRECT_URL (session pooler, 5432)" -AsSecureString; $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
+$s = Read-Host "DEMO_PASSWORD (same as in Vercel)" -AsSecureString; $env:DEMO_PASSWORD = [System.Net.NetworkCredential]::new("", $s).Password
+npm run demo:seed -- --dry-run     # masked project ref, what it would delete and create; writes nothing
+npm run demo:seed                  # writes; prints counts and timings only (about 25 s from a home connection)
+npm run check:demo                 # read-only: restaurant, accounts, memberships, table 1, ledger, trigger, 30-day history
+npm run check:inventory            # the demo restaurant passes the same ledger rules
+Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:DEMO_PASSWORD, Env:DOTENV_CONFIG_PATH
+```
 
 **Postgres version (needed by `add_recipes`):** it runs `ALTER TYPE "StockMovementType" ADD VALUE 'CONSUMPTION'` together with other statements, which needs **PostgreSQL 12 or newer** (older versions refuse `ADD VALUE` inside a transaction). The migration never *uses* the new value, which no version allows in the same transaction. Check production first, read-only, in the Supabase SQL Editor:
 
@@ -227,6 +244,22 @@ Run each block in **SQL Editor** on the **production** project.
    SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity;
    ```
    Run the cost backfill (section 4) BEFORE `npm run check:inventory`: until then the replay reports every ingredient that has costed restocks but no stored average yet.
+10. **Demo migrations** (after `add_restaurant_is_demo` and `order_ping_skip_flag`). The first query must show `true` (the new function body); the second must return ONE row with `tgenabled` = `O` (the trigger is still attached and enabled); the third must show `false` for every restaurant until `demo:seed` runs:
+
+   ```sql
+   SELECT position('kadence.skip_order_ping' IN pg_get_functiondef('public.notify_orders_changed()'::regprocedure)) > 0 AS has_skip_flag;
+
+   SELECT tgname, tgenabled::text FROM pg_trigger WHERE tgname = 'orders_changed_trigger';
+
+   SELECT slug, "isDemo" FROM "Restaurant" ORDER BY slug;
+   ```
+11. **Trigger function privileges** (after `revoke_order_ping_execute`). Must return three rows, all with `can_execute` = `false`:
+
+   ```sql
+   SELECT rolname, has_function_privilege(rolname, 'public.notify_orders_changed()', 'EXECUTE') AS can_execute
+   FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role') ORDER BY rolname;
+   ```
+   Then place one order from a phone (section 9) and check the kitchen board updates by itself: the realtime ping still fires.
 
 ---
 
@@ -275,6 +308,7 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
    | `NEXT_PUBLIC_SUPABASE_URL` | `https://<prod-ref>.supabase.co` |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the production `sb_publishable_...` key |
    | `CRON_SECRET` | a NEW random secret, letters and digits only (see below). Vercel sends it to the keep-alive cron as `Authorization: Bearer <value>`; without it the cron gets 401 |
+   | `DEMO_PASSWORD` | the password of the PUBLIC demo accounts (at least 16 characters; its own value, never `BETTER_AUTH_SECRET` or `CRON_SECRET`; `npm run check:env` checks both). The daily `/api/demo-reset` cron recreates the demo accounts with it; it must equal the value used for the one-time `demo:seed` (section 4) |
 
    - Do **not** add `DIRECT_URL` (only Prisma migrate commands need it, on your machine) and do **not** add `NODE_ENV` (setting it can make the install skip devDependencies and break `prisma generate`).
    - **All of these must exist BEFORE the first build.** The build deliberately fails if one is missing: `NEXT_PUBLIC_` values are baked into the browser code at build time, and the server values are checked at startup.
@@ -393,6 +427,8 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
      Without the header it must answer **401** (the smoke test checks this). A **500** means the database query failed: Vercel's logs then show `keep-alive failed` with an error name and code only.
    - **[Dashboard] Logs**: Vercel → project → **Logs**, filter on `/api/keep-alive`: your manual call, and from the next day one run between 03:00 and 03:59 UTC, each with status 200. Vercel does not retry failed runs, so check this again after a few days.
    - **After one week**: Supabase must **not** have sent a "project will be paused" warning email, and the project must still show as active in the dashboard.
+   - **The demo-reset cron** (`/api/demo-reset`, `0 6 * * *`): listed and enabled next to keep-alive. Vercel Hobby allows 100 cron jobs per project but each at most once a day, and only accurate to the hour (it fires anywhere between 06:00 and 06:59 UTC), so the two jobs are three hours apart. Trigger it once by hand like keep-alive (same snippet with `/api/demo-reset`; it takes about half a minute and must print `{"ok":true}`); without the header it answers **401** (the smoke test checks this). Then `npm run check:demo` against production (section 4 pattern) must pass, and in the logs `/api/demo-reset` must show one run a day with status 200. A `demo-reset failed` line names the error only (for example `DemoGuardError` if a non-demo restaurant took the slug `demo`).
+   - **Sign in as each demo account on the deployed site** (`owner@demo.invalid`, `kitchen@demo.invalid`, `waiter@demo.invalid` with `DEMO_PASSWORD`): the owner sees the menu editor, stats, inventory, tables and team with the blue demo banner; kitchen and waiter see the board (with the banner) and get "not found" on the owner pages; regenerating or deleting a table and creating an invitation answer "This action is disabled in the demo." Note: right after the 06:00 reset the "today" stats are nearly empty (the cafe opens at 10:00): that is expected.
    - **This is an inference, not a documented guarantee:** Supabase says it pauses projects with *"too few user queries"* and that *"a few user requests to the database each day over the previous week is enough"*. That one Prisma query a day through the pooler counts as that activity is my reading of those sentences; Supabase does not define exactly what counts. The one-week check above is what confirms it. If a warning arrives anyway, open the project in the Supabase dashboard (which the docs list as activity) and revisit this.
 
 ---

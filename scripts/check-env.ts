@@ -96,6 +96,22 @@ checkPostgres("DIRECT_URL", "5432", (u) =>
   report(name, problems);
 }
 
+// ---- Demo accounts (scripts/seed-demo.ts, app/api/demo-reset) ------------------------------
+// Optional. The demo credentials are PUBLIC by design (landing page), so this must be its own
+// value, never another secret. Never printed.
+{
+  const name = "DEMO_PASSWORD";
+  const value = process.env[name];
+  const problems: string[] = [];
+  if (value) {
+    if (value.length < 16) problems.push("must be at least 16 characters");
+    if (value.length > 128) problems.push("must be at most 128 characters (Better Auth's limit)");
+    if (value === process.env.BETTER_AUTH_SECRET) problems.push("must not equal BETTER_AUTH_SECRET");
+    if (value === process.env.CRON_SECRET) problems.push("must not equal CRON_SECRET");
+  }
+  report(name, problems);
+}
+
 // ---- Supabase (public by design) ------------------------------------------------
 {
   const name = "NEXT_PUBLIC_SUPABASE_URL";

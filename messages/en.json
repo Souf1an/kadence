@@ -135,7 +135,8 @@
     "RECIPE_DUPLICATE": "This ingredient is already in this recipe. Change its quantity instead.",
     "RECIPE_LINE_LIMIT": "This recipe has reached its maximum number of ingredients (30 for a dish, 10 for a choice).",
     "INGREDIENT_IN_RECIPES": "This ingredient is used in a recipe. Remove it from every recipe first.",
-    "ALREADY_MOVED": "Someone else already moved this order."
+    "ALREADY_MOVED": "Someone else already moved this order.",
+    "DEMO_RESTRICTED": "This action is disabled in the demo."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -432,5 +433,9 @@
     "estimatedCost": "Estimated cost",
     "estimatedMargin": "Estimated margin",
     "costUnknown": "cost unknown"
+  },
+  "Demo": {
+    "bannerTitle": "Demo restaurant",
+    "bannerBody": "This is a shared demo: anyone can sign in with these accounts, the data is reset every day, and some actions (regenerating or deleting tables, invitations) are disabled."
   }
 }

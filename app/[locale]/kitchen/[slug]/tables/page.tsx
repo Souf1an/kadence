@@ -8,6 +8,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { tableUrl } from "@/lib/qr";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { AddTableForm, AddTablesForm, TableActions } from "./table-forms";
+import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
@@ -39,6 +40,7 @@ async function Tables({ params }: { params: Params }) {
 
   return (
     <>
+      <DemoBanner isDemo={staff.restaurant.isDemo} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
         <div className="flex items-center gap-3 text-sm">

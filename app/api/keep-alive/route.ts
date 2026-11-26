@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isCronAuthorized } from "@/lib/cron-auth";
 
 // Daily Vercel cron (vercel.json) that keeps the Supabase Free project from pausing for
 // inactivity. Vercel sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is set
@@ -10,20 +10,11 @@ import { prisma } from "@/lib/prisma";
 const json = (body: object, status: number) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-const digest = (value: string) => createHash("sha256").update(value).digest();
-
-function isAuthorized(header: string | null): boolean {
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || !header) return false;
-  // Compare fixed-length digests in constant time (no early exit on the first wrong character).
-  return timingSafeEqual(digest(header), digest(`Bearer ${secret}`));
-}
-
 export async function GET(request: Request) {
   // Always run at request time, never prerendered at build (Cache Components).
   await connection();
 
-  if (!isAuthorized(request.headers.get("authorization"))) {
+  if (!isCronAuthorized(request.headers.get("authorization"))) {
     return json({ ok: false }, 401);
   }
 

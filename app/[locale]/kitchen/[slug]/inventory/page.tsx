@@ -11,6 +11,7 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { prisma } from "@/lib/prisma";
 import { loadStockDetails } from "@/lib/stock-availability";
 import { AddIngredientForm, ArchiveToggle, AutoHideToggle, EditIngredientForm, MovementForm } from "./inventory-forms";
+import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
@@ -148,6 +149,7 @@ async function Inventory({ params }: { params: Params }) {
 
   return (
     <>
+      <DemoBanner isDemo={staff.restaurant.isDemo} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
         <div className="flex items-center gap-3 text-sm">

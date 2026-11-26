@@ -135,7 +135,8 @@
     "RECIPE_DUPLICATE": "Cet ingrédient est déjà dans cette recette. Modifiez plutôt sa quantité.",
     "RECIPE_LINE_LIMIT": "Cette recette a atteint le nombre maximal d'ingrédients (30 pour un plat, 10 pour un choix).",
     "INGREDIENT_IN_RECIPES": "Cet ingrédient est utilisé dans une recette. Retirez-le d'abord de toutes les recettes.",
-    "ALREADY_MOVED": "Quelqu'un d'autre a déjà fait avancer cette commande."
+    "ALREADY_MOVED": "Quelqu'un d'autre a déjà fait avancer cette commande.",
+    "DEMO_RESTRICTED": "Cette action est désactivée dans la démo."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -432,5 +433,9 @@
     "estimatedCost": "Coût estimé",
     "estimatedMargin": "Marge estimée",
     "costUnknown": "coût inconnu"
+  },
+  "Demo": {
+    "bannerTitle": "Restaurant de démonstration",
+    "bannerBody": "Ceci est une démo partagée : tout le monde peut se connecter avec ces comptes, les données sont réinitialisées chaque jour et certaines actions (régénérer ou supprimer une table, inviter) sont désactivées."
   }
 }

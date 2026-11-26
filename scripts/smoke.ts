@@ -115,6 +115,12 @@ async function main() {
     check("GET /api/keep-alive without Authorization -> 401", r.status === 401, `status ${r.status}`);
   }
 
+  // ---- Demo-reset cron endpoint: never open without the secret ---------------------------------
+  {
+    const r = await get("/api/demo-reset");
+    check("GET /api/demo-reset without Authorization -> 401", r.status === 401, `status ${r.status}`);
+  }
+
   // ---- Public menu (needs SLUG and TABLE_CODE) ----------------------------------------------
   if (!slug || !code) {
     skip("menu page checks", "set SLUG and TABLE_CODE");

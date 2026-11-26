@@ -10,6 +10,7 @@ import { formatChange, formatLocalDay, formatNumber, formatPrice, formatShare } 
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { BarChart } from "./charts";
+import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -75,6 +76,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
 
   return (
     <>
+      <DemoBanner isDemo={staff.restaurant.isDemo} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
         <div className="flex items-center gap-3 text-sm">

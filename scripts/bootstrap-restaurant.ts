@@ -13,11 +13,13 @@
 //
 // Run: npx tsx scripts/bootstrap-restaurant.ts   (with the variables set in the shell)
 import { prisma } from "../lib/prisma";
+import { DEMO_CONFIG, isDemoEmail } from "../lib/demo-config";
 
 // Route segments and locale codes that must never become a restaurant slug.
 const RESERVED = new Set([
   "api", "kitchen", "invite", "sign-in", "sign-up", "sign-out", "r", "t", "en", "fr", "ar",
   "admin", "www", "app", "new", "static", "public", "_next",
+  DEMO_CONFIG.slug, // the demo restaurant is created only by scripts/seed-demo.ts (isDemo)
 ]);
 
 function fail(message: string): never {
@@ -49,6 +51,8 @@ async function main() {
   if (RESERVED.has(slug)) fail(`RESTAURANT_SLUG "${slug}" is reserved.`);
   if (!/^[A-Z]{3}$/.test(currency)) fail("RESTAURANT_CURRENCY must be a 3-letter code such as MAD.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) fail("OWNER_EMAIL is not a valid email address.");
+  // Demo accounts have PUBLIC credentials: never the owner of a real (non-demo) restaurant.
+  if (isDemoEmail(ownerEmail)) fail("OWNER_EMAIL may not be an @demo.invalid address (demo accounts belong to the demo restaurant only).");
 
   console.log(`Target database host: ${databaseHost()}`);
   console.log(`Restaurant: "${name}" (slug ${slug}, currency ${currency}); owner: ${ownerEmail}\n`);

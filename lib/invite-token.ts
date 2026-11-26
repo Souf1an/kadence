@@ -14,6 +14,6 @@ export async function findValidInvitation(token: string) {
       acceptedAt: null,
       expiresAt: { gt: new Date() },
     },
-    include: { restaurant: { select: { name: true, slug: true } } },
+    include: { restaurant: { select: { name: true, slug: true, isDemo: true } } },
   });
 }
