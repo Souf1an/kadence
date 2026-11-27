@@ -57,7 +57,7 @@ so this README never shows broken images.
  Cron jobs (Vercel): /api/keep-alive (daily), /api/demo-reset (daily)
 ```
 
-The realtime message carries no data: it only tells the board to refresh, and the data then comes through authorized server code.
+The realtime message carries no data: it only tells the board to refresh, and the data then comes through authorized server code. The channel is public (the app uses Better Auth, and Supabase private channels need Supabase-issued tokens), so anyone who knows a restaurant's id can see when orders change and can send such pings; the board therefore refreshes at most once every 3 seconds and not while its tab is hidden. Private channels are the planned fix.
 
 ## Security design
 
