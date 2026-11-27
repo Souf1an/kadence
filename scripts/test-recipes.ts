@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
+import { reportFailure, startStep } from "./test-report";
 import { ownerFrom } from "../lib/owner";
 import { runAsOwner } from "../lib/inventory-run";
 import { placeOrder } from "../lib/place-order";
@@ -659,6 +660,7 @@ async function cleanup() {
 
 async function main() {
   try {
+    startStep("testPureAvailability");
     testPureAvailability();
     const a = await makeRestaurant("a");
     const b = await makeRestaurant("b");
@@ -670,21 +672,26 @@ async function main() {
       { userId: kitchen.id, restaurantId: a.id, role: "KITCHEN" },
       { userId: waiter.id, restaurantId: a.id, role: "WAITER" },
     ] });
+    startStep("testRecipeCrud");
     await testRecipeCrud(a, b, owner);
+    startStep("testConsumption");
     await testConsumption(a, { owner, kitchen, waiter });
+    startStep("testAvailability");
     const av = await testAvailability(a, owner);
+    startStep("testHttp");
     await testHttp(a, { owner, kitchen, waiter }, av);
+    startStep("testDatabase");
     await testDatabase(a);
     check("final invariant over every test ingredient: onHand = SUM(delta)", await invariantHolds());
   } catch (error) {
     failures++;
-    console.error("FAIL  unexpected error:", error);
+    reportFailure("unexpected error", error);
   } finally {
     try {
       await cleanup();
     } catch (error) {
       failures++;
-      console.error("FAIL  cleanup error:", error);
+      reportFailure("cleanup error", error);
     }
     await prisma.$disconnect();
   }

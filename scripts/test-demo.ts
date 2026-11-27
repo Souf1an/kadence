@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
+import { reportFailure, startStep } from "./test-report";
 import { placeOrder } from "../lib/place-order";
 import { generateTableCode } from "../lib/table-code";
 import { deleteTable, regenerateCode } from "../lib/tables-core";
@@ -508,6 +509,7 @@ async function cleanup() {
 
 async function main() {
   try {
+    startStep("testConfig");
     testConfig();
     const before = await foreignCounts();
     // A throwaway NORMAL restaurant with an owner, a table and a dish (pings, normal behaviour).
@@ -519,24 +521,30 @@ async function main() {
     const nt = await prisma.diningTable.create({ data: { restaurantId: n.id, number: 1, code: generateTableCode() }, select: { code: true } });
     const normal = { id: n.id, slug: n.slug, code: nt.code, dish: nd.id };
 
+    startStep("testReset");
+
     const rid = await testReset(normal);
+    startStep("testMidnight");
     await testMidnight(rid);
+    startStep("testGuardAndChecks");
     await testGuardAndChecks(rid);
+    startStep("testRestrictions");
     await testRestrictions(rid, normal);
+    startStep("testHttp");
     await testHttp(rid);
     const after = await foreignCounts();
     check("no rows were written to any restaurant or user outside the test and demo ones", JSON.stringify(after) === JSON.stringify(before), `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
   } catch (error) {
     failures++;
     const e = error as { name?: string; message?: string; stack?: string };
-    console.error("FAIL  unexpected error:", e?.name, e?.message?.slice(0, 300));
+    reportFailure("unexpected error", error);
     console.error(String(e?.stack ?? "").split("\n").filter((l) => l.includes("kadence")).slice(0, 5).join("\n"));
   } finally {
     try {
       await cleanup();
     } catch (error) {
       failures++;
-      console.error("FAIL  cleanup error:", (error as Error).name);
+      reportFailure("cleanup error", error);
     }
     await prisma.$disconnect();
   }

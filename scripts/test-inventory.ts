@@ -9,6 +9,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
+import { reportFailure, startStep, stepInfo } from "./test-report";
 import { ownerFrom } from "../lib/owner";
 import { runAsOwner } from "../lib/inventory-run";
 import {
@@ -38,7 +39,7 @@ let checks = 0;
 function check(label: string, ok: boolean, detail = "") {
   checks++;
   if (!ok) failures++;
-  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}`);
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}${ok ? "" : `  [${stepInfo()}]`}`);
 }
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const suffix = randomBytes(4).toString("hex");
@@ -53,6 +54,23 @@ const TEST_IP_PREFIX = "203.0.113."; // documentation range, never a real client
 // operation is still writing when the test moves on (or cleans up).
 async function settled<T>(calls: Promise<T>[]): Promise<T[]> {
   const results = await Promise.allSettled(calls);
+  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed) throw failed.reason;
+  return results.map((r) => (r as PromiseFulfilledResult<T>).value);
+}
+
+// Bursts larger than the pool run in WAVES of at most WAVE simultaneous operations. Every operation here
+// locks the SAME ingredient row, so they run one at a time while each holds one of the pg pool's 10
+// connections; from a home connection (about 87 ms per round trip, about 0.4-0.6 s per operation) the
+// last of 20 simultaneous operations waited about 7 s for a connection, close to Prisma's 10 s maxWait
+// (P2028). Production (Vercel next to the database, about 1-2 ms per round trip) is far from that.
+// Each wave still races on the row lock; all waves finish before the first failure is rethrown.
+const WAVE = 10;
+async function settledWaves<T>(tasks: (() => Promise<T>)[]): Promise<T[]> {
+  const results: PromiseSettledResult<T>[] = [];
+  for (let i = 0; i < tasks.length; i += WAVE) {
+    results.push(...(await Promise.allSettled(tasks.slice(i, i + WAVE).map((t) => t()))));
+  }
   const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed) throw failed.reason;
   return results.map((r) => (r as PromiseFulfilledResult<T>).value);
@@ -204,14 +222,17 @@ async function testLedger(a: { id: string }, userId: string) {
 
   console.log("\n== Concurrency");
   const before = (await state(a.id, flour)).onHand;
-  const twenty = await settled(Array.from({ length: 20 }, () => restock(a.id, flour, { quantity: "1", cost: "", note: "", idempotencyKey: key(), userId })));
+  startStep("burst: 20 restocks on one ingredient, in waves of 10 simultaneous");
+  const twenty = await settledWaves(Array.from({ length: 20 }, () => () => restock(a.id, flour, { quantity: "1", cost: "", note: "", idempotencyKey: key(), userId })));
   s = await state(a.id, flour);
-  check("20 simultaneous restocks (distinct keys) all apply: +20 kg", twenty.every((r) => r.ok) && s.onHand === before + 20_000_000, String(s.onHand - before));
+  check("20 restocks in waves of 10 simultaneous (distinct keys) all apply: +20 kg", twenty.every((r) => r.ok) && s.onHand === before + 20_000_000, String(s.onHand - before));
   const shared = key();
+  startStep("burst: 10 simultaneous submits with the same key");
   const same = await settled(Array.from({ length: 10 }, () => restock(a.id, flour, { quantity: "1", cost: "", note: "", idempotencyKey: shared, userId })));
   const s2 = await state(a.id, flour);
   check("10 simultaneous submits with the SAME key apply exactly once (+1 kg)", same.every((r) => r.ok) && s2.onHand === s.onHand + 1_000_000
     && (await prisma.stockMovement.count({ where: { restaurantId: a.id, idempotencyKey: shared } })) === 1, String(s2.onHand - s.onHand));
+  startStep("burst: 2 simultaneous stocktakes");
   const takes = await settled([
     stocktake(a.id, flour, { counted: "3", note: "", idempotencyKey: key(), userId }),
     stocktake(a.id, flour, { counted: "7", note: "", idempotencyKey: key(), userId }),
@@ -219,15 +240,18 @@ async function testLedger(a: { id: string }, userId: string) {
   s = await state(a.id, flour);
   check("2 simultaneous stocktakes: both ok, final stock is one of the counts, invariant intact",
     takes.every((r) => r.ok) && (s.onHand === 3_000_000 || s.onHand === 7_000_000) && s.onHand === s.sum, `${s.onHand} vs ${s.sum}`);
-  const mixed = await settled([
-    ...Array.from({ length: 5 }, () => restock(a.id, flour, { quantity: "1", cost: "", note: "", idempotencyKey: key(), userId })),
-    stocktake(a.id, flour, { counted: "50", note: "", idempotencyKey: key(), userId }),
-    ...Array.from({ length: 5 }, () => recordWaste(a.id, flour, { quantity: "0.5", note: "", idempotencyKey: key(), userId })),
-  ]);
+  startStep("burst: 5 restocks + 1 stocktake + 5 wastes, in waves of 10 simultaneous");
+  // Same mix as before; restocks and wastes interleaved with the stocktake in the middle, so the first
+  // wave (10 of the 11 operations) races every operation kind on the row lock.
+  const restockOp = () => restock(a.id, flour, { quantity: "1", cost: "", note: "", idempotencyKey: key(), userId });
+  const wasteOp = () => recordWaste(a.id, flour, { quantity: "0.5", note: "", idempotencyKey: key(), userId });
+  const stocktakeOp = () => stocktake(a.id, flour, { counted: "50", note: "", idempotencyKey: key(), userId });
+  const mixed = await settledWaves([restockOp, wasteOp, restockOp, wasteOp, restockOp, stocktakeOp, wasteOp, restockOp, wasteOp, restockOp, wasteOp]);
   s = await state(a.id, flour);
-  check("restocks, wastes and a stocktake at once: invariant intact", mixed.every((r) => r.ok) && s.onHand === s.sum, `${s.onHand} vs ${s.sum}`);
+  check("restocks, wastes and a stocktake in waves of 10 simultaneous: invariant intact", mixed.every((r) => r.ok) && s.onHand === s.sum, `${s.onHand} vs ${s.sum}`);
 
   console.log("\n== Unit kind, archive, names");
+  startStep("testLedger: unit kind, archive, names");
   check("unit kind locked once movements exist: kg -> l refused", eq(await updateIngredient(a.id, flour, { name: "Flour", displayUnit: "L", lowStockThreshold: "" }), { ok: false, error: "UNIT_KIND_LOCKED" }));
   const g = await updateIngredient(a.id, flour, { name: "Flour", displayUnit: "G", lowStockThreshold: "500" });
   s = await state(a.id, flour);
@@ -247,6 +271,7 @@ async function testLedger(a: { id: string }, userId: string) {
 
   check("names are unique case-insensitively: FLOUR -> NAME_TAKEN", eq(await addIngredient(a.id, { name: "FLOUR", displayUnit: "G", lowStockThreshold: "" }), { ok: false, error: "NAME_TAKEN" }));
   check("rename Milk to ' flour ' -> NAME_TAKEN", eq(await updateIngredient(a.id, fresh, { name: " flour ", displayUnit: "L", lowStockThreshold: "" }), { ok: false, error: "NAME_TAKEN" }));
+  startStep("burst: 3 simultaneous adds of the same name");
   const race = await settled([1, 2, 3].map(() => addIngredient(a.id, { name: `Cumin ${suffix}`, displayUnit: "G", lowStockThreshold: "" })));
   check("3 simultaneous adds of the same name: exactly one succeeds, the others NAME_TAKEN",
     race.filter((r) => r.ok).length === 1 && race.filter((r) => !r.ok && r.error === "NAME_TAKEN").length === 2, JSON.stringify(race.map((r) => (r.ok ? "ok" : r.error))));
@@ -475,14 +500,20 @@ async function cleanup() {
 
 async function main() {
   try {
+    startStep("testUnits");
     testUnits();
     const a = await makeRestaurant("a");
     const owner = await makeUser("OWNER");
     await prisma.membership.create({ data: { userId: owner.id, restaurantId: a.id, role: "OWNER" } });
+    startStep("testLedger");
     const { flour } = await testLedger(a, owner.id);
+    startStep("testLimitAndTenants");
     await testLimitAndTenants(a, flour, owner.id);
+    startStep("testAuthorization");
     await testAuthorization(a, flour, owner);
+    startStep("testPublicCode");
     testPublicCode();
+    startStep("testHttp");
     await testHttp(a, owner);
     const integrity = await prisma.$queryRaw<{ n: bigint }[]>`
       SELECT count(*)::bigint AS n FROM "Ingredient" i
@@ -491,13 +522,13 @@ async function main() {
     check("final invariant over every test ingredient: onHand = SUM(delta)", Number(integrity[0].n) === 0, String(integrity[0].n));
   } catch (error) {
     failures++;
-    console.error("FAIL  unexpected error:", error);
+    reportFailure("unexpected error", error);
   } finally {
     try {
       await cleanup();
     } catch (error) {
       failures++;
-      console.error("FAIL  cleanup error:", error);
+      reportFailure("cleanup error", error);
     }
     await prisma.$disconnect();
   }

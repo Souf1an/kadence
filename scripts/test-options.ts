@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
+import { reportFailure, startStep } from "./test-report";
 import { ownerFrom } from "../lib/owner";
 import { runAsOwner } from "../lib/inventory-run";
 import { placeOrder } from "../lib/place-order";
@@ -623,27 +624,35 @@ async function cleanup() {
 
 async function main() {
   try {
+    startStep("testPure");
     testPure();
     const a = await makeRestaurant("a");
     const b = await makeRestaurant("b");
     const owner = await makeUser("OWNER");
     await prisma.membership.create({ data: { userId: owner.id, restaurantId: a.id, role: "OWNER" } });
+    startStep("testCrud");
     const crud = await testCrud(a);
+    startStep("testCrossTenant");
     const foreign = await testCrossTenant(a, b);
+    startStep("testOrdering");
     const o = await testOrdering(a, foreign);
+    startStep("testSnapshotsAndStats");
     await testSnapshotsAndStats(a, o);
+    startStep("testDatabase");
     await testDatabase(crud.groupId);
+    startStep("testAuthorization");
     await testAuthorization(a, crud.dishId, owner);
+    startStep("testHttp");
     await testHttp(a, owner, o);
   } catch (error) {
     failures++;
-    console.error("FAIL  unexpected error:", error);
+    reportFailure("unexpected error", error);
   } finally {
     try {
       await cleanup();
     } catch (error) {
       failures++;
-      console.error("FAIL  cleanup error:", error);
+      reportFailure("cleanup error", error);
     }
     await prisma.$disconnect();
   }

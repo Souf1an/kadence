@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
+import { reportFailure, startStep } from "./test-report";
 import { placeOrder } from "../lib/place-order";
 import { generateTableCode } from "../lib/table-code";
 import { advanceOrderAs } from "../lib/advance-order-core";
@@ -660,6 +661,7 @@ async function cleanup() {
 
 async function main() {
   try {
+    startStep("testPure");
     testPure();
     const a = await makeRestaurant("a");
     const owner = await makeUser("OWNER");
@@ -670,24 +672,33 @@ async function main() {
       { userId: kitchen.id, restaurantId: a.id, role: "KITCHEN" },
       { userId: waiter.id, restaurantId: a.id, role: "WAITER" },
     ] });
+    startStep("testAverageSequence");
     const { flour } = await testAverageSequence(a, owner);
+    startStep("testConsumption");
     const c = await testConsumption(a, { owner, kitchen });
+    startStep("testPeriodStats");
     await testPeriodStats(a, c);
+    startStep("testWasteAndDishes");
     const { w, d } = await testWasteAndDishes(a, owner, c);
+    startStep("testConcurrency");
     const { butter } = await testConcurrency(a, { owner, kitchen });
+    startStep("testIntegrityAndBackfill");
     await testIntegrityAndBackfill(a, { flour, butter });
+    startStep("testTenancyAndAccess");
     await testTenancyAndAccess(w, d, owner);
+    startStep("testHttp");
     await testHttp(d, { owner, kitchen, waiter });
+    startStep("testPerformance");
     await testPerformance(owner);
   } catch (error) {
     failures++;
-    console.error("FAIL  unexpected error:", error);
+    reportFailure("unexpected error", error);
   } finally {
     try {
       await cleanup();
     } catch (error) {
       failures++;
-      console.error("FAIL  cleanup error:", error);
+      reportFailure("cleanup error", error);
     }
     await prisma.$disconnect();
   }
