@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { isValidTableCode } from "@/lib/table-code";
 import { loadStockFlags, type StockFlags } from "@/lib/stock-availability";
 
@@ -12,8 +13,8 @@ type Params = Promise<{ slug: string; code: string }>;
 export default async function MenuPage({ params }: { params: Params }) {
   const t = await getTranslations("Menu");
   return (
-    <main className="mx-auto max-w-xl p-6">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+    <main className="mx-auto max-w-xl px-4 pb-32 pt-6">
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Menu params={params} />
       </Suspense>
     </main>
@@ -90,11 +91,14 @@ async function Menu({ params }: { params: Params }) {
 
   return (
     <>
-      <div className="mb-4">
+      <div className="mb-4 flex flex-nowrap items-center gap-2">
         <LanguageSwitcher />
+        <ThemeToggle />
       </div>
-      <h1 className="text-3xl font-bold">{restaurant.name}</h1>
-      <p className="text-gray-500">{t("table", { number: tableNumber })}</p>
+      <header className="glass px-5 py-4">
+        <h1 className="text-3xl font-bold">{restaurant.name}</h1>
+        <p className="text-muted">{t("table", { number: tableNumber })}</p>
+      </header>
 
       <MenuWithCart
         slug={slug}

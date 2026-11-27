@@ -122,28 +122,28 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
 
   const plainLine = (dishId: string) => lines.find((l) => l.key === lineKey(dishId, [], null));
   const inOrder = (dishId: string) => lines.filter((l) => l.dishId === dishId).reduce((s, l) => s + l.quantity, 0);
-  const round = "h-9 w-9 rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2";
+  const round = "btn btn-secondary btn-round";
 
   return (
     <>
       {categories.map((category) => (
         <section key={category.id} className="mt-8">
           <h2 className="text-xl font-semibold">{category.name}</h2>
-          <ul className="mt-3 space-y-4">
+          <ul className="surface mt-3 divide-y px-4">
             {category.items.map((item) => {
               const plain = plainLine(item.id)?.quantity ?? 0;
               const n = inOrder(item.id);
               return (
-                <li key={item.id} className={`flex items-center justify-between gap-4 ${item.orderable ? "" : "opacity-60"}`}>
+                <li key={item.id} className="flex items-center justify-between gap-4 py-3">
                   <div className="min-w-0">
                     <p className="font-medium">{item.name}</p>
-                    {item.description && <p className="text-sm text-gray-500">{item.description}</p>}
+                    {item.description && <p className="text-sm text-muted">{item.description}</p>}
                     <p className="text-sm">{price(item.price)}</p>
                     {!item.orderable && (
-                      <p className="mt-1 inline-block rounded bg-gray-200 px-2 py-0.5 text-xs">{t("unavailable")}</p>
+                      <p className="badge mt-1">{t("unavailable")}</p>
                     )}
                     {item.orderable && item.groups.length > 0 && n > 0 && (
-                      <p className="mt-1 text-xs text-gray-600">{t("inOrder", { count: n })}</p>
+                      <p className="mt-1 text-xs font-medium text-link">{t("inOrder", { count: n })}</p>
                     )}
                   </div>
                   {item.orderable && item.groups.length === 0 && (
@@ -214,16 +214,18 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
       {(message || count > 0) && (
         <div className="fixed inset-x-0 bottom-0 z-10">
           {message && (
-            <p role="alert" className={`p-4 text-center text-white ${message.ok ? "bg-green-600" : "bg-red-600"}`}>
-              {message.text}
-            </p>
+            <div className="mx-3 mb-2 rounded-2xl bg-surface-solid shadow-lg">
+              <p role="alert" className={`alert ${message.ok ? "alert-success" : "alert-error"} text-center font-medium`}>
+                {message.text}
+              </p>
+            </div>
           )}
           {count > 0 && (
-            <div className="border-t bg-white p-4">
+            <div className="border-t bg-surface-solid p-4 shadow-[0_-12px_30px_-20px_var(--shadow-color)]">
               <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
                 <span aria-live="polite">{t("cartSummary", { count, total: price(total) })}</span>
                 <button
-                  className="shrink-0 rounded-lg bg-black px-4 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="btn btn-primary shrink-0"
                   aria-haspopup="dialog"
                   onClick={() => setOrderOpen(true)}
                 >
@@ -249,8 +251,8 @@ function useShowModal(ref: React.RefObject<HTMLDialogElement | null>) {
   }, [ref]);
 }
 
-const dialogClass =
-  "m-auto w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-white p-5 text-start shadow-xl backdrop:bg-black/50";
+// Glass dialog (globals.css .dialog: blur, scrim backdrop, solid fallback when blur is unsupported).
+const dialogClass = "dialog";
 
 function NoteField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   const t = useTranslations("DishDialog");
@@ -265,9 +267,9 @@ function NoteField({ id, value, onChange }: { id: string; value: string; onChang
         rows={2}
         dir="auto"
         aria-describedby={`${id}-help ${id}-count`}
-        className="mt-1 w-full rounded-md border px-3 py-2"
+        className="input mt-1"
       />
-      <div className="mt-1 flex justify-between gap-2 text-xs text-gray-500">
+      <div className="mt-1 flex justify-between gap-2 text-xs text-muted">
         <span id={`${id}-help`}>{t("noteHelp")}</span>
         <span id={`${id}-count`} dir="ltr">{t("noteCounter", { used: value.length, max: MAX_NOTE })}</span>
       </div>
@@ -306,7 +308,7 @@ function DishDialog({
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby={`${uid}-title`} className={dialogClass}>
       <h2 id={`${uid}-title`} className="text-lg font-semibold">{dish.name}</h2>
-      <p className="text-sm text-gray-600">{price(dish.price)}</p>
+      <p className="text-sm text-muted">{price(dish.price)}</p>
 
       <form
         method="dialog"
@@ -318,16 +320,16 @@ function DishDialog({
         }}
       >
         {dish.groups.map((g) => (
-          <fieldset key={g.id} className="mt-4 rounded-lg border p-3">
+          <fieldset key={g.id} className="surface mt-4 p-3">
             <legend className="px-1 text-sm font-medium">
               {g.name}{" "}
-              <span className="text-xs font-normal text-gray-500">
+              <span className="text-xs font-normal text-muted">
                 ({g.required ? t("required") : t("optional")})
               </span>
             </legend>
             <div className="space-y-2">
               {!g.required && (
-                <label className="flex items-center gap-2">
+                <label className="flex min-h-11 items-center gap-2">
                   <input
                     type="radio"
                     name={`${uid}-${g.id}`}
@@ -338,7 +340,7 @@ function DishDialog({
                 </label>
               )}
               {g.choices.map((c) => (
-                <label key={c.id} className={`flex items-center gap-2 ${c.isAvailable ? "" : "text-gray-400"}`}>
+                <label key={c.id} className={`flex min-h-11 items-center gap-2 ${c.isAvailable ? "" : "text-muted"}`}>
                   <input
                     type="radio"
                     name={`${uid}-${g.id}`}
@@ -360,16 +362,16 @@ function DishDialog({
         <NoteField id={`${uid}-note`} value={note} onChange={setNote} />
 
         <p className="mt-4 font-medium" aria-live="polite">{t("price", { price: price(unit) })}</p>
-        {missing && <p className="mt-1 text-sm text-gray-600">{t("chooseRequired")}</p>}
+        {missing && <p className="mt-1 text-sm text-muted">{t("chooseRequired")}</p>}
 
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={close} className="rounded-lg border px-4 py-2 focus-visible:outline-2">
+          <button type="button" onClick={close} className="btn btn-secondary">
             {t("cancel")}
           </button>
           <button
             type="submit"
             disabled={missing}
-            className="rounded-lg bg-black px-4 py-2 text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn btn-primary"
           >
             {t("addToOrder")}
           </button>
@@ -418,8 +420,8 @@ function OrderDialog({
     if (lines.length === 0) ref.current?.close();
   }, [lines.length]);
 
-  const round = "h-8 w-8 rounded-full border focus-visible:outline-2 focus-visible:outline-offset-2";
-  const small = "text-sm underline focus-visible:outline-2";
+  const round = "btn btn-secondary btn-round";
+  const small = "link inline-flex min-h-11 items-center text-sm";
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby={`${uid}-title`} className={dialogClass}>
@@ -440,10 +442,10 @@ function OrderDialog({
                 <div className="min-w-0">
                   <p className="font-medium">{dish.name}</p>
                   {choices.map((c) => (
-                    <p key={c.group} className="text-sm text-gray-600">{t("choice", c)}</p>
+                    <p key={c.group} className="text-sm text-muted">{t("choice", c)}</p>
                   ))}
                   {line.note && editing?.key !== line.key && (
-                    <p className="text-sm italic text-gray-700">
+                    <p className="text-sm italic text-ink">
                       {t("noteShown")} <span dir="auto">{line.note}</span>
                     </p>
                   )}
@@ -501,13 +503,13 @@ function OrderDialog({
       </ul>
 
       <p className="mt-4 text-lg font-semibold" aria-live="polite">{t("total", { total: price(total) })}</p>
-      <p className="mt-2 rounded-md bg-amber-50 p-2 text-sm">{t("allergy")}</p>
-      {error && <p role="alert" className="mt-3 rounded-md bg-red-600 p-3 text-center text-white">{error}</p>}
+      <p className="alert alert-warning mt-2 text-sm">{t("allergy")}</p>
+      {error && <p role="alert" className="alert alert-error mt-3 text-center font-medium">{error}</p>}
 
       <button
         onClick={onSubmit}
         disabled={pending || lines.length === 0}
-        className="mt-4 w-full rounded-lg bg-black px-4 py-3 text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn btn-primary mt-4 w-full"
       >
         {pending ? tMenu("sending") : tMenu("placeOrder")}
       </button>

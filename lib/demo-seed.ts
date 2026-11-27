@@ -351,9 +351,19 @@ async function runReset(options: ResetOptions): Promise<ResetResult> {
       [freeTables[i], freeTables[j]] = [freeTables[j], freeTables[i]];
     }
     const activeStatuses = ["PENDING", "PENDING", "PENDING", "PREPARING", "PREPARING", "READY", "READY"] as const;
+    // Active orders sit 5 to 55 minutes before asOf. In the FIRST HOUR of the local day that window
+    // reaches into the previous day, which would leave "today" without any order (the history stops
+    // 60 minutes before asOf) and put unserved orders on yesterday. So each active time is clamped to
+    // no earlier than local midnight of asOf's day (+ i seconds, never after asOf). The random draws
+    // are unchanged (same calls, same order), and outside the first hour the clamp never applies:
+    // the daily 06:00 reset produces exactly the same data as before.
+    const [dayStart] = await instants(tx, [{ day: today, sec: 0 }]);
     const active: SeedOrder[] = activeStatuses.slice(0, freeTables.length).map((status, i) => ({
       id: id("o"), table: freeTables[i], dayIndex: DAYS - 1, status,
-      at: new Date(asOf.getTime() - (5 + Math.floor(rand() * 50)) * 60_000 - Math.floor(rand() * 60) * 1000),
+      at: new Date(Math.max(
+        asOf.getTime() - (5 + Math.floor(rand() * 50)) * 60_000 - Math.floor(rand() * 60) * 1000,
+        Math.min(dayStart.getTime() + i * 1000, asOf.getTime()),
+      )),
       lines: makeLines(),
     }));
     const allOrders = [...history, ...active];
@@ -412,7 +422,8 @@ async function runReset(options: ResetOptions): Promise<ResetResult> {
     events.push({ kind: "stocktake", at: fixed[slots.length + wastePlan.length], ing: ingredientId.get("oil")! });
     for (const o of consumed) {
       const delay = o.status === "SERVED" ? (2 + Math.floor(rand() * 6)) * 60_000 : 60_000;
-      const at = Math.min(o.at!.getTime() + delay, asOf.getTime() - 1_000);
+      // Never before the order itself (only matters for an active order clamped next to asOf).
+      const at = Math.max(o.at!.getTime(), Math.min(o.at!.getTime() + delay, asOf.getTime() - 1_000));
       events.push({ kind: "consume", at: new Date(at), order: o });
     }
     const order = { restock: 0, stocktake: 1, waste: 2, consume: 3 };

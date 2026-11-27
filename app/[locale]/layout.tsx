@@ -1,8 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Noto_Sans_Arabic } from "next/font/google";
 import { notFound } from "next/navigation";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { routing } from "@/i18n/routing";
+import { ORG_NAME } from "@/lib/brand";
+import { THEME_COLORS, THEME_INIT_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -11,7 +13,17 @@ const notoArabic = Noto_Sans_Arabic({ variable: "--font-arabic", subsets: ["arab
 
 export const metadata: Metadata = {
   title: "Kadence",
-  description: "QR ordering for restaurants",
+  description: `QR ordering for restaurants, by ${ORG_NAME}`,
+};
+
+// Static (no request data), so pages stay prerendered. themeColor follows the OS setting; an explicit
+// Light/Dark choice is applied by components/theme-toggle.tsx after hydration.
+export const viewport: Viewport = {
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLORS.dark },
+  ],
 };
 
 export function generateStaticParams() {
@@ -29,12 +41,23 @@ export default async function LocaleLayout({
   if (!hasLocale(routing.locales, locale)) notFound();
 
   return (
+    // suppressHydrationWarning: the inline head script sets data-theme before React hydrates.
     <html
       lang={locale}
       dir={locale === "ar" ? "rtl" : "ltr"}
       className={`${geistSans.variable} ${geistMono.variable} ${notoArabic.variable}`}
+      suppressHydrationWarning
     >
+      <head>
+        {/* Sets data-theme before first paint (no flash); see lib/theme.ts. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="antialiased">
+        <div className="page-backdrop" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>
     </html>

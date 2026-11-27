@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isCronAuthorized } from "@/lib/cron-auth";
+import { cleanupThrottleBuckets } from "@/lib/throttle";
 
 // Daily Vercel cron (vercel.json) that keeps the Supabase Free project from pausing for
 // inactivity. Vercel sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is set
@@ -21,6 +22,9 @@ export async function GET(request: Request) {
   try {
     // One trivial read through the normal Prisma runtime path (pooler, pg adapter).
     await prisma.restaurant.count();
+    // Best-effort housekeeping: throttle buckets older than a day (lib/throttle.ts). Never changes
+    // the response; errors are ignored on purpose (nothing logged, no data in any output).
+    await cleanupThrottleBuckets().catch(() => undefined);
     return json({ ok: true }, 200);
   } catch (error) {
     // Name and code only: Prisma/pg messages can include host names or query details.

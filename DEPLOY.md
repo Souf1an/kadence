@@ -20,11 +20,11 @@ Plan limits and dashboard wording below were checked against the official docs o
 
 ---
 
-## 0. What this deployment is: a free-tier portfolio demo
+## 0. What this deployment is: a free-tier setup for a product under construction
 
-Kadence runs on **Vercel Hobby** and **Supabase Free**, as a demo with test data, not a paid product. That shapes the setup:
+Kadence is presented as a **JC PROD product under construction** (live demo, subscriptions not open yet). This runbook sets it up on **Vercel Hobby** and **Supabase Free**, with test data only. That shapes the setup:
 
-1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* A portfolio demo fits; the **first real restaurant that pays** is the trigger to move to a paid plan (checklist below).
+1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* **The landing page now presents Kadence as a commercial product of JC PROD**, so whether Hobby is allowed for it is a real question: **decide the hosting plan (Hobby, Vercel Pro or another host) BEFORE the site is made public**, and read the current terms yourself (not legal advice; not checked against Vercel since 24 Nov 2026). At the latest, the **first restaurant that pays** requires a paid plan (checklist below).
 2. **Supabase Free projects pause when inactive.** Per Supabase's [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) page: *"Supabase pauses Free Plan projects that show low activity over a 7-day period"*, with *"A warning email roughly one week before the pause takes effect"*. *"You can restore a paused project for up to 1 year after it was paused"* (from the dashboard; (one image on Supabase's [upgrading](https://supabase.com/docs/guides/platform/upgrading) page still says "90 Days Remaining"; the text on both pages says 1 year)). The daily keep-alive cron (section 7 and section 9 step 5) is there to prevent the pause. Free also has **no automatic backups**.
 3. **One function region.** Hobby allows a single region ([docs](https://vercel.com/docs/functions/configuring-functions/region)). `vercel.json` sets `dub1` (Dublin, AWS eu-west-1), the same region as the production database: that is all this app needs.
 4. **One firewall rate-limit rule** on Hobby (section 8).
@@ -134,7 +134,7 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Still dev-only (as of 26 Nov 2026), production needs `migrate deploy` for SEVEN migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
+**Still dev-only (as of 26 Nov 2026), production needs `migrate deploy` for EIGHT migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
@@ -142,8 +142,9 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 5. `20261125221200_add_restaurant_is_demo`: `Restaurant.isDemo` (default false; column only).
 6. `20261125230000_order_ping_skip_flag`: replaces the realtime trigger FUNCTION `notify_orders_changed()` with the same body plus an early return when the transaction-local setting `kadence.skip_order_ping` is `on` (used only by the demo reset). The trigger itself, SECURITY DEFINER, `search_path` and privileges are unchanged.
 7. `20261126090000_revoke_order_ping_execute`: revokes EXECUTE on `notify_orders_changed()` from `anon`, `authenticated` and `service_role` (Supabase's default privileges grant it to them directly; `REVOKE ... FROM PUBLIC` does not remove those grants). Triggers do not check EXECUTE when they fire, so the realtime ping keeps working. Each role is checked in `pg_roles` first, so it replays on a plain shadow database.
+8. `20261126221057_add_throttle_bucket`: the `ThrottleBucket` table (our own fixed-window throttle for the one-click demo sign-in `/api/demo-login`; keys are HMAC hashes, never raw IPs), RLS enabled in the same migration, CHECK `count >= 0`.
 
-All seven are additive or behavior-preserving (new tables, new columns with defaults or nullable, one new enum value, one function body with an opt-in early return, a privilege revoke on a trigger function), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7 and 8). Back up first (above), then run the block above once; `migrate status` lists exactly these seven before, none after. Then run the cost backfill and the demo seed below, in that order.
+All eight are additive or behavior-preserving (new tables, new columns with defaults or nullable, one new enum value, one function body with an opt-in early return, a privilege revoke on a trigger function), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7, 8 and 12). Back up first (above), then run the block above once; `migrate status` lists exactly these eight before, none after. Then run the cost backfill and the demo seed below, in that order.
 
 **Then, once, the cost backfill** (after migration 4): `scripts/backfill-costs.ts` computes each ingredient's average cost from its existing costed restocks. It never invents values for old consumption and waste movements (they stay "unknown") and never touches `Order.costComplete`. It refuses to run unless `DATABASE_URL` and `DIRECT_URL` are BOTH set and point at the same project, so set both, to the PRODUCTION values (transaction pooler and session pooler, same project ref):
 
@@ -159,7 +160,7 @@ Remove-Item Env:DATABASE_URL, Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 Check the masked ref it prints is the PRODUCTION one before the second command.
 
-**Then, once, the demo restaurant** (after migrations 5 and 6, and after the backfill): `npm run demo:seed` creates "Café Atlas" (slug `demo`, `isDemo`), its three PUBLIC demo accounts (`owner@`, `kitchen@`, `waiter@demo.invalid`) and 30 days of history; the daily cron `/api/demo-reset` keeps it fresh afterwards. It refuses to run unless both URLs point at the same project, and refuses to touch a restaurant with slug `demo` that is not marked `isDemo`. `DEMO_PASSWORD` (at least 16 characters, its OWN value, never a reused secret: it will be shown on the landing page) must be the SAME value you put in Vercel (section 7):
+**Then, once, the demo restaurant** (after migrations 5 and 6, and after the backfill): `npm run demo:seed` creates "Café Atlas" (slug `demo`, `isDemo`), its three PUBLIC demo accounts (`owner@`, `kitchen@`, `waiter@demo.invalid`) and 30 days of history; the daily cron `/api/demo-reset` keeps it fresh afterwards. It refuses to run unless both URLs point at the same project, and refuses to touch a restaurant with slug `demo` that is not marked `isDemo`. `DEMO_PASSWORD` (at least 16 characters, its OWN value, never a reused secret; it is never shown anywhere: only the server uses it, in `/api/demo-reset` and the one-click demo sign-in `/api/demo-login`) must be the SAME value you put in Vercel (section 7):
 
 ```powershell
 $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
@@ -260,6 +261,18 @@ Run each block in **SQL Editor** on the **production** project.
    FROM pg_roles WHERE rolname IN ('anon', 'authenticated', 'service_role') ORDER BY rolname;
    ```
    Then place one order from a phone (section 9) and check the kitchen board updates by itself: the realtime ping still fires.
+12. **Throttle table** (after `add_throttle_bucket`). The first query must return `true`, the second NO rows, the third one row (`ThrottleBucket_count_nonnegative`):
+
+   ```sql
+   SELECT relrowsecurity FROM pg_class WHERE relname = 'ThrottleBucket';
+
+   SELECT grantee, privilege_type FROM information_schema.role_table_grants
+   WHERE table_name = 'ThrottleBucket' AND grantee IN ('anon', 'authenticated');
+
+   SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+   WHERE conrelid = '"ThrottleBucket"'::regclass AND contype = 'c';
+   ```
+   Rows appear only after the first demo sign-in; the daily keep-alive deletes buckets older than a day.
 
 ---
 
@@ -308,9 +321,19 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
    | `NEXT_PUBLIC_SUPABASE_URL` | `https://<prod-ref>.supabase.co` |
    | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the production `sb_publishable_...` key |
    | `CRON_SECRET` | a NEW random secret, letters and digits only (see below). Vercel sends it to the keep-alive cron as `Authorization: Bearer <value>`; without it the cron gets 401 |
-   | `DEMO_PASSWORD` | the password of the PUBLIC demo accounts (at least 16 characters; its own value, never `BETTER_AUTH_SECRET` or `CRON_SECRET`; `npm run check:env` checks both). The daily `/api/demo-reset` cron recreates the demo accounts with it; it must equal the value used for the one-time `demo:seed` (section 4) |
+   | `DEMO_PASSWORD` | the password of the PUBLIC demo accounts (at least 16 characters; its own value, never `BETTER_AUTH_SECRET` or `CRON_SECRET`; `npm run check:env` checks both). The daily `/api/demo-reset` cron recreates the demo accounts with it; it must equal the value used for the one-time `demo:seed` (section 4). The one-click demo sign-in `/api/demo-login` also uses it server-side; it is never shown anywhere |
+   | `NEXT_PUBLIC_CONTACT_EMAIL` | optional: contact email, shown in the Subscribe section as a mailto link with a prefilled, encoded subject and body |
+   | `NEXT_PUBLIC_CONTACT_PHONE` | optional: phone number (`+`, digits, spaces, `()-`, 6 to 20 characters); the number and its `tel:` link appear only after a click on "Show phone number" (deters simple scrapers; not secret) |
+   | `NEXT_PUBLIC_CONTACT_WHATSAPP` | optional: exactly `true` to also show a WhatsApp link (`https://wa.me/<digits>` with a prefilled message) after the same click; anything else hides it |
+   | `NEXT_PUBLIC_PORTFOLIO_URL` | optional: https URL of the JC PROD website, shown as the "Website" link (the variable keeps its historical name) |
+   | `NEXT_PUBLIC_REPO_URL` | optional: https URL of the source repository |
+   | `NEXT_PUBLIC_LEGAL_URL` | optional: https URL of the legal notice (footer link, only when valid) |
+   | `NEXT_PUBLIC_PRIVACY_URL` | optional: https URL of the privacy policy (footer link, only when valid) |
+
+   `NEXT_PUBLIC_CONTACT_NAME` is no longer used (the site names only the organization, `lib/brand.ts`): do not add it; if it exists, it is ignored.
 
    - Do **not** add `DIRECT_URL` (only Prisma migrate commands need it, on your machine) and do **not** add `NODE_ENV` (setting it can make the install skip devDependencies and break `prisma generate`).
+   - **EVERY `NEXT_PUBLIC_` value (the Supabase pair and the seven contact variables) is PUBLIC and inlined at BUILD time** (and the landing page is prerendered): add them in Vercel BEFORE the build, and redeploy after any change. An invalid or missing value is simply not shown (never a placeholder); `npm run check:env` prints a WARN for invalid ones. They are never committed (`.env.example` has the names only).
    - **All of these must exist BEFORE the first build.** The build deliberately fails if one is missing: `NEXT_PUBLIC_` values are baked into the browser code at build time, and the server values are checked at startup.
    - **Changing a variable never affects an existing deployment.** Redeploy after every change.
    - Generate the secret locally (prints a 44-character random string; paste it straight into Vercel):
@@ -354,6 +377,8 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
 - Optional extra condition: **Server Action Name**. Documented, not verified for our action names; leave it out unless you check what name Vercel sees for the order action.
 - Hobby limits: **1** rate-limit rule (out of 3 custom rules), so this is the only one; time window 10 s to 10 min; keys **IP** and **JA4**; **counters are per region**, so the limit can be slightly exceeded.
 - **Never read client IPs in application code** unless the app runs behind Vercel (which overwrites `x-forwarded-for`); anywhere else that header can be forged.
+- **The one-click demo sign-in `POST /api/demo-login` is a good candidate for the same flood guard.** The app already throttles it in the database (5 per minute per client, keyed by an HMAC of the IP; 10 per minute for clients without a single trustworthy address; 30 per minute in total; `lib/throttle.ts`), and the firewall would stop floods before they reach a function. Hobby allows only ONE rate-limit rule, so this means widening the existing rule rather than adding one: an extra condition group **Request Path** *equals* `/api/demo-login` AND **Method** *equals* `POST`, combined with OR with the ordering conditions. Whether Hobby's rule editor offers OR between condition groups was NOT checked; if it does not, keep the ordering rule as it is (the in-app throttle still applies).
+- The app reads `x-forwarded-for` in exactly one place, the demo sign-in throttle: it trusts the header only when it holds exactly ONE address (Vercel's docs: "we currently overwrite the X-Forwarded-For header and do not forward external IPs"); otherwise the request shares the `unknown` bucket. Raw IPs are never stored or logged (`ThrottleBucket.key` holds only the hash).
 
 ---
 
@@ -429,6 +454,7 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
    - **After one week**: Supabase must **not** have sent a "project will be paused" warning email, and the project must still show as active in the dashboard.
    - **The demo-reset cron** (`/api/demo-reset`, `0 6 * * *`): listed and enabled next to keep-alive. Vercel Hobby allows 100 cron jobs per project but each at most once a day, and only accurate to the hour (it fires anywhere between 06:00 and 06:59 UTC), so the two jobs are three hours apart. Trigger it once by hand like keep-alive (same snippet with `/api/demo-reset`; it takes about half a minute and must print `{"ok":true}`); without the header it answers **401** (the smoke test checks this). Then `npm run check:demo` against production (section 4 pattern) must pass, and in the logs `/api/demo-reset` must show one run a day with status 200. A `demo-reset failed` line names the error only (for example `DemoGuardError` if a non-demo restaurant took the slug `demo`).
    - **Sign in as each demo account on the deployed site** (`owner@demo.invalid`, `kitchen@demo.invalid`, `waiter@demo.invalid` with `DEMO_PASSWORD`): the owner sees the menu editor, stats, inventory, tables and team with the blue demo banner; kitchen and waiter see the board (with the banner) and get "not found" on the owner pages; regenerating or deleting a table and creating an invitation answer "This action is disabled in the demo." Note: right after the 06:00 reset the "today" stats are nearly empty (the cafe opens at 10:00): that is expected.
+   - **The landing page and its demo buttons** (`https://your-domain/en`, `/fr`, `/ar`): each answers without an error; the Arabic page is right-to-left. Click each role button once (in a private window each time, so the sessions do not mix): **Owner** must land on `/<locale>/kitchen/demo/stats`, **Kitchen** and **Waiter** on `/<locale>/kitchen/demo`, signed in, with the demo banner. The QR code must open the demo menu of table 1 when scanned with a phone, and the text under it must show the real domain (it comes from `BETTER_AUTH_URL` at build time). Check both themes with the light/dark switch in the header and that the choice survives a reload. The contact items you set must appear in the Subscribe section (email as a mailto with a prefilled subject), the phone, its tel: link and WhatsApp (when enabled) only after the click, and the legal and privacy links in the footer when set. No page may say "portfolio". Clicking a role button more than 5 times within a minute must show "Too many demo sign-ins right now" (the in-app throttle). The smoke test checks the landing pages (3 forms each) and that `GET /api/demo-login` answers 405.
    - **This is an inference, not a documented guarantee:** Supabase says it pauses projects with *"too few user queries"* and that *"a few user requests to the database each day over the previous week is enough"*. That one Prisma query a day through the pooler counts as that activity is my reading of those sentences; Supabase does not define exactly what counts. The one-week check above is what confirms it. If a warning arrives anyway, open the project in the Supabase dashboard (which the docs list as activity) and revisit this.
 
 ---

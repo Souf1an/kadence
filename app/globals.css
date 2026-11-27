@@ -1,32 +1,742 @@
 @import "tailwindcss";
 
+/*
+ * Kadence design system (step 17c): "liquid glass" in food colors. SINGLE SOURCE OF TRUTH for colors.
+ *
+ * 1. Raw palette: every color value is written ONCE, as --l-<name> (light) and --d-<name> (dark).
+ *    Colors use only #rrggbb or rgb(r g b / a) so scripts/check-contrast.ts can parse them.
+ * 2. Semantic tokens (--<name>) map to the raw values in three blocks: light (:root and any
+ *    [data-theme="light"] element), dark ([data-theme="dark"]) and the no-JS fallback (no data-theme
+ *    on <html>, OS in dark mode). The blocks contain only var() mappings, never values.
+ * 3. <html data-theme> is set before first paint by the inline script in app/[locale]/layout.tsx
+ *    (lib/theme.ts). A nested [data-theme="light"] element pins its subtree to light.
+ *
+ * PERFORMANCE RULE: backdrop-filter (.glass, .glass-strong, dialogs) only on a FEW large containers
+ * (header, hero and landing cards, dialogs, top-level panels). Lists with many rows (order cards,
+ * tables, ingredient rows, stats tables) use .surface, which has NO blur.
+ *
+ * QR codes are drawn with explicit black-on-white SVG fills (never tokens), in dark mode too.
+ */
+
+/* Tailwind's dark: variant follows data-theme (Tailwind v4.3 docs, "Using a data attribute"). Prefer
+   tokens over dark: utilities: inside a pinned-light subtree of a dark page, dark: would still match. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* ---- 1. Raw palette ------------------------------------------------------------------------ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* light: cream with warm blobs */
+  --l-bg-top: #fbf4e8; /* cream */
+  --l-bg-bottom: #f6ebdd; /* ivory */
+  --l-blob-1: rgb(233 162 59 / 0.42); /* saffron */
+  --l-blob-2: rgb(216 69 47 / 0.2); /* tomato */
+  --l-blob-3: rgb(95 138 69 / 0.24); /* olive */
+  --l-glass-1: rgb(255 250 242 / 0.58);
+  --l-glass-2: rgb(255 252 247 / 0.8);
+  --l-surface: rgb(255 252 247 / 0.9);
+  --l-surface-solid: #fffcf7;
+  --l-field: rgb(255 255 255 / 0.86);
+  --l-hairline: rgb(42 29 20 / 0.13);
+  --l-highlight: rgb(255 255 255 / 0.7);
+  --l-shadow-color: rgb(42 29 20 / 0.22);
+  --l-ink: #2a1d14; /* espresso */
+  --l-muted: #66503e;
+  --l-placeholder: #735c49;
+  --l-link: #8a4708;
+  --l-accent: #e9a23b; /* saffron */
+  --l-accent-hover: #dc932c;
+  --l-on-accent: #2a1d14;
+  --l-secondary: #3d5c2b; /* basil/olive, as text */
+  --l-selected: #2a1d14;
+  --l-on-selected: #fbf4e8;
+  --l-input-border: #8a7260;
+  --l-focus: #b8361f; /* chili */
+  --l-success: #325720;
+  --l-warning: #744400;
+  --l-danger: #8f2414;
+  --l-info: #6e4410;
+  --l-success-bg: rgb(95 138 69 / 0.16);
+  --l-warning-bg: rgb(233 162 59 / 0.24);
+  --l-danger-bg: rgb(216 69 47 / 0.13);
+  --l-info-bg: rgb(201 138 27 / 0.14);
+  --l-scrim: rgb(42 29 20 / 0.45);
+  --l-disabled-bg: #e2d4c0; /* disabled buttons: desaturated, label still legible */
+  --l-disabled-ink: #4f3f31;
+
+  /* dark: warm near-black with deep chili, saffron and olive blobs */
+  --d-bg-top: #17120e;
+  --d-bg-bottom: #0f0e0c;
+  --d-blob-1: rgb(216 69 47 / 0.28); /* chili */
+  --d-blob-2: rgb(233 162 59 / 0.2); /* saffron */
+  --d-blob-3: rgb(95 138 69 / 0.24); /* olive */
+  --d-glass-1: rgb(36 29 23 / 0.62);
+  --d-glass-2: rgb(44 35 28 / 0.84);
+  --d-surface: rgb(30 25 20 / 0.92);
+  --d-surface-solid: #1c1712;
+  --d-field: rgb(18 15 12 / 0.82);
+  --d-hairline: rgb(246 235 221 / 0.14);
+  --d-highlight: rgb(255 240 220 / 0.1);
+  --d-shadow-color: rgb(0 0 0 / 0.55);
+  --d-ink: #f6ebdd; /* ivory */
+  --d-muted: #cdb9a2;
+  --d-placeholder: #b7a28c;
+  --d-link: #f2b65a;
+  --d-accent: #e9a23b;
+  --d-accent-hover: #f1b153;
+  --d-on-accent: #1a120b;
+  --d-secondary: #a9cf8b;
+  --d-selected: #f6ebdd;
+  --d-on-selected: #1a120b;
+  --d-input-border: #928069;
+  --d-focus: #f4b860;
+  --d-success: #a6cf86;
+  --d-warning: #f2c062;
+  --d-danger: #ff8f79;
+  --d-info: #f2c98a;
+  --d-success-bg: rgb(95 138 69 / 0.22);
+  --d-warning-bg: rgb(233 162 59 / 0.18);
+  --d-danger-bg: rgb(216 69 47 / 0.22);
+  --d-info-bg: rgb(201 138 27 / 0.18);
+  --d-scrim: rgb(0 0 0 / 0.62);
+  --d-disabled-bg: #3a3129;
+  --d-disabled-ink: #d6c4ae;
+
+  /* theme-independent */
+  --radius-sm: 0.625rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.5rem;
+  --radius-pill: 999px;
+  --blur-1: 18px;
+  --blur-2: 28px;
+  --saturate: 1.15;
+  --motion: 120ms;
 }
 
+/* ---- 2. Semantic tokens: light (default and pinned subtrees) ------------------------------------ */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-top: var(--l-bg-top);
+  --bg-bottom: var(--l-bg-bottom);
+  --blob-1: var(--l-blob-1);
+  --blob-2: var(--l-blob-2);
+  --blob-3: var(--l-blob-3);
+  --glass-1: var(--l-glass-1);
+  --glass-2: var(--l-glass-2);
+  --surface: var(--l-surface);
+  --surface-solid: var(--l-surface-solid);
+  --field: var(--l-field);
+  --hairline: var(--l-hairline);
+  --highlight: var(--l-highlight);
+  --shadow-color: var(--l-shadow-color);
+  --ink: var(--l-ink);
+  --muted: var(--l-muted);
+  --placeholder: var(--l-placeholder);
+  --link: var(--l-link);
+  --accent: var(--l-accent);
+  --accent-hover: var(--l-accent-hover);
+  --on-accent: var(--l-on-accent);
+  --secondary: var(--l-secondary);
+  --selected: var(--l-selected);
+  --on-selected: var(--l-on-selected);
+  --input-border: var(--l-input-border);
+  --focus: var(--l-focus);
+  --success: var(--l-success);
+  --warning: var(--l-warning);
+  --danger: var(--l-danger);
+  --info: var(--l-info);
+  --success-bg: var(--l-success-bg);
+  --warning-bg: var(--l-warning-bg);
+  --danger-bg: var(--l-danger-bg);
+  --info-bg: var(--l-info-bg);
+  --scrim: var(--l-scrim);
+  --disabled-bg: var(--l-disabled-bg);
+  --disabled-ink: var(--l-disabled-ink);
+}
+
+/* ---- dark (set by the head script) ---- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-top: var(--d-bg-top);
+  --bg-bottom: var(--d-bg-bottom);
+  --blob-1: var(--d-blob-1);
+  --blob-2: var(--d-blob-2);
+  --blob-3: var(--d-blob-3);
+  --glass-1: var(--d-glass-1);
+  --glass-2: var(--d-glass-2);
+  --surface: var(--d-surface);
+  --surface-solid: var(--d-surface-solid);
+  --field: var(--d-field);
+  --hairline: var(--d-hairline);
+  --highlight: var(--d-highlight);
+  --shadow-color: var(--d-shadow-color);
+  --ink: var(--d-ink);
+  --muted: var(--d-muted);
+  --placeholder: var(--d-placeholder);
+  --link: var(--d-link);
+  --accent: var(--d-accent);
+  --accent-hover: var(--d-accent-hover);
+  --on-accent: var(--d-on-accent);
+  --secondary: var(--d-secondary);
+  --selected: var(--d-selected);
+  --on-selected: var(--d-on-selected);
+  --input-border: var(--d-input-border);
+  --focus: var(--d-focus);
+  --success: var(--d-success);
+  --warning: var(--d-warning);
+  --danger: var(--d-danger);
+  --info: var(--d-info);
+  --success-bg: var(--d-success-bg);
+  --warning-bg: var(--d-warning-bg);
+  --danger-bg: var(--d-danger-bg);
+  --info-bg: var(--d-info-bg);
+  --scrim: var(--d-scrim);
+  --disabled-bg: var(--d-disabled-bg);
+  --disabled-ink: var(--d-disabled-ink);
+}
+
+/* ---- no-JS fallback: no data-theme on <html> and the OS is dark ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg-top: var(--d-bg-top);
+    --bg-bottom: var(--d-bg-bottom);
+    --blob-1: var(--d-blob-1);
+    --blob-2: var(--d-blob-2);
+    --blob-3: var(--d-blob-3);
+    --glass-1: var(--d-glass-1);
+    --glass-2: var(--d-glass-2);
+    --surface: var(--d-surface);
+    --surface-solid: var(--d-surface-solid);
+    --field: var(--d-field);
+    --hairline: var(--d-hairline);
+    --highlight: var(--d-highlight);
+    --shadow-color: var(--d-shadow-color);
+    --ink: var(--d-ink);
+    --muted: var(--d-muted);
+    --placeholder: var(--d-placeholder);
+    --link: var(--d-link);
+    --accent: var(--d-accent);
+    --accent-hover: var(--d-accent-hover);
+    --on-accent: var(--d-on-accent);
+    --secondary: var(--d-secondary);
+    --selected: var(--d-selected);
+    --on-selected: var(--d-on-selected);
+    --input-border: var(--d-input-border);
+    --focus: var(--d-focus);
+    --success: var(--d-success);
+    --warning: var(--d-warning);
+    --danger: var(--d-danger);
+    --info: var(--d-info);
+    --success-bg: var(--d-success-bg);
+    --warning-bg: var(--d-warning-bg);
+    --danger-bg: var(--d-danger-bg);
+    --info-bg: var(--d-info-bg);
+    --scrim: var(--d-scrim);
+    --disabled-bg: var(--d-disabled-bg);
+    --disabled-ink: var(--d-disabled-ink);
+  }
+}
+
+/* Tailwind utilities for the tokens (bg-surface, text-muted, border-hairline, ...). */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-link: var(--link);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-secondary: var(--secondary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+  --color-surface: var(--surface);
+  --color-surface-solid: var(--surface-solid);
+  --color-field: var(--field);
+  --color-hairline: var(--hairline);
+  --color-input-border: var(--input-border);
+  --color-focus: var(--focus);
+  --color-page: var(--bg-bottom);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ---- 3. Base ------------------------------------------------------------------------------ */
+@layer base {
+  /* Plain `border`, `divide-*` and friends draw in the hairline token (Tailwind v4 default: currentColor). */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--hairline);
+  }
+  /* Form fields keep a visible (3:1) border even with a plain `border` class. */
+  :where(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) {
+    border-color: var(--input-border);
+  }
+  :where(input, select, textarea)::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+  }
+
+  html {
+    background-color: var(--bg-bottom);
+    color: var(--ink);
+    accent-color: var(--link); /* radios and checkboxes: 3:1 against the surfaces */
+  }
+  body {
+    min-height: 100dvh;
+    color: var(--ink);
+    font-family: var(--font-geist-sans), system-ui, sans-serif;
+  }
+  [dir="rtl"] body {
+    font-family: var(--font-arabic), var(--font-geist-sans), sans-serif;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Pinned-light subtree (kitchen, owner and invite pages until Phase 2): fills the viewport with its
+   own background and text color; the html background follows so overscroll shows no dark edge. */
+.theme-pin {
+  min-height: 100dvh;
+  background-color: var(--bg-bottom);
+  color: var(--ink);
+}
+html:has(.theme-pin) {
+  background-color: var(--l-bg-bottom);
+  color-scheme: light;
+}
+html:has(.theme-pin) .page-backdrop {
+  display: none;
 }
 
-[dir="rtl"] body {
-  font-family: var(--font-arabic), var(--font-geist-sans), sans-serif;
+/* ---- Page background: layered gradient + a few soft color blobs (CSS only, fixed, no animation) ---- */
+.page-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--bg-top), var(--bg-bottom) 70%);
+}
+.page-backdrop > span {
+  position: absolute;
+  border-radius: 9999px;
+}
+.page-backdrop > span:nth-child(1) {
+  inset-block-start: -18vmax;
+  inset-inline-start: -12vmax;
+  width: 60vmax;
+  height: 60vmax;
+  background: radial-gradient(closest-side, var(--blob-1), transparent);
+}
+.page-backdrop > span:nth-child(2) {
+  inset-block-start: 20vh;
+  inset-inline-end: -20vmax;
+  width: 55vmax;
+  height: 55vmax;
+  background: radial-gradient(closest-side, var(--blob-2), transparent);
+}
+.page-backdrop > span:nth-child(3) {
+  inset-block-end: -25vmax;
+  inset-inline-start: 15vw;
+  width: 60vmax;
+  height: 60vmax;
+  background: radial-gradient(closest-side, var(--blob-3), transparent);
+}
+
+/* ---- 4. Primitives (no client JS; Tailwind utilities stay for layout) --------------------------- */
+@layer components {
+  .glass,
+  .glass-strong {
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    box-shadow:
+      inset 0 1px 0 var(--highlight),
+      0 18px 40px -22px var(--shadow-color);
+  }
+  .glass {
+    background-color: var(--glass-1);
+    -webkit-backdrop-filter: blur(var(--blur-1)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-1)) saturate(var(--saturate));
+  }
+  .glass-strong {
+    background-color: var(--glass-2);
+    -webkit-backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
+  }
+  /* Faint specular sheen for large cards. */
+  .glass-sheen {
+    background-image: linear-gradient(135deg, var(--highlight), transparent 45%);
+  }
+  /* Dense, translucent, NO blur: for long lists and nested blocks. */
+  .surface {
+    background-color: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+  }
+
+  .btn {
+    display: inline-flex;
+    min-height: 2.75rem; /* 44 px */
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    padding: 0.5rem 1.25rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      background-color var(--motion),
+      color var(--motion),
+      border-color var(--motion),
+      transform var(--motion);
+  }
+  /* Disabled: desaturated fill with a LEGIBLE label (contrast-checked), never a faded opacity. */
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    background-color: var(--disabled-bg);
+    border-color: var(--input-border);
+    border-style: dashed;
+    color: var(--disabled-ink);
+  }
+  .btn-primary {
+    background-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+  .btn-secondary {
+    background-color: var(--field);
+    border-color: var(--input-border);
+    color: var(--ink);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--surface-solid);
+  }
+  .btn-ghost {
+    background-color: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background-color: var(--surface);
+  }
+  .btn-danger {
+    background-color: var(--danger-bg);
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .btn-sm {
+    min-height: 2.75rem;
+    padding: 0.375rem 0.875rem;
+    font-size: 0.875rem;
+  }
+  .btn-round {
+    width: 2.75rem;
+    padding: 0;
+  }
+
+  .input {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--field);
+    color: var(--ink);
+    padding: 0.5rem 0.75rem;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: var(--radius-pill);
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--hairline);
+  }
+  .badge-success {
+    background-color: var(--success-bg);
+    color: var(--success);
+  }
+  .badge-warning {
+    background-color: var(--warning-bg);
+    color: var(--warning);
+  }
+  .badge-danger {
+    background-color: var(--danger-bg);
+    color: var(--danger);
+  }
+  .badge-info {
+    background-color: var(--info-bg);
+    color: var(--info);
+  }
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: var(--surface);
+  }
+  .table :where(th, td) {
+    border-bottom: 1px solid var(--hairline);
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+  }
+  .table th {
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .alert {
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 1rem;
+    color: var(--ink);
+    background-color: var(--surface);
+  }
+  .alert-error {
+    background-color: var(--danger-bg);
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .alert-success {
+    background-color: var(--success-bg);
+    border-color: var(--success);
+    color: var(--success);
+  }
+  .alert-warning {
+    background-color: var(--warning-bg);
+    border-color: var(--warning);
+    color: var(--warning);
+  }
+  .alert-info {
+    background-color: var(--info-bg);
+    border-color: var(--info);
+    color: var(--info);
+  }
+
+  .link {
+    color: var(--link);
+    font-weight: 500;
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    border-radius: 0.25rem;
+  }
+  .link:hover {
+    text-decoration-thickness: 2px;
+  }
+  .muted {
+    color: var(--muted);
+  }
+
+  /* Native dialogs (customer dish and order dialogs). */
+  .dialog {
+    margin: auto;
+    width: calc(100% - 2rem);
+    max-width: 28rem;
+    max-height: 90dvh;
+    overflow-y: auto;
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+    background-color: var(--glass-2);
+    color: var(--ink);
+    padding: 1.25rem;
+    text-align: start;
+    box-shadow:
+      inset 0 1px 0 var(--highlight),
+      0 30px 60px -20px var(--shadow-color);
+    -webkit-backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
+    backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
+  }
+  .dialog::backdrop {
+    background-color: var(--scrim);
+  }
+
+  /* <details> disclosure. */
+  .disclosure > summary {
+    cursor: pointer;
+    min-height: 2.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+  }
+
+  /* Segmented control (theme toggle, language switcher). */
+  .segmented {
+    display: inline-flex;
+    gap: 0.25rem;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--field);
+    padding: 0.1875rem;
+  }
+  .segment {
+    display: inline-flex;
+    min-height: 2.75rem; /* 44 px */
+    min-width: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border-radius: var(--radius-pill);
+    padding: 0 0.75rem;
+    font-size: 0.875rem;
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background-color var(--motion),
+      color var(--motion);
+  }
+  .segment:hover {
+    background-color: var(--surface);
+  }
+  .segment[aria-current="true"],
+  .segment:disabled,
+  .segment:has(input:checked) {
+    background-color: var(--selected);
+    color: var(--on-selected);
+    font-weight: 600;
+  }
+  .segment:disabled {
+    cursor: default;
+  }
+  .segment:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* ---- Theme switch (one light/dark toggle, 44 px tall) ---- */
+@layer components {
+  .theme-switch {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    width: 4.25rem;
+    height: 2.75rem;
+    padding: 0.25rem;
+    border: 1px solid var(--input-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--field);
+    cursor: pointer;
+  }
+  .theme-switch-thumb {
+    display: inline-flex;
+    width: 2.25rem;
+    height: 2.25rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+    background-color: var(--selected);
+    color: var(--on-selected);
+    transition: transform var(--motion);
+  }
+  .theme-switch[aria-checked="true"] .theme-switch-thumb {
+    transform: translateX(1.5rem);
+  }
+  [dir="rtl"] .theme-switch[aria-checked="true"] .theme-switch-thumb {
+    transform: translateX(-1.5rem);
+  }
+}
+
+/* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
+/* No backdrop-filter: opaque-ish surfaces. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .glass-strong,
+  .dialog {
+    background-color: var(--surface-solid);
+  }
+}
+/* The user asked for less transparency: opaque surfaces, no blobs. */
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .glass-strong,
+  .dialog,
+  .surface {
+    background-color: var(--surface-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .page-backdrop > span {
+    display: none;
+  }
+}
+/* Windows high contrast and similar: system colors only. */
+@media (forced-colors: active) {
+  .glass,
+  .glass-strong,
+  .dialog,
+  .surface,
+  .alert,
+  .badge,
+  .input,
+  .segmented {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .btn,
+  .segment,
+  .theme-switch {
+    border: 1px solid ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .segment:has(input:checked),
+  .segment:disabled {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .page-backdrop {
+    display: none;
+  }
+}
+/* Motion: only color and transform transitions (at most 150 ms), none when reduced motion is asked. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* Print: plain black on white, overrides everything (QR fills are SVG attributes, unaffected). */
+@media print {
+  *,
+  ::before,
+  ::after {
+    background: transparent !important;
+    color: #000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .page-backdrop {
+    display: none !important;
+  }
 }
 
 /* Printed QR sheets (kitchen/[slug]/tables/print): A4, 10 mm margins, 6 cards per page. */

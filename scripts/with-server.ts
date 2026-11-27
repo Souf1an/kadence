@@ -3,6 +3,8 @@
 //
 //   npm run build                                    (first; this runner never builds)
 //   npx tsx scripts/with-server.ts scripts/test-options.ts
+//   npx tsx scripts/with-server.ts --server-env DEMO_PASSWORD=short scripts/test-landing.ts
+//       (--server-env NAME=VALUE, repeatable: for the server process only; values never printed)
 //
 // - Refuses to start if port 3000 (a dev server: ask before touching anything) or 3100 is in use.
 // - Starts `next start -p 3100` as a direct child (no npx/shell layer), waits until it answers.
@@ -62,12 +64,40 @@ function run(cmd: string, args: string[], env: NodeJS.ProcessEnv): Promise<numbe
   });
 }
 
+// `--server-env NAME=VALUE` (repeatable) sets a variable for `next start` ONLY (the test process
+// keeps its own environment). Next's .env loader never overrides a variable already present in the
+// process environment, so the override wins over .env. The test is told only the NAMES, in
+// WITH_SERVER_ENV_NAMES (comma-separated); values are never printed.
+function parseArgs(argv: string[]) {
+  const serverEnv: Record<string, string> = {};
+  let script: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--server-env") {
+      const pair = argv[++i] ?? "";
+      const eq = pair.indexOf("=");
+      if (eq <= 0 || !/^[A-Z_][A-Z0-9_]*$/.test(pair.slice(0, eq))) return { error: "--server-env needs NAME=VALUE" };
+      serverEnv[pair.slice(0, eq)] = pair.slice(eq + 1);
+    } else if (!script) {
+      script = argv[i];
+    } else {
+      return { error: `unexpected argument ${argv[i]}` };
+    }
+  }
+  return { script, serverEnv };
+}
+
 async function main() {
-  const script = process.argv[2];
-  if (!script || !existsSync(script)) {
-    console.error("usage: npx tsx scripts/with-server.ts scripts/<test>.ts");
+  const args = parseArgs(process.argv.slice(2));
+  if ("error" in args) {
+    console.error(`usage: npx tsx scripts/with-server.ts [--server-env NAME=VALUE ...] scripts/<test>.ts (${args.error})`);
     return 1;
   }
+  const { script, serverEnv } = args;
+  if (!script || !existsSync(script)) {
+    console.error("usage: npx tsx scripts/with-server.ts [--server-env NAME=VALUE ...] scripts/<test>.ts");
+    return 1;
+  }
+  const overrideNames = Object.keys(serverEnv);
   if (await inUse(DEV_PORT)) {
     console.error(`STOP  port ${DEV_PORT} is in use (a dev server?). Stop it yourself first; this runner does not touch it.`);
     return 1;
@@ -81,10 +111,12 @@ async function main() {
     return 1;
   }
   console.log(`port ${DEV_PORT} free, port ${PORT} free before the run`);
+  if (overrideNames.length > 0) console.log(`server-only environment overrides: ${overrideNames.join(", ")} (values not shown)`);
 
   const next = join(ROOT, "node_modules", "next", "dist", "bin", "next");
   const server = spawn(process.execPath, [next, "start", "-p", String(PORT)], {
     cwd: ROOT,
+    env: { ...process.env, ...serverEnv },
     stdio: ["ignore", "ignore", "inherit"],
     detached: process.platform !== "win32", // own process group, so the group can be killed
   });
@@ -108,7 +140,11 @@ async function main() {
     }
     console.log(`server up on ${BASE_URL} (pid ${server.pid})`);
     const tsx = join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
-    code = await run(process.execPath, [tsx, "--env-file=.env", script], { ...process.env, BASE_URL });
+    code = await run(process.execPath, [tsx, "--env-file=.env", script], {
+      ...process.env,
+      BASE_URL,
+      WITH_SERVER_ENV_NAMES: overrideNames.join(","),
+    });
   } finally {
     stop();
     const free = await waitFor(async () => !(await inUse(PORT)), 15_000);

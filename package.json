@@ -17,7 +17,9 @@
     "check:inventory": "tsx scripts/check-inventory.ts",
     "smoke": "tsx scripts/smoke.ts",
     "demo:seed": "tsx scripts/seed-demo.ts",
-    "check:demo": "tsx scripts/check-demo.ts"
+    "check:demo": "tsx scripts/check-demo.ts",
+    "check:contrast": "tsx scripts/check-contrast.ts",
+    "check:styles": "tsx scripts/check-styles.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

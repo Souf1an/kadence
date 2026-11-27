@@ -121,6 +121,17 @@ async function main() {
     check("GET /api/demo-reset without Authorization -> 401", r.status === 401, `status ${r.status}`);
   }
 
+  // ---- Landing page and one-click demo sign-in ------------------------------------------------
+  for (const l of LOCALES) {
+    const r = await get(`/${l}`);
+    const forms = (r.body.match(/action="\/api\/demo-login"/g) ?? []).length;
+    check(`GET /${l} landing page -> 200 with 3 demo sign-in forms`, r.status === 200 && forms === 3, `status ${r.status}, ${forms} form(s)`);
+  }
+  {
+    const r = await get("/api/demo-login");
+    check("GET /api/demo-login -> 405 (POST only)", r.status === 405, `status ${r.status}`);
+  }
+
   // ---- Public menu (needs SLUG and TABLE_CODE) ----------------------------------------------
   if (!slug || !code) {
     skip("menu page checks", "set SLUG and TABLE_CODE");

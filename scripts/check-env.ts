@@ -4,6 +4,7 @@
 // Production values (in the shell, see DEPLOY.md):   npm run check:env
 // Local development (allows localhost/http):         npx tsx --env-file=.env scripts/check-env.ts --allow-local
 import { isPrivateHost } from "../lib/app-url";
+import { isValidEmail, isValidHttpsUrl, isValidPhone } from "../lib/contact";
 
 const allowLocal = process.argv.includes("--allow-local");
 let failures = 0;
@@ -110,6 +111,31 @@ checkPostgres("DIRECT_URL", "5432", (u) =>
     if (value === process.env.CRON_SECRET) problems.push("must not equal CRON_SECRET");
   }
   report(name, problems);
+}
+
+// ---- Landing page contact details (optional; lib/contact.ts) ------------------------------
+// Public by design (NEXT_PUBLIC_, inlined at BUILD time). An invalid value is simply not rendered,
+// so these are WARNINGS, never failures. Values are never printed.
+{
+  const checks: [string, (v: string) => boolean, string][] = [
+    ["NEXT_PUBLIC_CONTACT_EMAIL", isValidEmail, "must look like an email address"],
+    ["NEXT_PUBLIC_CONTACT_PHONE", isValidPhone, "must match ^\\+?[0-9 ()-]{6,20}$"],
+    ["NEXT_PUBLIC_CONTACT_WHATSAPP", (v) => v === "true" || v === "false", 'must be exactly "true" (anything else hides WhatsApp)'],
+    ["NEXT_PUBLIC_PORTFOLIO_URL", isValidHttpsUrl, "must be an https URL (shown as the Website link)"],
+    ["NEXT_PUBLIC_REPO_URL", isValidHttpsUrl, "must be an https URL"],
+    ["NEXT_PUBLIC_LEGAL_URL", isValidHttpsUrl, "must be an https URL (footer: legal notice)"],
+    ["NEXT_PUBLIC_PRIVACY_URL", isValidHttpsUrl, "must be an https URL (footer: privacy policy)"],
+  ];
+  // No longer read (step 17c: the site names only the organization, lib/brand.ts). Never a failure.
+  if (process.env.NEXT_PUBLIC_CONTACT_NAME !== undefined) {
+    console.log("INFO  NEXT_PUBLIC_CONTACT_NAME is set but no longer used (ignored); you may remove it");
+  }
+  for (const [name, valid, rule] of checks) {
+    const value = process.env[name];
+    if (!value?.trim()) console.log(`INFO  ${name} (unset): optional, not shown on the landing page`);
+    else if (valid(value)) console.log(`PASS  ${name} (length ${value.length})`);
+    else console.log(`WARN  ${name} (length ${value.length}): ${rule}; it will NOT be shown on the landing page`);
+  }
 }
 
 // ---- Supabase (public by design) ------------------------------------------------

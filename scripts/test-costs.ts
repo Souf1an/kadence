@@ -18,6 +18,7 @@ import { addIngredient, recordWaste, restock, stocktake } from "../lib/inventory
 import { addChoice, addGroup, deleteChoice } from "../lib/menu-options-core";
 import { addChoiceRecipeLine, addDishRecipeLine } from "../lib/recipes-core";
 import { getCostStats, getLocalToday, statsSql } from "../lib/stats-core";
+import { purgeTestData } from "./test-cleanup";
 import { resolveRange } from "../lib/stats-range";
 import { parseCost } from "../lib/inventory-units";
 import { avgCentimesPer, CostOutOfRange, divRoundHalfUp, replay, restockAverage, snapshotValue } from "../lib/cost-math";
@@ -388,14 +389,39 @@ async function testWasteAndDishes(a: R, owner: { id: string }, c: Awaited<Return
 }
 
 // ---- 6. Concurrency: replay after 20 costed restocks and 30 mixed operations -------------------------
+//
+// WHY WAVES (P2028 investigation, Nov 27 2026): every operation here locks the SAME ingredient row, so
+// they run one at a time; each holds its pooled connection (pg default: 10) while queued on the lock.
+// From a home connection (about 87 ms per round trip) one operation takes about 0.4 s, so the N-th of
+// N simultaneous operations waits about (N - 10) x 0.4 s for a connection: 30 at once reached the
+// 10 s maxWait and failed intermittently with P2028. Production (Vercel dub1 next to the database,
+// about 1-2 ms per round trip) needs hundreds of queued writes on one row for that. So the test runs
+// waves of at most WAVE (= the pool size) simultaneous operations: each wave still contends on the
+// row lock with every kind mixed in. Promise.allSettled: a failed operation is reported with its code
+// and never leaves transactions running while the next step (or the cleanup) starts.
+const WAVE = 10;
+async function inWaves<T extends { ok: boolean }>(tasks: (() => Promise<T>)[]): Promise<(T | { ok: false; rejected: string })[]> {
+  const out: (T | { ok: false; rejected: string })[] = [];
+  for (let i = 0; i < tasks.length; i += WAVE) {
+    const settled = await Promise.allSettled(tasks.slice(i, i + WAVE).map((t) => t()));
+    for (const s of settled) {
+      if (s.status === "fulfilled") out.push(s.value);
+      else {
+        const e = s.reason as { name?: string; code?: string };
+        out.push({ ok: false, rejected: `${e?.name ?? "Error"} ${e?.code ?? ""}`.trim() });
+      }
+    }
+  }
+  return out;
+}
 
 async function testConcurrency(a: R, users: { owner: { id: string }; kitchen: { id: string } }) {
   console.log("\n== Concurrency: replay reproduces the stored average and stock");
   const oil = await ingredient(a, "Oil", "ML");
-  const results = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+  const results = await inWaves(Array.from({ length: 20 }, (_, i) => () =>
     restock(a.id, oil, { quantity: String(100 + i * 7), cost: String(3 + i), note: "", idempotencyKey: key(), userId: users.owner.id })));
   const r20 = await replayMatches(oil);
-  check("20 simultaneous costed restocks: all ok", results.every((r) => r.ok));
+  check(`20 costed restocks in waves of ${WAVE} simultaneous: all ok`, results.every((r) => r.ok), results.filter((r) => !r.ok).map((r) => JSON.stringify(r)).join(","));
   check(`...replay by (createdAt, id) equals the stored average and onHand; createdAt strictly increasing (${r20.count})`, r20.ok && r20.strictly, r20.detail);
 
   const kitchen = { status: "ok" as const, role: "KITCHEN", restaurant: { id: a.id }, user: { id: users.kitchen.id } };
@@ -405,15 +431,25 @@ async function testConcurrency(a: R, users: { owner: { id: string }; kitchen: { 
   await addDishRecipeLine(a.id, toast.id, { ingredientId: butter, quantity: "15" });
   const orders: string[] = [];
   for (let i = 0; i < 6; i++) orders.push(await order(a, [{ id: toast.id, quantity: 1 + (i % 3) }]));
-  const ops: Promise<{ ok: boolean }>[] = [];
-  for (let i = 0; i < 8; i++) ops.push(restock(a.id, butter, { quantity: String(200 + i), cost: String(5 + i), note: "", idempotencyKey: key(), userId: users.owner.id }));
-  for (let i = 0; i < 6; i++) ops.push(restock(a.id, butter, { quantity: String(50 + i), cost: "", note: "", idempotencyKey: key(), userId: users.owner.id }));
-  for (let i = 0; i < 6; i++) ops.push(recordWaste(a.id, butter, { quantity: String(10 + i), note: "", idempotencyKey: key(), userId: users.owner.id }));
-  for (let i = 0; i < 4; i++) ops.push(stocktake(a.id, butter, { counted: String(4000 + i * 100), note: "", idempotencyKey: key(), userId: users.owner.id }));
-  for (const id of orders) ops.push(advanceOrderAs(kitchen, id, "PENDING"));
-  const mixed = await Promise.all(ops);
+  // Five kinds, interleaved round-robin so EVERY wave mixes restocks, wastes, stocktakes and starts.
+  const kinds: (() => Promise<{ ok: boolean }>)[][] = [
+    Array.from({ length: 8 }, (_, i) => () => restock(a.id, butter, { quantity: String(200 + i), cost: String(5 + i), note: "", idempotencyKey: key(), userId: users.owner.id })),
+    Array.from({ length: 6 }, (_, i) => () => restock(a.id, butter, { quantity: String(50 + i), cost: "", note: "", idempotencyKey: key(), userId: users.owner.id })),
+    Array.from({ length: 6 }, (_, i) => () => recordWaste(a.id, butter, { quantity: String(10 + i), note: "", idempotencyKey: key(), userId: users.owner.id })),
+    Array.from({ length: 4 }, (_, i) => () => stocktake(a.id, butter, { counted: String(4000 + i * 100), note: "", idempotencyKey: key(), userId: users.owner.id })),
+    orders.map((id) => () => advanceOrderAs(kitchen, id, "PENDING")),
+  ];
+  const ops: (() => Promise<{ ok: boolean }>)[] = [];
+  for (let i = 0; ops.length < 30; i++) for (const k of kinds) if (k[i]) ops.push(k[i]);
+  if (process.env.TEST_FORCE_FAILURE === "inflight") {
+    // Cleanup proof: fail while a wave of transactions is still running (the situation that left rows
+    // behind on Nov 27). The cleanup must wait for them and still leave zero rows.
+    for (const op of ops.slice(0, WAVE)) void op().catch(() => undefined);
+    throw new Error("forced failure with transactions in flight (TEST_FORCE_FAILURE=inflight)");
+  }
+  const mixed = await inWaves(ops);
   const rm = await replayMatches(butter);
-  check(`30 simultaneous MIXED operations on one ingredient (8 costed restocks, 6 without cost, 6 wastes, 4 stocktakes, 6 starts): all ok, no deadlock`,
+  check(`30 MIXED operations on one ingredient in waves of ${WAVE} simultaneous (8 costed restocks, 6 without cost, 6 wastes, 4 stocktakes, 6 starts): all ok, no deadlock`,
     ops.length === 30 && mixed.every((r) => r.ok), mixed.map((r) => (r.ok ? "ok" : JSON.stringify(r))).join(","));
   check(`...createdAt strictly increasing and replay reproduces the average, onHand and every snapshot (${rm.count} movements)`, rm.ok && rm.strictly, rm.detail);
   return { oil, butter };
@@ -558,13 +594,19 @@ async function testPerformance(owner: { id: string }) {
   const menu = await prisma.menuItem.create({ data: { name: `PerfDish ${suffix}`, price: 4000, restaurantId: p.id, categoryId: p.categoryId }, select: { id: true } });
   await prisma.recipeLine.create({ data: { menuItemId: menu.id, ingredientId: ing.id, quantity: BigInt(100_000) } });
   const t = await prisma.diningTable.create({ data: { restaurantId: p.id, number: 1, code: generateTableCode() }, select: { id: true } });
-  const now = Date.now();
-  const orders = Array.from({ length: 5_000 }, (_, i) => ({ id: `perf-${suffix}-${i}`, restaurantId: p.id, tableId: t.id, status: "SERVED" as const, costComplete: i % 10 !== 0, createdAt: new Date(now - (i % 30) * 86_400_000 - (i % 600) * 60_000) }));
+  // Anchored to a FIXED local day in the past (never "now minus N hours"), so the data and the range
+  // are identical at every time of day: 30 local days ending on PERF_DAY, every order between 10:00
+  // and 19:59 local. Local midnights come from the DATABASE's time-zone rules (Africa/Casablanca).
+  const PERF_DAY = "2026-11-10";
+  const midnights = await prisma.$queryRaw<{ at: Date }[]>`
+    SELECT ((${PERF_DAY}::date - g) AT TIME ZONE 'Africa/Casablanca') AS at FROM generate_series(0, 29) AS g ORDER BY g`;
+  const at = (dayBack: number, minutes: number) => new Date(midnights[dayBack].at.getTime() + (10 * 60 + minutes) * 60_000);
+  const orders = Array.from({ length: 5_000 }, (_, i) => ({ id: `perf-${suffix}-${i}`, restaurantId: p.id, tableId: t.id, status: "SERVED" as const, costComplete: i % 10 !== 0, createdAt: at(i % 30, i % 600) }));
   for (let i = 0; i < orders.length; i += 1000) await prisma.order.createMany({ data: orders.slice(i, i + 1000) });
   const items = orders.flatMap((o) => [0, 1].map((j) => ({ orderId: o.id, menuItemId: menu.id, name: "PerfDish", unitPrice: 4000, quantity: 1 + j })));
   for (let i = 0; i < items.length; i += 2000) await prisma.orderItem.createMany({ data: items.slice(i, i + 2000) });
   const moves = orders.map((o, i) => ({ restaurantId: p.id, ingredientId: ing.id, type: "CONSUMPTION" as const, delta: BigInt(-300_000), orderId: o.id, createdById: owner.id, idempotencyKey: `perf-${i}`, createdAt: o.createdAt, valueCentimes: BigInt(600), unitCostMicro: BigInt(2_000_000) }));
-  const wastes = Array.from({ length: 300 }, (_, i) => ({ restaurantId: p.id, ingredientId: ing.id, type: "WASTE" as const, delta: BigInt(-1_000), createdById: owner.id, idempotencyKey: `perfw-${i}`, createdAt: new Date(now - (i % 30) * 86_400_000), valueCentimes: BigInt(2), unitCostMicro: BigInt(2_000_000) }));
+  const wastes = Array.from({ length: 300 }, (_, i) => ({ restaurantId: p.id, ingredientId: ing.id, type: "WASTE" as const, delta: BigInt(-1_000), createdById: owner.id, idempotencyKey: `perfw-${i}`, createdAt: at(i % 30, 0), valueCentimes: BigInt(2), unitCostMicro: BigInt(2_000_000) }));
   for (let i = 0; i < moves.length; i += 2000) await prisma.stockMovement.createMany({ data: moves.slice(i, i + 2000) });
   await prisma.stockMovement.createMany({ data: wastes });
   const total = await prisma.stockMovement.aggregate({ where: { ingredientId: ing.id }, _sum: { delta: true } });
@@ -572,7 +614,7 @@ async function testPerformance(owner: { id: string }) {
   await prisma.$executeRaw`ANALYZE "StockMovement"`;
   await prisma.$executeRaw`ANALYZE "Order"`;
   await prisma.$executeRaw`ANALYZE "OrderItem"`;
-  const range = resolveRange("30d", await getLocalToday());
+  const range = resolveRange("30d", PERF_DAY);
   for (const [name, q] of [
     ["costs", statsSql.costs(p.id, range.current)],
     ["waste", statsSql.waste(p.id, range.current)],
@@ -598,33 +640,19 @@ async function testPerformance(owner: { id: string }) {
 // ---- Cleanup with proof -------------------------------------------------------------------------------
 
 async function cleanup() {
-  const users = await prisma.user.findMany({ where: { email: { in: userEmails } }, select: { id: true } });
-  const userIds = users.map((u) => u.id);
-  const ingredients = (await prisma.ingredient.findMany({ where: { restaurantId: { in: restaurantIds } }, select: { id: true } })).map((i) => i.id);
-  await prisma.stockMovement.deleteMany({ where: { OR: [{ restaurantId: { in: restaurantIds } }, { createdById: { in: userIds } }] } });
-  await prisma.orderItem.deleteMany({ where: { order: { restaurantId: { in: restaurantIds } } } });
-  await prisma.order.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.diningTable.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.menuItem.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.ingredient.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.category.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.membership.deleteMany({ where: { restaurantId: { in: restaurantIds } } });
-  await prisma.restaurant.deleteMany({ where: { id: { in: restaurantIds } } });
-  await prisma.user.deleteMany({ where: { email: { in: userEmails } } });
+  // Shared robust cleanup (scripts/test-cleanup.ts): dependency order, retries while a failed step's
+  // transactions finish, throws loudly with the counts if anything is left.
+  const left = await purgeTestData(prisma, { restaurantIds, userEmails });
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: TEST_IP_PREFIX } } });
-  const left = {
-    restaurants: await prisma.restaurant.count({ where: { slug: { startsWith: "cost-test-" } } }),
-    orders: await prisma.order.count({ where: { OR: [{ restaurantId: { in: restaurantIds } }, { id: { startsWith: `perf-${suffix}` } }] } }),
-    ingredients: await prisma.ingredient.count({ where: { id: { in: ingredients } } }),
-    movements: await prisma.stockMovement.count({ where: { OR: [{ ingredientId: { in: ingredients } }, { createdById: { in: userIds } }] } }),
-    users: await prisma.user.count({ where: { email: { startsWith: "cost-", endsWith: "@example.invalid" } } }),
-    sessions: await prisma.session.count({ where: { userId: { in: userIds } } }),
+  const extra = {
+    costTestRestaurants: await prisma.restaurant.count({ where: { slug: { startsWith: "cost-test-", endsWith: suffix } } }),
+    perfOrders: await prisma.order.count({ where: { id: { startsWith: `perf-${suffix}` } } }),
     rateLimitRows: await prisma.rateLimit.count({ where: { key: { startsWith: TEST_IP_PREFIX } } }),
   };
-  console.log("\nRows left by the test:", left);
-  if (Object.values(left).some((n) => n !== 0)) {
+  console.log("\nRows left by the test:", { ...left, ...extra });
+  if (Object.values(extra).some((n) => n !== 0)) {
     failures++;
-    console.log("FAIL  cleanup left rows behind");
+    console.log('FAIL  cleanup left rows behind');
   }
 }
 

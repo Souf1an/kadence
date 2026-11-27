@@ -210,6 +210,15 @@ model RateLimit {
   @@map("rateLimit")
 }
 
+// Our own fixed-window throttle (lib/throttle.ts), used by /api/demo-login: server-side
+// sign-ins bypass Better Auth's rate limiter. `key` never contains a raw IP (HMAC hash only).
+// Hand-written in the migration: RLS enabled, CHECK (count >= 0).
+model ThrottleBucket {
+  key         String   @id
+  count       Int
+  windowStart DateTime @db.Timestamptz(6)
+}
+
 enum StaffRole {
   OWNER
   KITCHEN

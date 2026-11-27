@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import { signIn } from "@/lib/auth-client";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function SignInPage() {
   const t = useTranslations("SignIn");
@@ -32,22 +33,24 @@ export default function SignInPage() {
   }
 
   return (
-    <main className="mx-auto max-w-sm p-6">
-      <div className="mb-6">
+    <main className="mx-auto max-w-md px-4 py-8">
+      <div className="mb-6 flex flex-nowrap items-center gap-2">
         <LanguageSwitcher />
+        <ThemeToggle />
       </div>
-      <h1 className="text-2xl font-bold">{t("title")}</h1>
-      {failed && <p className="mt-3 text-red-600">{t("failed")}</p>}
-      <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-        <input name="email" type="email" dir="ltr" placeholder={t("email")} required
-          className="w-full rounded-md border px-3 py-2" />
-        <input name="password" type="password" dir="ltr" placeholder={t("password")} required
-          className="w-full rounded-md border px-3 py-2" />
-        <button type="submit" disabled={pending}
-          className="w-full rounded-md bg-black px-4 py-2 text-white disabled:opacity-50">
-          {pending ? t("submitting") : t("submit")}
-        </button>
-      </form>
+      <div className="glass p-6">
+        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        {failed && <p role="alert" className="alert alert-error mt-3">{t("failed")}</p>}
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+          <input name="email" type="email" dir="ltr" placeholder={t("email")} aria-label={t("email")} required
+            autoComplete="username" className="input" />
+          <input name="password" type="password" dir="ltr" placeholder={t("password")} aria-label={t("password")} required
+            autoComplete="current-password" className="input" />
+          <button type="submit" disabled={pending} className="btn btn-primary w-full">
+            {pending ? t("submitting") : t("submit")}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }

@@ -25,6 +25,7 @@ import { DEMO_CONFIG, demoPassword, generatorCanProduce, isDemoEmail, withOverri
 import { getCostStats } from "../lib/stats-core";
 import { resolveRange } from "../lib/stats-range";
 import { isValidTableCode } from "../lib/table-code";
+import { purgeTestData } from "./test-cleanup";
 
 let failures = 0;
 let checks = 0;
@@ -128,6 +129,49 @@ function testConfig() {
   check("a short DEMO_PASSWORD is refused with an error naming the variable (value never printed)", named.includes("DEMO_PASSWORD") && !named.includes("Zq7xP"));
 }
 
+// Time invariants of a seeded demo restaurant (asOf given):
+//   - every order created more than 60 minutes before asOf is SERVED;
+//   - every active order (PENDING, PREPARING, READY) is within the 60 minutes before asOf (and not after it);
+//   - the history covers 30 distinct local days and the last one is asOf's local day.
+async function checkTimeInvariants(rid: string, asOf: Date, label: string): Promise<string> {
+  const cutoff = new Date(asOf.getTime() - 3_600_000);
+  const [r] = await prisma.$queryRaw<{ days: number; lastDay: string | null; asOfDay: string; oldActive: number; activeOutside: number }[]>`
+    WITH a AS (SELECT ((${asOf.toISOString()}::timestamptz) AT TIME ZONE 'Africa/Casablanca')::date AS d),
+         o AS (SELECT status, "createdAt", ((("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Casablanca')::date) AS day
+               FROM "Order" WHERE "restaurantId" = ${rid})
+    SELECT (SELECT count(DISTINCT day) FROM o)::int AS days,
+           (SELECT to_char(max(day), 'YYYY-MM-DD') FROM o) AS "lastDay",
+           (SELECT to_char(d, 'YYYY-MM-DD') FROM a) AS "asOfDay",
+           (SELECT count(*) FROM o WHERE status <> 'SERVED' AND "createdAt" < ${cutoff})::int AS "oldActive",
+           (SELECT count(*) FROM o WHERE status IN ('PENDING', 'PREPARING', 'READY')
+              AND ("createdAt" < ${cutoff} OR "createdAt" > ${asOf}))::int AS "activeOutside"`;
+  check(`[${label}] every order older than 60 minutes before asOf is SERVED`, r.oldActive === 0, `${r.oldActive} not served`);
+  check(`[${label}] every active order is within the 60 minutes before asOf`, r.activeOutside === 0, `${r.activeOutside} outside`);
+  check(`[${label}] history covers 30 distinct local days ending on asOf's local day`, r.days === 30 && r.lastDay === r.asOfDay, `${r.days} days, last ${r.lastDay}, asOf day ${r.asOfDay}`);
+  return r.asOfDay;
+}
+
+// The first hour of the local day: the seed keeps active orders on asOf's day (lib/demo-seed.ts).
+// Fixed past local day (2026-10-14, Africa/Casablanca = UTC+0 since 2026-09-20), converted by the DB.
+async function testMidnight(rid: string) {
+  // 00:03: with the OLD seed every active order fell on the previous day (29 days, none today;
+  // reproduced on Nov 27, 2026). 00:15 / 00:59 / 01:00: the times asked for in the review.
+  for (const time of ["00:03", "00:15", "00:59", "01:00"]) {
+    const [{ at }] = await prisma.$queryRaw<{ at: Date }[]>`
+      SELECT (${`2026-10-14 ${time}`}::timestamp AT TIME ZONE 'Africa/Casablanca') AS at`;
+    const r = await resetDemo({ config: cfg, asOf: at });
+    check(`reset with asOf ${time} local: done`, r.status === "done");
+    await checkTimeInvariants(rid, at, `asOf ${time} local`);
+    const t1 = await prisma.order.count({ where: { restaurantId: rid, table: { number: 1 }, OR: [{ status: "PENDING" }, { createdAt: { gt: new Date(at.getTime() - 3_600_000) } }] } });
+    check(`[asOf ${time} local] table 1 has no PENDING and no recent order`, t1 === 0);
+    const integrity = await verifyInventory(prisma, { restaurantId: rid });
+    check(`[asOf ${time} local] ledger integrity holds`, integrity.problems.length === 0, integrity.problems.slice(0, 2).join(" | "));
+  }
+  // Back to "now" for the following sections (they expect history ending today).
+  const back = await resetDemo({ config: cfg });
+  check("reset back to asOf = now: done", back.status === "done");
+}
+
 // ---- 2. Reset: structure, determinism, realtime, locks, a concurrent order ----------------------
 
 async function testReset(normal: { id: string; slug: string; code: string; dish: string }) {
@@ -194,13 +238,7 @@ async function testReset(normal: { id: string; slug: string; code: string; dish:
   const recentT1 = await prisma.order.count({ where: { restaurantId: rid, table: { number: 1 }, createdAt: { gt: new Date(asOf.getTime() - 3_600_000) } } });
   const pendingT1 = await prisma.order.count({ where: { restaurantId: rid, table: { number: 1 }, status: "PENDING" } });
   check("table 1: no order in the 60 minutes before asOf and no PENDING order", recentT1 === 0 && pendingT1 === 0);
-  const [{ days, asOfDay, older }] = await prisma.$queryRaw<{ days: number; asOfDay: string; older: number }[]>`
-    WITH a AS (SELECT ((${asOf.toISOString()}::timestamptz) AT TIME ZONE 'Africa/Casablanca')::date AS d)
-    SELECT (SELECT count(DISTINCT ((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Casablanca')::date) FROM "Order" o WHERE o."restaurantId" = ${rid})::int AS days,
-           (SELECT to_char(d, 'YYYY-MM-DD') FROM a) AS "asOfDay",
-           (SELECT count(*) FROM "Order" o, a WHERE o."restaurantId" = ${rid} AND o.status <> 'SERVED'
-              AND ((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Casablanca')::date < a.d)::int AS older`;
-  check("history covers 30 distinct local days; every order before the local day of asOf is SERVED", days === 30 && older === 0, `${days} ${older}`);
+  const asOfDay = await checkTimeInvariants(rid, asOf, "asOf two days ago");
   const hours = await prisma.$queryRaw<{ h: number; n: number }[]>`
     SELECT EXTRACT(HOUR FROM ((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Casablanca'))::int AS h, count(*)::int AS n
     FROM "Order" o WHERE o."restaurantId" = ${rid} AND o.status = 'SERVED' GROUP BY 1`;
@@ -450,17 +488,8 @@ async function testHttp(rid: string) {
 async function cleanup() {
   const ids = (await prisma.restaurant.findMany({ where: { slug: { in: [...ownSlugs, `demo-b-${sfx}`] } }, select: { id: true } })).map((r) => r.id);
   const emails = [...Object.values(cfg.emails), `og-${sfx}@demo.invalid`, `kg-${sfx}@demo.invalid`, `wg-${sfx}@demo.invalid`, `acc-${sfx}@demo.invalid`, ...normalEmails];
-  await prisma.stockMovement.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.orderItem.deleteMany({ where: { order: { restaurantId: { in: ids } } } });
-  await prisma.order.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.menuItem.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.ingredient.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.category.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.diningTable.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.invitation.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.membership.deleteMany({ where: { restaurantId: { in: ids } } });
-  await prisma.restaurant.deleteMany({ where: { id: { in: ids } } });
-  await prisma.user.deleteMany({ where: { email: { in: emails } } });
+  // Shared robust cleanup (scripts/test-cleanup.ts): dependency order, retries, throws loudly if rows remain.
+  await purgeTestData(prisma, { restaurantIds: ids, userEmails: emails });
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: TEST_IP_PREFIX } } });
   const left = {
     restaurants: await prisma.restaurant.count({ where: { slug: { in: [...ownSlugs, `demo-b-${sfx}`] } } }),
@@ -491,6 +520,7 @@ async function main() {
     const normal = { id: n.id, slug: n.slug, code: nt.code, dish: nd.id };
 
     const rid = await testReset(normal);
+    await testMidnight(rid);
     await testGuardAndChecks(rid);
     await testRestrictions(rid, normal);
     await testHttp(rid);
