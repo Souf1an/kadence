@@ -89,7 +89,9 @@ export async function saveCategory(
     refresh();
     return { ok: true };
   } catch (error) {
-    console.error("saveCategory failed", error);
+    // Name and code only: Prisma/pg messages can contain the submitted names.
+    const e = error as { name?: string; code?: string };
+    console.error("saveCategory failed", { name: e?.name, code: e?.code });
     return fail("SERVER_ERROR");
   }
 }

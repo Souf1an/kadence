@@ -153,6 +153,28 @@ function testSource() {
     json(allowed) === json(["GET /api/auth/get-session", "POST /api/auth/sign-in/email", "POST /api/auth/sign-out"]), json(allowed));
   check("GET and POST both go through isAllowed", (route.match(/isAllowed\(request\)/g) ?? []).length === 2);
   check("no other HTTP method is exported", !/export (async )?function (PUT|PATCH|DELETE)/.test(route));
+
+  // Logging rule, REPO-WIDE (the older scans in test-demo and test-options cover fixed file lists, which
+  // is how two full-error logs slipped through): every console call in app code logs fixed text, or a
+  // template whose values are on an allowlist, optionally followed by exactly { name: e?.name, code: e?.code }.
+  console.log("\n== A. Source: every console call logs only fixed text and { name, code }");
+  const ALLOWED_VALUES = new Set(["label", "input.slug", "table.number", 'tripped.join(",")']);
+  const appFiles = files.filter((f) => /^(lib|app|components|i18n)[\\/]|^proxy\.ts$/.test(relative(ROOT, f)));
+  let calls = 0;
+  for (const f of appFiles) {
+    const src = readFileSync(f, "utf8");
+    for (const m of src.matchAll(/console\.(log|info|warn|error|debug)\(([\s\S]*?)\);/g)) {
+      calls++;
+      const args = m[2].replace(/\s+/g, " ").trim().replace(/,$/, "");
+      // `label`: a parameter that every caller passes as a fixed string (lib/invitations.ts logError,
+      // lib/inventory-run.ts runAsOwner's LABEL constants).
+      const shape = /^("[^"]*"|`[^`]*`|label)( ?, ?\{ name: e\?\.name, code: e\?\.code \})?$/.exec(args);
+      const values = [...(shape?.[1].matchAll(/\$\{([^}]*)\}/g) ?? [])].map((v) => v[1].trim());
+      const ok = Boolean(shape) && values.every((v) => ALLOWED_VALUES.has(v));
+      check(`${relative(ROOT, f).replace(/\\/g, "/")}: console.${m[1]}(${args.slice(0, 70)}${args.length > 70 ? "…" : ""})`, ok);
+    }
+  }
+  check(`console calls found in app code (${calls}; 15 at review time)`, calls >= 15, String(calls));
 }
 
 // ---- B. Rules ------------------------------------------------------------------------------------

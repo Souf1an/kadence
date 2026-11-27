@@ -138,7 +138,9 @@ export async function saveDish(
     refresh();
     return { ok: true };
   } catch (error) {
-    console.error("saveDish failed", error);
+    // Name and code only: Prisma/pg messages can contain the submitted dish text (recipe notes included).
+    const e = error as { name?: string; code?: string };
+    console.error("saveDish failed", { name: e?.name, code: e?.code });
     return fail("SERVER_ERROR");
   }
 }
