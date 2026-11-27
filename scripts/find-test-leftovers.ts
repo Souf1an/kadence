@@ -26,6 +26,7 @@ export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^(demo-n-(owner|new)|invitee|p2028)-${H}@example\\.invalid$`),
   new RegExp(`^authz-owner-${H}@example\\.invalid$`), // test-authz-matrix
   new RegExp(`^probe-(owner-${H}|signup-${H}-[0-9]{1,2})@example\\.invalid$`), // probe-http
+  new RegExp(`^sess-test-(a|b)-${H}@example\\.invalid$`), // test-session-cleanup
   new RegExp(`^(o|k|w|og|kg|wg|acc|po|pk|pw)-${H}@demo\\.invalid$`),
 ];
 const REAL_DEMO = ["owner@demo.invalid", "kitchen@demo.invalid", "waiter@demo.invalid"];
