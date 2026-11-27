@@ -18,10 +18,12 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^rl-test-other-${H}$`), // test-order-limits
   new RegExp(`^demo-[tgnb]-${H}$`), // test-demo (throwaway demo, guard, normal, bootstrap)
   new RegExp(`^(p2028-test|demo-proof)-${H}$`), // one-off investigation scripts (Nov 27, 2026)
+  new RegExp(`^authz-test-(a|b|d)-${H}$`), // test-authz-matrix (restaurants A, B and the demo one)
 ];
 export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^(cost|inv|opt|rec|stats)-(owner|kitchen|waiter)-${H}@example\\.invalid$`),
   new RegExp(`^(demo-n-(owner|new)|invitee|p2028)-${H}@example\\.invalid$`),
+  new RegExp(`^authz-owner-${H}@example\\.invalid$`), // test-authz-matrix
   new RegExp(`^(o|k|w|og|kg|wg|acc|po|pk|pw)-${H}@demo\\.invalid$`),
 ];
 const REAL_DEMO = ["owner@demo.invalid", "kitchen@demo.invalid", "waiter@demo.invalid"];
