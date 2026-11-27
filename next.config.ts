@@ -2,8 +2,29 @@ import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import createNextIntlPlugin from "next-intl/plugin";
 
+// Security headers on every route (pre-launch review F2). The CSP has ONLY frame-ancestors on purpose:
+// a script-src policy would need a nonce or hash for the inline theme script (HANDOFF, CSP rule).
+// HSTS is not set here: Vercel adds it on its own domains and on custom domains (docs, "Encryption").
+const SECURITY_HEADERS = [
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+];
+// Capability URLs (invite token, table code) send no Referer at all. Listed AFTER the global rule: when
+// two rules set the same key, the last one wins (Next.js docs, next.config.js "headers").
+const NO_REFERRER = [{ key: "Referrer-Policy", value: "no-referrer" }];
+const CAPABILITY_PATHS = ["/invite/:path*", "/:locale(en|fr|ar)/invite/:path*", "/r/:path*", "/:locale(en|fr|ar)/r/:path*"];
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  poweredByHeader: false,
+  async headers() {
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      ...CAPABILITY_PATHS.map((source) => ({ source, headers: NO_REFERRER })),
+    ];
+  },
   experimental: {
     agentFeedback: false,
   },
