@@ -361,6 +361,10 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
 
 ---
 
+**Content Security Policy (not set yet).** The app has ONE inline script: the theme initializer in the `<head>` of `app/[locale]/layout.tsx` (`lib/theme.ts`, rendered through `components/inline-script.tsx`), which sets the light/dark theme before the first paint. A strict CSP (`script-src` without `'unsafe-inline'`) BLOCKS it: the page would then flash the default theme and ignore a stored choice. If you add a CSP later, give this script a nonce (Next.js guide "Content Security Policy": a per-request nonce from the proxy, read with `headers()`; note that reading headers makes pages dynamic) or allow its exact SHA-256 hash in `script-src`, and re-run `scripts/test-theme.ts`.
+
+---
+
 ## 8. Vercel Firewall: a loose flood guard for public ordering [Dashboard]
 
 The app already limits orders per table and per restaurant in the database. The firewall adds a **per-IP** guard against floods. Keep it **loose**: every customer in a restaurant shares one public IP.

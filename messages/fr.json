@@ -40,6 +40,11 @@
       "PREPARING": "En préparation",
       "READY": "Prêtes"
     },
+    "status": {
+      "PENDING": "Nouvelle",
+      "PREPARING": "En préparation",
+      "READY": "Prête"
+    },
     "actions": {
       "PENDING": "Lancer la préparation",
       "PREPARING": "Marquer prête",
@@ -78,6 +83,7 @@
     "invitedAs": "Vous êtes invité(e) en tant que {role, select, OWNER {propriétaire} KITCHEN {membre de la cuisine} WAITER {serveur} other {membre du personnel}}.",
     "accountExists": "Un compte existe déjà pour {email}. Connectez-vous avec ce compte, puis rouvrez ce lien.",
     "goSignIn": "Aller à la connexion",
+    "emailLabel": "Votre e-mail de connexion",
     "name": "Votre nom",
     "password": "Mot de passe (8 caractères min.)",
     "confirm": "Répétez le mot de passe",
@@ -533,5 +539,13 @@
     "footerDemo": "Les comptes de démonstration sont partagés et publics, et les données de la démo sont réinitialisées chaque jour. N'entrez aucune donnée personnelle.",
     "legalLink": "Mentions légales",
     "privacyLink": "Politique de confidentialité"
+  },
+  "System": {
+    "notFoundTitle": "Page introuvable",
+    "notFoundBody": "Cette page n'existe pas ou n'est plus disponible.",
+    "backHome": "Retour à l'accueil",
+    "errorTitle": "Une erreur est survenue",
+    "errorBody": "La page n'a pas pu s'afficher. Veuillez réessayer.",
+    "retry": "Réessayer"
   }
 }

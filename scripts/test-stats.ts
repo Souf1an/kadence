@@ -316,10 +316,12 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
   const title = `${restaurant.name} · Stats`;
 
   const owner = await get(path, cookies.OWNER);
-  check("OWNER: 200 with the Stats page", owner.status === 200 && owner.body.includes(title) && !notFound(owner.body), `status ${owner.status}`);
+  // Rendered text carries invisible bidi isolate marks around interpolated values (lib/bidi.ts): strip them before matching text.
+  const noIso = (b: string) => b.replace(/[\u2068\u2069]/g, "");
+  check("OWNER: 200 with the Stats page", owner.status === 200 && noIso(owner.body).includes(title) && !notFound(owner.body), `status ${owner.status}`);
   check("OWNER: default range 7d is aria-current", /aria-current="page"[^>]*>Last 7 days</.test(owner.body) || /href="[^"]*range=7d"[^>]*aria-current="page"/.test(owner.body));
   const bogus = await get(`${path}?range=bogus`, cookies.OWNER);
-  check("OWNER: ?range=bogus falls back (page still renders)", bogus.status === 200 && bogus.body.includes(title));
+  check("OWNER: ?range=bogus falls back (page still renders)", bogus.status === 200 && noIso(bogus.body).includes(title));
   const last = await get(`${path}?range=lastmonth`, cookies.OWNER);
   check("OWNER: ?range=lastmonth marks Last month as current", /aria-current="page"[^>]*>Last month</.test(last.body) || /range=lastmonth"[^>]*aria-current="page"/.test(last.body));
   const codes = await prisma.diningTable.findMany({ where: { restaurantId: restaurant.id }, select: { code: true } });
@@ -327,7 +329,7 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
 
   for (const role of ["KITCHEN", "WAITER"] as const) {
     const r = await get(path, cookies[role]);
-    check(`${role}: not found (no stats data)`, notFound(r.body) && !r.body.includes(title), `status ${r.status}`);
+    check(`${role}: not found (no stats data)`, notFound(r.body) && !noIso(r.body).includes(title), `status ${r.status}`);
     const board = await get(`/en/kitchen/${restaurant.slug}`, cookies[role]);
     check(`${role}: kitchen board has no Stats link`, board.status === 200 && !board.body.includes(`/kitchen/${restaurant.slug}/stats`));
   }
@@ -342,7 +344,7 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
   const anon = await get(path);
   const redirected = (anon.status >= 300 && anon.status < 400 && anon.location.includes("/sign-in")) ||
     /__next-page-redirect[^>]*\/sign-in|NEXT_REDIRECT;[^"]*\/sign-in/.test(anon.body);
-  check("anonymous: redirected to sign-in, no stats data", redirected && !anon.body.includes(title), `status ${anon.status}`);
+  check("anonymous: redirected to sign-in, no stats data", redirected && !noIso(anon.body).includes(title), `status ${anon.status}`);
 }
 
 // ---- 5. Performance sanity: ~5,000 orders --------------------------------------------------

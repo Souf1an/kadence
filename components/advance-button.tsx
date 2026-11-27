@@ -16,7 +16,7 @@ export function AdvanceButton({ slug, orderId, from, label }: Props) {
   return (
     <div className="mt-3">
       <button
-        className="w-full rounded-lg bg-black px-3 py-2 text-white disabled:opacity-50"
+        className="btn btn-primary w-full"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -37,7 +37,7 @@ export function AdvanceButton({ slug, orderId, from, label }: Props) {
         {pending ? "…" : label}
       </button>
       {error && (
-        <p role="alert" className="mt-1 text-sm text-red-600">
+        <p role="alert" className="mt-1 text-sm text-danger">
           {error}
         </p>
       )}

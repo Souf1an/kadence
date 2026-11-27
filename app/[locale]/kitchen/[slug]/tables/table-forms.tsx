@@ -10,15 +10,15 @@ import {
   type TableState,
 } from "@/lib/tables";
 
-const input = "mt-1 w-32 rounded-md border px-3 py-2";
-const button = "rounded-md border px-3 py-1 text-sm disabled:opacity-50";
-const submit = "rounded-md bg-black px-4 py-2 text-white disabled:opacity-50";
+const input = "input mt-1 w-32";
+const button = "btn btn-secondary btn-sm";
+const submit = "btn btn-primary";
 
 function Result({ state }: { state: TableState }) {
   const t = useTranslations("Tables");
   const tErr = useTranslations("Errors");
-  if (state?.ok === false) return <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>;
-  if (state?.ok) return <p className="text-sm text-green-700">{t("saved")}</p>;
+  if (state?.ok === false) return <p role="alert" className="text-sm text-danger">{tErr(state.error)}</p>;
+  if (state?.ok) return <p className="text-sm text-success">{t("saved")}</p>;
   return null;
 }
 
@@ -90,7 +90,7 @@ export function TableActions({ slug, tableId }: { slug: string; tableId: string 
       </div>
 
       {confirming && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm">
+        <div className="alert alert-warning p-3 text-sm text-ink">
           <p>{t("regenerateWarn")}</p>
           <form
             action={(formData) => {

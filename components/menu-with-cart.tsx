@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { isolate } from "@/lib/bidi";
 import { placeOrder } from "@/lib/place-order";
 import { formatPrice } from "@/lib/format";
 import { MAX_NOTE, normalizeNote } from "@/lib/order-note";
@@ -223,7 +224,7 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
           {count > 0 && (
             <div className="border-t bg-surface-solid p-4 shadow-[0_-12px_30px_-20px_var(--shadow-color)]">
               <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-                <span aria-live="polite">{t("cartSummary", { count, total: price(total) })}</span>
+                <span aria-live="polite">{t("cartSummary", { count, total: isolate(price(total)) })}</span>
                 <button
                   className="btn btn-primary shrink-0"
                   aria-haspopup="dialog"

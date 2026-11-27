@@ -68,6 +68,7 @@ export const REQUIRED_TOKENS = [
   "hairline", "highlight", "shadow-color", "ink", "muted", "placeholder", "link", "accent", "accent-hover", "on-accent",
   "secondary", "selected", "on-selected", "input-border", "focus", "success", "warning", "danger", "info",
   "success-bg", "warning-bg", "danger-bg", "info-bg", "scrim", "disabled-bg", "disabled-ink",
+  "status-new-bg", "status-new-ink", "status-prep-bg", "status-prep-ink", "status-ready-bg", "status-ready-ink",
 ];
 
 // Worst-case page backgrounds behind a surface: both gradient stops, and each blob at full strength

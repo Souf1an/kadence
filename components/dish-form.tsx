@@ -33,7 +33,7 @@ export function DishForm({ slug, currency, categories, defaultCategoryId, dish }
     saveDish.bind(null, slug, dish?.id ?? null),
     null,
   );
-  const input = "mt-1 w-full rounded-md border px-3 py-2";
+  const input = "input mt-1";
 
   return (
     <form action={action} className="space-y-3">
@@ -92,13 +92,13 @@ export function DishForm({ slug, currency, categories, defaultCategoryId, dish }
           rows={5}
           maxLength={4000}
           defaultValue={dish?.recipeNotes ?? ""}
-          className={`${input} bg-amber-50`}
+          className={`${input} bg-warning-bg`}
         />
-        <span className="mt-1 block text-xs text-gray-500">{t("recipeHint")}</span>
+        <span className="mt-1 block text-xs text-muted">{t("recipeHint")}</span>
       </label>
 
       <fieldset className="space-y-4">
-        <legend className="text-sm text-gray-500">{t("translationsHint")}</legend>
+        <legend className="text-sm text-muted">{t("translationsHint")}</legend>
         {routing.locales.map((l) => (
           <div key={l} className="space-y-2">
             <label className="block text-sm">
@@ -131,13 +131,13 @@ export function DishForm({ slug, currency, categories, defaultCategoryId, dish }
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-black px-4 py-2 text-white disabled:opacity-50"
+        className="btn btn-primary"
       >
         {pending ? t("saving") : dish ? t("save") : t("addDishSubmit")}
       </button>
 
-      {state?.ok === false && <p className="text-red-600">{tErr(state.error)}</p>}
-      {state?.ok && <p className="text-green-700">{t("saved")}</p>}
+      {state?.ok === false && <p className="text-danger">{tErr(state.error)}</p>}
+      {state?.ok && <p className="text-success">{t("saved")}</p>}
     </form>
   );
 }

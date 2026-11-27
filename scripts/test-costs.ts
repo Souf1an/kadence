@@ -564,11 +564,13 @@ async function testHttp(d: R, users: Record<"owner" | "kitchen" | "waiter", { em
   const markers = [PROBE, "28.00", "222.00"]; // waste names carry PROBE; Pasta estimate 2,800 c and margin 22,200 c
   check("OWNER stats: costs section with the dish estimate (data markers present)",
     owned.status === 200 && owned.body.includes(">Dish profitability (estimate)<") && markers.slice(1).every((m) => owned.body.includes(m)));
+  // Rendered text carries invisible bidi isolate marks around interpolated values (lib/bidi.ts): strip them before matching text.
+  const noIso = (b: string) => b.replace(/[\u2068\u2069]/g, "");
   const inv = await get(`/en/kitchen/${d.slug}/inventory`, cookies.owner);
   // Rendered text only (the message templates with {placeholders} are in every page's payload).
-  check("OWNER inventory: average cost and movement values shown", inv.status === 200 && />Average cost: about [^<{]*\d/.test(inv.body) && /value MAD\s[\d.,]+/.test(inv.body));
+  check("OWNER inventory: average cost and movement values shown", inv.status === 200 && />Average cost: about [^<{]*\d/.test(noIso(inv.body)) && /value MAD\s[\d.,]+/.test(noIso(inv.body)));
   const editor = await get(`/en/kitchen/${d.slug}/menu`, cookies.owner);
-  check("OWNER menu editor: cost per portion and margin shown", editor.status === 200 && /Cost per portion: MAD\s[\d.,]+/.test(editor.body) && /margin at MAD\s[\d.,]+: MAD\s[\d.,]+/.test(editor.body));
+  check("OWNER menu editor: cost per portion and margin shown", editor.status === 200 && /Cost per portion: MAD\s[\d.,]+/.test(noIso(editor.body)) && /margin at MAD\s[\d.,]+: MAD\s[\d.,]+/.test(noIso(editor.body)));
   const table = await prisma.diningTable.findFirstOrThrow({ where: { restaurantId: d.id }, select: { code: true } });
   for (const role of ["kitchen", "waiter", "anonymous"] as const) {
     const cookie = role === "anonymous" ? undefined : cookies[role];

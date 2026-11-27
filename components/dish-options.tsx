@@ -48,15 +48,15 @@ const MAX_NAME = 60;
 
 type Action = (prev: OptionState, formData: FormData) => Promise<OptionState>;
 
-const input = "mt-1 w-full rounded-md border px-3 py-2";
-const button = "rounded-md border px-3 py-1 text-sm disabled:opacity-30 focus-visible:outline-2";
-const primary = "rounded-md bg-black px-4 py-2 text-sm text-white disabled:opacity-50 focus-visible:outline-2";
+const input = "input mt-1";
+const button = "btn btn-secondary btn-sm";
+const primary = "btn btn-primary btn-sm";
 
 function Result({ state }: { state: OptionState }) {
   const tErr = useTranslations("Errors");
   const t = useTranslations("MenuOptions");
-  if (state?.ok === false) return <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>;
-  if (state?.ok) return <p className="text-sm text-green-700">{t("saved")}</p>;
+  if (state?.ok === false) return <p role="alert" className="text-sm text-danger">{tErr(state.error)}</p>;
+  if (state?.ok) return <p className="text-sm text-success">{t("saved")}</p>;
   return null;
 }
 
@@ -77,7 +77,7 @@ function TranslationFields({ prefix, values }: { prefix: string; values?: Record
   const t = useTranslations("MenuOptions");
   return (
     <fieldset className="space-y-2">
-      <legend className="text-xs text-gray-500">{t("translationsHint")}</legend>
+      <legend className="text-xs text-muted">{t("translationsHint")}</legend>
       {routing.locales.map((l) => (
         <label key={l} className="block text-sm">
           {t("translationName", { language: LOCALE_LABELS[l] })}
@@ -177,9 +177,9 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
   return (
     <section className="mt-6 border-t pt-4" aria-labelledby={`options-${dishId}`}>
       <h4 id={`options-${dishId}`} className="text-sm font-semibold">{t("heading")}</h4>
-      <p className="mt-1 text-xs text-gray-500">{t("hint")}</p>
-      <p className="mt-1 text-xs text-gray-500">{t("groupsUsed", { count: groups.length, max: MAX_GROUPS })}</p>
-      {groups.length === 0 && <p className="mt-2 text-sm text-gray-500">{t("noGroups")}</p>}
+      <p className="mt-1 text-xs text-muted">{t("hint")}</p>
+      <p className="mt-1 text-xs text-muted">{t("groupsUsed", { count: groups.length, max: MAX_GROUPS })}</p>
+      {groups.length === 0 && <p className="mt-2 text-sm text-muted">{t("noGroups")}</p>}
 
       <ul className="mt-3 space-y-3">
         {groups.map((g, gi) => {
@@ -189,7 +189,7 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">
                   {g.name}
-                  <span className="ms-2 rounded bg-gray-100 px-2 py-0.5 text-xs">{g.required ? t("required") : t("optional")}</span>
+                  <span className="badge ms-2">{g.required ? t("required") : t("optional")}</span>
                 </p>
                 <div className="flex flex-wrap items-start gap-2">
                   <ActionButton action={moveGroupAction.bind(null, slug, g.id, "up")} label={t("moveUp")} disabled={gi === 0}>↑</ActionButton>
@@ -197,26 +197,26 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
                   <ActionButton action={deleteGroupAction.bind(null, slug, g.id)}>{t("deleteGroup")}</ActionButton>
                 </div>
               </div>
-              {blocked && <p role="status" className="mt-2 rounded-md bg-amber-50 p-2 text-xs text-amber-900">{t("blockedWarning")}</p>}
+              {blocked && <p role="status" className="alert alert-warning mt-2 p-2 text-xs">{t("blockedWarning")}</p>}
 
               <details className="mt-2">
-                <summary className="cursor-pointer text-sm underline">{t("editGroup")}</summary>
+                <summary className="link cursor-pointer text-sm">{t("editGroup")}</summary>
                 <div className="mt-3">
                   <GroupForm slug={slug} dishId={dishId} currency={currency} group={g} />
                 </div>
               </details>
 
-              <p className="mt-3 text-xs text-gray-500">{t("choicesUsed", { count: g.choices.length, max: MAX_CHOICES })}</p>
+              <p className="mt-3 text-xs text-muted">{t("choicesUsed", { count: g.choices.length, max: MAX_CHOICES })}</p>
               <ul className="mt-2 space-y-2">
                 {g.choices.map((c, ci) => (
-                  <li key={c.id} className="rounded-md bg-gray-50 p-2">
+                  <li key={c.id} className="surface p-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm">
                         {c.name}
-                        <span className="ms-2 text-gray-600" dir="ltr">
+                        <span className="ms-2 text-muted" dir="ltr">
                           {c.priceDelta > 0 ? `+${formatPrice(c.priceDelta, currency, locale)}` : t("noExtra")}
                         </span>
-                        {!c.isAvailable && <span className="ms-2 rounded bg-gray-200 px-2 py-0.5 text-xs">{t("soldOut")}</span>}
+                        {!c.isAvailable && <span className="badge ms-2">{t("soldOut")}</span>}
                         <OutOfStockBadge names={c.short} />
                       </p>
                       <div className="flex flex-wrap items-start gap-2">
@@ -229,13 +229,13 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
                       </div>
                     </div>
                     <details className="mt-2">
-                      <summary className="cursor-pointer text-xs underline">{t("editChoice")}</summary>
+                      <summary className="link text-xs">{t("editChoice")}</summary>
                       <div className="mt-2">
                         <ChoiceForm slug={slug} groupId={g.id} currency={currency} choice={c} />
                       </div>
                     </details>
                     <details className="mt-2">
-                      <summary className="cursor-pointer text-xs underline">
+                      <summary className="link text-xs">
                         {tRecipes("choiceHeading")} ({c.recipe.length})
                       </summary>
                       <div className="mt-2">
@@ -248,7 +248,7 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
 
               {g.choices.length < MAX_CHOICES && (
                 <details className="mt-2">
-                  <summary className="cursor-pointer text-sm underline">{t("addChoice")}</summary>
+                  <summary className="link cursor-pointer text-sm">{t("addChoice")}</summary>
                   <div className="mt-2">
                     <ChoiceForm slug={slug} groupId={g.id} currency={currency} />
                   </div>
@@ -261,7 +261,7 @@ export function DishOptions({ slug, dishId, currency, groups, ingredients }: { s
 
       {groups.length < MAX_GROUPS && (
         <details className="mt-3">
-          <summary className="cursor-pointer text-sm underline">{t("addGroup")}</summary>
+          <summary className="link cursor-pointer text-sm">{t("addGroup")}</summary>
           <div className="mt-3">
             <GroupForm slug={slug} dishId={dishId} currency={currency} />
           </div>

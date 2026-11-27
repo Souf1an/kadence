@@ -21,21 +21,21 @@ export function InviteForm({ slug }: { slug: string }) {
         required
         dir="ltr"
         placeholder={t("email")}
-        className="w-full rounded-md border px-3 py-2"
+        className="input"
       />
-      <select name="role" className="w-full rounded-md border px-3 py-2">
+      <select name="role" className="input">
         <option value="KITCHEN">{tRoles("KITCHEN")}</option>
         <option value="WAITER">{tRoles("WAITER")}</option>
       </select>
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-black px-4 py-2 text-white disabled:opacity-50"
+        className="btn btn-primary"
       >
         {pending ? t("creating") : t("createInvite")}
       </button>
 
-      {state?.ok === false && <p className="text-red-600">{tErr(state.error)}</p>}
+      {state?.ok === false && <p className="text-danger">{tErr(state.error)}</p>}
 
       {state?.ok && (
         <div className="space-y-2 rounded-md border p-3">

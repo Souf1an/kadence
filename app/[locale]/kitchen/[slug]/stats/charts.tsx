@@ -35,17 +35,19 @@ export function BarChart({
   const every = Math.max(1, Math.ceil(bars.length / maxLabels));
 
   return (
-    <figure className="rounded-xl border p-4">
+    <figure className="surface min-w-0 p-4">
       <figcaption className="font-semibold">{title}</figcaption>
-      <div dir="ltr" className="mt-3">
-        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full">
+      {/* Never drawn narrower than the viewBox (640 px), so the 11 px axis labels stay readable; on a
+          phone the chart scrolls sideways INSIDE its card (keyboard-focusable), the page does not. */}
+      <div dir="ltr" className="mt-3 overflow-x-auto" tabIndex={0}>
+        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[40rem]">
           {/* top reference line with the maximum value */}
-          <line x1={PAD_X} x2={W - PAD_X} y1={PAD_TOP} y2={PAD_TOP} className="stroke-gray-200" strokeDasharray="4 4" />
-          <text x={PAD_X} y={PAD_TOP - 5} fontSize="11" className="fill-gray-500">
+          <line x1={PAD_X} x2={W - PAD_X} y1={PAD_TOP} y2={PAD_TOP} className="stroke-hairline" strokeDasharray="4 4" />
+          <text x={PAD_X} y={PAD_TOP - 5} fontSize="11" className="fill-muted">
             {maxDisplay}
           </text>
           {/* baseline */}
-          <line x1={PAD_X} x2={W - PAD_X} y1={H - PAD_BOTTOM} y2={H - PAD_BOTTOM} className="stroke-gray-300" />
+          <line x1={PAD_X} x2={W - PAD_X} y1={H - PAD_BOTTOM} y2={H - PAD_BOTTOM} className="stroke-input-border" />
           {bars.map((b, i) => {
             const h = max > 0 ? (b.value / max) * plotH : 0;
             const x = PAD_X + i * slot + (slot - barWidth) / 2;
@@ -57,17 +59,19 @@ export function BarChart({
                   width={barWidth}
                   height={h}
                   rx={2}
-                  className="fill-gray-800"
+                  className="fill-link"
                 >
                   <title>{`${b.label}: ${b.display}`}</title>
                 </rect>
                 {i % every === 0 && (
+                  // The first and last labels are anchored to the plot edges so long labels (dates)
+                  // are not clipped by the SVG viewBox.
                   <text
-                    x={PAD_X + i * slot + slot / 2}
+                    x={i === 0 ? PAD_X : i === bars.length - 1 ? W - PAD_X : PAD_X + i * slot + slot / 2}
                     y={H - PAD_BOTTOM + 16}
                     fontSize="11"
-                    textAnchor="middle"
-                    className="fill-gray-500"
+                    textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"}
+                    className="fill-muted"
                   >
                     {b.label}
                   </text>

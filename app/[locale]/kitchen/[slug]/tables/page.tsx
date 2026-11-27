@@ -6,7 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 import { getAppUrl } from "@/lib/app-url";
 import { tableUrl } from "@/lib/qr";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { StaffTools } from "@/components/staff-tools";
+import { isolate } from "@/lib/bidi";
 import { AddTableForm, AddTablesForm, TableActions } from "./table-forms";
 import { DemoBanner } from "@/components/demo-banner";
 
@@ -16,7 +17,7 @@ export default async function TablesPage({ params }: { params: Params }) {
   const t = await getTranslations("Tables");
   return (
     <main className="mx-auto max-w-2xl p-6">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Tables params={params} />
       </Suspense>
     </main>
@@ -41,36 +42,36 @@ async function Tables({ params }: { params: Params }) {
   return (
     <>
       <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
-        <div className="flex items-center gap-3 text-sm">
-          <LanguageSwitcher />
-          <Link href={`/kitchen/${slug}`} className="underline">
+      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Link href={`/kitchen/${slug}`} className="link inline-flex min-h-11 items-center">
             {t("back")}
           </Link>
+          <StaffTools />
         </div>
-      </div>
+      </header>
 
       {tables.length > 0 && (
         <p className="mt-4 text-sm">
-          <Link href={`/kitchen/${slug}/tables/print`} className="underline">
+          <Link href={`/kitchen/${slug}/tables/print`} className="btn btn-secondary btn-sm">
             {t("printLink")}
           </Link>
         </p>
       )}
 
       <section className="mt-6">
-        {tables.length === 0 && <p className="text-gray-500">{t("empty")}</p>}
+        {tables.length === 0 && <p className="text-muted">{t("empty")}</p>}
         <ul className="space-y-3">
           {tables.map((table) => (
-            <li key={table.id} className="rounded-xl border p-4">
+            <li key={table.id} className="surface p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="font-medium">{t("tableLabel", { number: table.number })}</p>
                 <a
                   href={tableUrl(baseUrl, slug, table.code)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-sm underline"
+                  className="link inline-flex min-h-11 items-center text-sm"
                 >
                   {t("openLink")}
                 </a>
@@ -84,13 +85,13 @@ async function Tables({ params }: { params: Params }) {
       </section>
 
       <section className="mt-8 grid gap-6 sm:grid-cols-2">
-        <div>
+        <div className="glass p-4">
           <h2 className="font-semibold">{t("addHeading")}</h2>
           <div className="mt-3">
             <AddTableForm slug={slug} />
           </div>
         </div>
-        <div>
+        <div className="glass p-4">
           <h2 className="font-semibold">{t("bulkHeading")}</h2>
           <div className="mt-3">
             <AddTablesForm slug={slug} />

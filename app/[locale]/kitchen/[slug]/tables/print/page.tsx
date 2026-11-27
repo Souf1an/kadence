@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { StaffTools } from "@/components/staff-tools";
+import { isolate } from "@/lib/bidi";
 import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
@@ -21,7 +23,7 @@ export default async function PrintPage({ params }: { params: Params }) {
   const t = await getTranslations("Tables");
   return (
     <main className="mx-auto max-w-4xl p-6 print:max-w-none print:p-0">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Sheet params={params} />
       </Suspense>
     </main>
@@ -45,26 +47,27 @@ async function Sheet({ params }: { params: Params }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
-        <div className="flex items-center gap-3 text-sm">
-          <Link href={`/kitchen/${slug}/tables`} className="underline">
+      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3 print:hidden">
+        <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Link href={`/kitchen/${slug}/tables`} className="link inline-flex min-h-11 items-center">
             {t("back")}
           </Link>
           <PrintButton />
+          <StaffTools />
         </div>
-      </div>
+      </header>
 
       {!isPublic && (
         <p
           role="alert"
-          className="mt-4 rounded-lg border-2 border-red-600 bg-red-50 p-4 font-medium text-red-800 print:hidden"
+          className="alert alert-error mt-4 border-2 p-4 font-medium print:hidden"
         >
           {t("localWarning", { url: baseUrl })}
         </p>
       )}
 
-      {tables.length === 0 && <p className="mt-6 text-gray-500 print:hidden">{t("empty")}</p>}
+      {tables.length === 0 && <p className="mt-6 text-muted print:hidden">{t("empty")}</p>}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 print:mt-0 print:grid-cols-2 print:gap-[4mm]">
         {tables.map((table) => {
@@ -73,7 +76,7 @@ async function Sheet({ params }: { params: Params }) {
           return (
             <article
               key={table.id}
-              className="flex break-inside-avoid flex-col items-center justify-center rounded-xl border p-4 text-center print:h-[88mm] print:rounded-none print:p-[4mm]"
+              className="qr-card flex break-inside-avoid flex-col items-center justify-center rounded-xl border p-4 text-center print:h-[88mm] print:rounded-none print:p-[4mm]"
             >
               <svg
                 viewBox={`0 0 ${qr.size} ${qr.size}`}
@@ -94,7 +97,7 @@ async function Sheet({ params }: { params: Params }) {
                   </p>
                 ))}
               </div>
-              <p dir="ltr" className="mt-1 break-all text-[9px] text-gray-500">
+              <p dir="ltr" className="mt-1 break-all text-[9px]">
                 {url}
               </p>
             </article>

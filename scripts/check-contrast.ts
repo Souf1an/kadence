@@ -55,6 +55,12 @@ pairs.push({ kind: "text", fg: "on-selected", on: "selected segment", layers: ["
 // Disabled buttons: desaturated but LEGIBLE (we hold the label to 4.5:1 even though WCAG exempts
 // disabled controls), and the dashed border still visible against the card or dialog.
 pairs.push({ kind: "text", fg: "disabled-ink", on: "disabled button", layers: ["disabled-bg"] });
+// Kitchen status badges (column headers on the page; order cards on the dense surface, on glass in the header).
+for (const parent of ["page", "surface", "surface in glass-1", "glass-1"]) {
+  pairs.push({ kind: "text", fg: "status-new-ink", on: `status New on ${parent}`, layers: [...STACKS[parent], "status-new-bg"] });
+  pairs.push({ kind: "text", fg: "status-prep-ink", on: `status Preparing on ${parent}`, layers: [...STACKS[parent], "status-prep-bg"] });
+  pairs.push({ kind: "text", fg: "status-ready-ink", on: `status Ready on ${parent}`, layers: [...STACKS[parent], "status-ready-bg"] });
+}
 ui("input-border", "glass-1", "glass-2 (dialog)");
 text("ink", "field in glass-1"); // secondary button = field fill
 // Non-text UI.

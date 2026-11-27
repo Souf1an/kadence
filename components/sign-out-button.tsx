@@ -9,7 +9,7 @@ export function SignOutButton() {
   const router = useRouter();
   return (
     <button
-      className="rounded-md border px-3 py-1"
+      className="btn btn-secondary btn-sm"
       onClick={async () => {
         await signOut();
         router.push("/sign-in");

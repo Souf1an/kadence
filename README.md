@@ -129,7 +129,7 @@ Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4 
 | `npm run check:demo` | read-only: the demo restaurant is as expected |
 | `npm run demo:seed` | resets the demo restaurant now (`-- --dry-run` writes nothing) |
 | `npm run check:contrast` | WCAG contrast of every design-token pair in both themes, glass surfaces blended over the worst-case background |
-| `npm run check:styles` | no hard-coded colors in the files that use the design system |
+| `npm run check:styles` | no hard-coded colors in any page or component (app/ and components/; only the QR fills are allowed) |
 | `npx tsx scripts/test-theme.ts` | contrast math, token parser, theme head script (add `scripts/with-server.ts` for the served-HTML checks) |
 | `npm run smoke` | read-only HTTP checks against a running deployment (`BASE_URL` required) |
 | `npx tsx --env-file=.env scripts/test-<name>.ts` | database-level tests: `test-order-limits`, `test-tables`, `test-stats`, `test-format`, `test-inventory`, `test-options`, `test-recipes`, `test-costs`, `test-demo`, `test-landing` (throwaway data, cleaned up) |

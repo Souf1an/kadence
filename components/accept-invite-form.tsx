@@ -35,19 +35,27 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
     router.push(res.error ? "/sign-in" : `/kitchen/${result.slug}`);
   }
 
-  const field = "w-full rounded-md border px-3 py-2";
+  const field = "input";
 
   return (
     <form onSubmit={handleSubmit} className="mt-6 space-y-3">
-      <input value={email} readOnly dir="ltr" className={`${field} bg-gray-100`} />
+      {/* The invited email is SHOWN, not submitted: the server always takes it from the invitation
+          (security invariant: never from the form). A display block instead of a read-only input, so
+          the full address wraps (overflow-wrap: anywhere) and stays selectable in both directions. */}
+      <div className="surface px-3 py-2">
+        <p className="text-xs text-muted">{t("emailLabel")}</p>
+        <bdi dir="ltr" className="block select-text wrap-anywhere text-ink">
+          {email}
+        </bdi>
+      </div>
       <input name="name" placeholder={t("name")} required className={field} />
       <input name="password" type="password" placeholder={t("password")} required minLength={8} className={field} />
       <input name="confirm" type="password" placeholder={t("confirm")} required minLength={8} className={field} />
-      {error && <p className="text-red-600">{tErr(error)}</p>}
+      {error && <p className="text-danger">{tErr(error)}</p>}
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded-md bg-black px-4 py-2 text-white disabled:opacity-50"
+        className="btn btn-primary w-full"
       >
         {pending ? t("submitting") : t("submit")}
       </button>

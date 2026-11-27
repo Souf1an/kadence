@@ -61,6 +61,14 @@
   --l-scrim: rgb(42 29 20 / 0.45);
   --l-disabled-bg: #e2d4c0; /* disabled buttons: desaturated, label still legible */
   --l-disabled-ink: #4f3f31;
+  /* Kitchen order status (text + icon + color, deliberately different LIGHTNESS):
+     New = solid tomato (darkest), Preparing = solid saffron (middle), Ready = olive tint (lightest). */
+  --l-status-new-bg: #b8361f;
+  --l-status-new-ink: #fff8ef;
+  --l-status-prep-bg: #e9a23b;
+  --l-status-prep-ink: #2a1d14;
+  --l-status-ready-bg: rgb(95 138 69 / 0.2);
+  --l-status-ready-ink: #2f511f;
 
   /* dark: warm near-black with deep chili, saffron and olive blobs */
   --d-bg-top: #17120e;
@@ -99,6 +107,13 @@
   --d-scrim: rgb(0 0 0 / 0.62);
   --d-disabled-bg: #3a3129;
   --d-disabled-ink: #d6c4ae;
+  /* Dark: New = solid tomato (middle), Preparing = solid saffron (brightest), Ready = olive tint (darkest). */
+  --d-status-new-bg: #ef6a52;
+  --d-status-new-ink: #1a0d08;
+  --d-status-prep-bg: #f2b65a;
+  --d-status-prep-ink: #1a120b;
+  --d-status-ready-bg: rgb(95 138 69 / 0.3);
+  --d-status-ready-ink: #bfe0a3;
 
   /* theme-independent */
   --radius-sm: 0.625rem;
@@ -151,6 +166,12 @@
   --scrim: var(--l-scrim);
   --disabled-bg: var(--l-disabled-bg);
   --disabled-ink: var(--l-disabled-ink);
+  --status-new-bg: var(--l-status-new-bg);
+  --status-new-ink: var(--l-status-new-ink);
+  --status-prep-bg: var(--l-status-prep-bg);
+  --status-prep-ink: var(--l-status-prep-ink);
+  --status-ready-bg: var(--l-status-ready-bg);
+  --status-ready-ink: var(--l-status-ready-ink);
 }
 
 /* ---- dark (set by the head script) ---- */
@@ -192,6 +213,12 @@
   --scrim: var(--d-scrim);
   --disabled-bg: var(--d-disabled-bg);
   --disabled-ink: var(--d-disabled-ink);
+  --status-new-bg: var(--d-status-new-bg);
+  --status-new-ink: var(--d-status-new-ink);
+  --status-prep-bg: var(--d-status-prep-bg);
+  --status-prep-ink: var(--d-status-prep-ink);
+  --status-ready-bg: var(--d-status-ready-bg);
+  --status-ready-ink: var(--d-status-ready-ink);
 }
 
 /* ---- no-JS fallback: no data-theme on <html> and the OS is dark ---- */
@@ -234,6 +261,12 @@
     --scrim: var(--d-scrim);
     --disabled-bg: var(--d-disabled-bg);
     --disabled-ink: var(--d-disabled-ink);
+    --status-new-bg: var(--d-status-new-bg);
+    --status-new-ink: var(--d-status-new-ink);
+    --status-prep-bg: var(--d-status-prep-bg);
+    --status-prep-ink: var(--d-status-prep-ink);
+    --status-ready-bg: var(--d-status-ready-bg);
+    --status-ready-ink: var(--d-status-ready-ink);
   }
 }
 
@@ -256,6 +289,12 @@
   --color-input-border: var(--input-border);
   --color-focus: var(--focus);
   --color-page: var(--bg-bottom);
+  --color-success-bg: var(--success-bg);
+  --color-warning-bg: var(--warning-bg);
+  --color-danger-bg: var(--danger-bg);
+  --color-info-bg: var(--info-bg);
+  --color-selected: var(--selected);
+  --color-on-selected: var(--on-selected);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -296,21 +335,19 @@
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
+  /* Every <details> summary: a 44 px target that keeps its native disclosure triangle (no flex). */
+  details > summary {
+    cursor: pointer;
+    padding-block: 0.625rem;
+  }
 }
 
-/* Pinned-light subtree (kitchen, owner and invite pages until Phase 2): fills the viewport with its
-   own background and text color; the html background follows so overscroll shows no dark edge. */
-.theme-pin {
-  min-height: 100dvh;
-  background-color: var(--bg-bottom);
-  color: var(--ink);
-}
-html:has(.theme-pin) {
-  background-color: var(--l-bg-bottom);
-  color-scheme: light;
-}
-html:has(.theme-pin) .page-backdrop {
-  display: none;
+/* Printed-QR cards (tables/print): ALWAYS black on solid white, in both themes, like every QR code.
+   Explicit colors on purpose (never tokens): a QR must keep its contrast and quiet zone. */
+.qr-card {
+  background-color: #ffffff;
+  color: #000000;
+  border-color: #d6d6d6;
 }
 
 /* ---- Page background: layered gradient + a few soft color blobs (CSS only, fixed, no animation) ---- */
@@ -434,6 +471,11 @@ html:has(.theme-pin) .page-backdrop {
     border-color: var(--danger);
     color: var(--danger);
   }
+  /* The selected option of a group of links (stats range picker): strong fill + aria-current, not color alone. */
+  .btn-selected {
+    background-color: var(--selected);
+    color: var(--on-selected);
+  }
   .btn-sm {
     min-height: 2.75rem;
     padding: 0.375rem 0.875rem;
@@ -478,6 +520,21 @@ html:has(.theme-pin) .page-backdrop {
   .badge-danger {
     background-color: var(--danger-bg);
     color: var(--danger);
+  }
+  /* Kitchen order status: never color alone (the badge always has its text and an icon). */
+  .badge-new {
+    background-color: var(--status-new-bg);
+    border-color: transparent;
+    color: var(--status-new-ink);
+  }
+  .badge-prep {
+    background-color: var(--status-prep-bg);
+    border-color: transparent;
+    color: var(--status-prep-ink);
+  }
+  .badge-ready {
+    background-color: var(--status-ready-bg);
+    color: var(--status-ready-ink);
   }
   .badge-info {
     background-color: var(--info-bg);
@@ -567,11 +624,6 @@ html:has(.theme-pin) .page-backdrop {
 
   /* <details> disclosure. */
   .disclosure > summary {
-    cursor: pointer;
-    min-height: 2.75rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
     font-weight: 600;
   }
 

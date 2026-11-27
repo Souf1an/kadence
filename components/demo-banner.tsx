@@ -6,7 +6,7 @@ export async function DemoBanner({ isDemo }: { isDemo: boolean }) {
   if (!isDemo) return null;
   const t = await getTranslations("Demo");
   return (
-    <div role="note" className="mb-4 rounded-lg border border-sky-300 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+    <div role="note" className="alert alert-info mb-4 border-hairline text-sm text-ink">
       <p className="font-semibold">{t("bannerTitle")}</p>
       <p className="mt-1">{t("bannerBody")}</p>
     </div>

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
+import { isolate } from "@/lib/bidi";
 import { formatPrice } from "@/lib/format";
 import { deleteCategory, moveCategory } from "@/lib/menu-categories";
 import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
@@ -14,7 +15,7 @@ import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/rec
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 import { loadStockDetails } from "@/lib/stock-availability";
 import { toSafeNumber } from "@/lib/stats-core";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { StaffTools } from "@/components/staff-tools";
 import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
@@ -23,7 +24,7 @@ export default async function MenuEditorPage({ params }: { params: Params }) {
   const t = await getTranslations("MenuEditor");
   return (
     <main className="mx-auto max-w-2xl p-6">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <MenuEditor params={params} />
       </Suspense>
     </main>
@@ -99,34 +100,34 @@ async function MenuEditor({ params }: { params: Params }) {
   };
 
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
-  const button = "rounded-md border px-3 py-1 text-sm disabled:opacity-30";
+  const button = "btn btn-secondary btn-sm";
 
   return (
     <>
       <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <h1 className="text-2xl font-bold">
-          {t("title", { restaurant: staff.restaurant.name })}
+          {t("title", { restaurant: isolate(staff.restaurant.name) })}
         </h1>
-        <div className="flex items-center gap-3 text-sm">
-          <LanguageSwitcher />
-          <Link href={`/kitchen/${slug}`} className="underline">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Link href={`/kitchen/${slug}`} className="link inline-flex min-h-11 items-center">
             {t("back")}
           </Link>
+          <StaffTools />
         </div>
-      </div>
+      </header>
 
       <section className="mt-8">
         <h2 className="font-semibold">{t("categories")}</h2>
-        {categories.length === 0 && <p className="mt-3 text-gray-500">{t("empty")}</p>}
+        {categories.length === 0 && <p className="mt-3 text-muted">{t("empty")}</p>}
 
         <ul className="mt-3 space-y-4">
           {categories.map((c, index) => (
-            <li key={c.id} className="rounded-xl border p-4">
+            <li key={c.id} className="glass p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="font-medium">{c.name}</p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-muted">
                     {t("itemCount", { count: c.items.length })}
                   </p>
                 </div>
@@ -154,7 +155,7 @@ async function MenuEditor({ params }: { params: Params }) {
               </div>
 
               <details className="mt-3">
-                <summary className="cursor-pointer text-sm underline">{t("edit")}</summary>
+                <summary className="link cursor-pointer text-sm">{t("edit")}</summary>
                 <div className="mt-3">
                   <CategoryForm
                     slug={slug}
@@ -172,24 +173,24 @@ async function MenuEditor({ params }: { params: Params }) {
               <div className="mt-5 border-t pt-4">
                 <h3 className="text-sm font-semibold">{t("dishes")}</h3>
                 {c.items.length === 0 && (
-                  <p className="mt-2 text-sm text-gray-500">{t("noDishes")}</p>
+                  <p className="mt-2 text-sm text-muted">{t("noDishes")}</p>
                 )}
 
                 <ul className="mt-2 space-y-3">
                   {c.items.map((item, i) => (
-                    <li key={item.id} className="rounded-lg border p-3">
+                    <li key={item.id} className="surface p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="font-medium">
                             {item.name}
                             {!item.isAvailable && (
-                              <span className="ms-2 rounded bg-gray-200 px-2 py-0.5 text-xs">
+                              <span className="badge ms-2">
                                 {t("soldOut")}
                               </span>
                             )}
                             <OutOfStockBadge names={shortNames(stock.dishShort[item.id])} />
                           </p>
-                          <p className="text-sm text-gray-500">
+                          <p className="text-sm text-muted">
                             {formatPrice(item.price, currency, locale)}
                           </p>
                         </div>
@@ -220,7 +221,7 @@ async function MenuEditor({ params }: { params: Params }) {
                       </div>
 
                       <details className="mt-3">
-                        <summary className="cursor-pointer text-sm underline">{t("edit")}</summary>
+                        <summary className="link cursor-pointer text-sm">{t("edit")}</summary>
                         <div className="mt-3">
                           <DishForm
                             slug={slug}
@@ -267,7 +268,7 @@ async function MenuEditor({ params }: { params: Params }) {
                             ingredients={activeIngredients}
                           />
                           <details className="mt-6 border-t pt-4">
-                            <summary className="cursor-pointer text-sm font-semibold">
+                            <summary className="text-sm font-semibold">
                               {tRecipes("dishHeading")} ({item.recipeLines.length})
                             </summary>
                             <div className="mt-3">
@@ -288,7 +289,7 @@ async function MenuEditor({ params }: { params: Params }) {
                 </ul>
 
                 <details className="mt-3">
-                  <summary className="cursor-pointer text-sm underline">{t("addDish")}</summary>
+                  <summary className="link cursor-pointer text-sm">{t("addDish")}</summary>
                   <div className="mt-3">
                     <DishForm
                       slug={slug}
@@ -304,7 +305,7 @@ async function MenuEditor({ params }: { params: Params }) {
         </ul>
       </section>
 
-      <section className="mt-8">
+      <section className="glass mt-8 p-4">
         <h2 className="font-semibold">{t("addHeading")}</h2>
         <div className="mt-3">
           <CategoryForm slug={slug} />

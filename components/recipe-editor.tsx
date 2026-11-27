@@ -6,6 +6,7 @@
 // ingredient names and quantities are fine here (never on public pages).
 import { useActionState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { isolate } from "@/lib/bidi";
 import { formatQuantity, quantityToInput, type DisplayUnit } from "@/lib/inventory-units";
 import { formatPrice, formatShare } from "@/lib/format";
 import {
@@ -30,13 +31,13 @@ export type RecipeCost =
 // Mirrors lib/recipes-core.ts (the server enforces them).
 const MAX_LINES = { dish: 30, choice: 10 } as const;
 
-const input = "w-28 rounded-md border px-2 py-1 text-sm";
-const button = "rounded-md border px-2 py-1 text-xs disabled:opacity-30 focus-visible:outline-2";
+const input = "input w-28 text-sm";
+const button = "btn btn-secondary btn-sm";
 
 function ErrorText({ state }: { state: RecipeState }) {
   const tErr = useTranslations("Errors");
   if (state?.ok !== false) return null;
-  return <p role="alert" className="text-xs text-red-600">{tErr(state.error)}</p>;
+  return <p role="alert" className="text-xs text-danger">{tErr(state.error)}</p>;
 }
 
 function QuantityForm({ slug, kind, line }: { slug: string; kind: Target["kind"]; line: RecipeLineView }) {
@@ -56,7 +57,7 @@ function QuantityForm({ slug, kind, line }: { slug: string; kind: Target["kind"]
         defaultValue={quantityToInput(line.quantity, line.displayUnit)}
         className={input}
       />
-      <span className="text-xs text-gray-600">{tInv(`units.${line.displayUnit}`)}</span>
+      <span className="text-xs text-muted">{tInv(`units.${line.displayUnit}`)}</span>
       <button disabled={pending} className={button}>{t("save")}</button>
       <ErrorText state={state} />
     </form>
@@ -80,7 +81,7 @@ function AddForm({ slug, target, ingredients }: { slug: string; target: Target; 
   const tInv = useTranslations("Inventory");
   const action = (target.kind === "dish" ? addDishRecipeLineAction : addChoiceRecipeLineAction).bind(null, slug, target.id);
   const [state, formAction, pending] = useActionState<RecipeState, FormData>(action, null);
-  if (ingredients.length === 0) return <p className="text-xs text-gray-500">{t("noIngredients")}</p>;
+  if (ingredients.length === 0) return <p className="text-xs text-muted">{t("noIngredients")}</p>;
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2">
       <label className="block text-xs">
@@ -108,7 +109,7 @@ export function OutOfStockBadge({ names }: { names: string[] }) {
   const t = useTranslations("Recipes");
   if (names.length === 0) return null;
   return (
-    <span role="status" className="ms-2 inline-block rounded bg-red-100 px-2 py-0.5 text-xs text-red-800">
+    <span role="status" className="badge badge-danger ms-2">
       {t("outOfStock", { names: names.join(", ") })}
     </span>
   );
@@ -137,12 +138,12 @@ export function RecipeEditor({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-gray-500">{target.kind === "dish" ? t("dishHint") : t("choiceHint")}</p>
+      <p className="text-xs text-muted">{target.kind === "dish" ? t("dishHint") : t("choiceHint")}</p>
       <CostLine kind={target.kind} cost={cost} currency={currency} locale={locale} />
-      {lines.length === 0 && <p className="text-xs text-gray-500">{t("empty")}</p>}
+      {lines.length === 0 && <p className="text-xs text-muted">{t("empty")}</p>}
       <ul className="space-y-2">
         {lines.map((l) => (
-          <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-gray-50 p-2">
+          <li key={l.id} className="surface flex flex-wrap items-center justify-between gap-2 p-2">
             <span className="text-sm">
               {l.name}: <span dir="ltr">{formatQuantity(l.quantity, l.displayUnit, locale)} {tInv(`units.${l.displayUnit}`)}</span>
             </span>
@@ -153,7 +154,7 @@ export function RecipeEditor({
           </li>
         ))}
       </ul>
-      <p className="text-xs text-gray-500">{t("linesUsed", { count: lines.length, max })}</p>
+      <p className="text-xs text-muted">{t("linesUsed", { count: lines.length, max })}</p>
       {lines.length < max && <AddForm slug={slug} target={target} ingredients={ingredients.filter((i) => !used.has(i.id))} />}
     </div>
   );
@@ -163,18 +164,20 @@ function CostLine({ kind, cost, currency, locale }: { kind: Target["kind"]; cost
   const t = useTranslations("Recipes");
   if (cost.kind === "empty") return null;
   if (cost.kind === "unknown") {
-    return <p className="rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">{t("costUnknown", { names: cost.names.join(", ") })}</p>;
+    return <p className="alert alert-warning px-2 py-1 text-xs">{t("costUnknown", { names: cost.names.join(", ") })}</p>;
   }
   const money = (c: number) => formatPrice(c, currency, locale);
   if (kind === "choice" || cost.priceCentimes === undefined) {
-    return <p className="text-xs text-gray-700">{t("extraCost", { cost: money(cost.costCentimes) })}</p>;
+    return <p className="text-xs text-ink">{t("extraCost", { cost: money(cost.costCentimes) })}</p>;
   }
   const margin = cost.priceCentimes - cost.costCentimes;
   return (
-    <p className="text-xs text-gray-700">
-      {t("costPerPortion", { cost: money(cost.costCentimes) })} ·{" "}
-      {t("marginVsPrice", { price: money(cost.priceCentimes), margin: money(margin) })}{" "}
-      {cost.priceCentimes > 0 && <span dir="ltr">({formatShare(margin / cost.priceCentimes, locale)})</span>}
+    <p className="text-xs text-ink">
+      <span className="block">{t("costPerPortion", { cost: isolate(money(cost.costCentimes)) })}</span>
+      <span className="block">
+        {t("marginVsPrice", { price: isolate(money(cost.priceCentimes)), margin: isolate(money(margin)) })}{" "}
+        {cost.priceCentimes > 0 && <span dir="ltr">({formatShare(margin / cost.priceCentimes, locale)})</span>}
+      </span>
     </p>
   );
 }

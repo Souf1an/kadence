@@ -7,7 +7,8 @@ import { statsAccess } from "@/lib/stats-access";
 import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core";
 import { addDays, parseRange, RANGE_KEYS, resolveRange } from "@/lib/stats-range";
 import { formatChange, formatLocalDay, formatNumber, formatPrice, formatShare } from "@/lib/format";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { StaffTools } from "@/components/staff-tools";
+import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { BarChart } from "./charts";
 import { DemoBanner } from "@/components/demo-banner";
@@ -19,7 +20,7 @@ export default async function StatsPage({ params, searchParams }: { params: Para
   const t = await getTranslations("Stats");
   return (
     <main className="mx-auto max-w-4xl p-6">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Stats params={params} searchParams={searchParams} />
       </Suspense>
     </main>
@@ -50,7 +51,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
   const periodText =
     range.current.days === 1
       ? formatLocalDay(range.current.start, locale)
-      : t("periodRange", { start: formatLocalDay(range.current.start, locale), end: formatLocalDay(lastDay, locale) });
+      : t("periodRange", { start: isolate(formatLocalDay(range.current.start, locale)), end: isolate(formatLocalDay(lastDay, locale)) });
   const hasSales = current.orders > 0;
 
   const kpiCards: { label: string; value: string; field: keyof Totals; empty?: boolean }[] = [
@@ -77,16 +78,16 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
   return (
     <>
       <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t("title", { restaurant: staff.restaurant.name })}</h1>
-        <div className="flex items-center gap-3 text-sm">
-          <LanguageSwitcher />
-          <Link href={`/kitchen/${slug}`} className="underline">
+      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Link href={`/kitchen/${slug}`} className="link inline-flex min-h-11 items-center">
             {t("back")}
           </Link>
+          <StaffTools />
         </div>
-      </div>
-      <p className="mt-2 text-sm text-gray-500">{t("salesNote")}</p>
+      </header>
+      <p className="mt-2 text-sm text-muted">{t("salesNote")}</p>
 
       {/* Range picker: plain GET links */}
       <nav aria-label={t("rangeLabel")} className="mt-6 flex flex-wrap gap-2 text-sm">
@@ -95,21 +96,21 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
             key={k}
             href={`/kitchen/${slug}/stats?range=${k}`}
             aria-current={k === key ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 ${k === key ? "border-gray-900 bg-gray-900 text-white" : "hover:bg-gray-100"}`}
+            className={`btn btn-sm ${k === key ? "btn-selected" : "btn-secondary"}`}
           >
             {t(`ranges.${k}`)}
           </Link>
         ))}
       </nav>
-      <p className="mt-3 text-sm text-gray-600">{periodText}</p>
+      <p className="mt-3 text-sm text-muted">{periodText}</p>
 
       {/* KPIs */}
       <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((card) => (
-          <div key={card.field} className="rounded-xl border p-4">
-            <p className="text-sm text-gray-500">{card.label}</p>
+          <div key={card.field} className="surface p-4">
+            <p className="text-sm text-muted">{card.label}</p>
             <p className="mt-1 text-2xl font-semibold">{card.value}</p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-muted">
               <span dir="ltr" className="font-medium">
                 {card.empty ? "—" : formatChange(current[card.field], previous[card.field], locale)}
               </span>{" "}
@@ -118,21 +119,21 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
           </div>
         ))}
       </section>
-      <section className="mt-3 rounded-xl border border-dashed p-4">
-        <p className="text-sm text-gray-500">{t("inProgress")}</p>
+      <section className="surface mt-3 border-dashed p-4">
+        <p className="text-sm text-muted">{t("inProgress")}</p>
         <p className="mt-1 font-semibold">
-          {t("inProgressValue", { count: inProgress.orders, value: money(inProgress.value) })}
+          {t("inProgressValue", { count: inProgress.orders, value: isolate(money(inProgress.value)) })}
         </p>
-        <p className="mt-1 text-xs text-gray-500">{t("inProgressNote")}</p>
+        <p className="mt-1 text-xs text-muted">{t("inProgressNote")}</p>
       </section>
 
       {!hasSales ? (
-        <p className="mt-8 rounded-xl border p-6 text-center text-gray-500">{t("empty")}</p>
+        <p className="surface mt-8 p-6 text-center text-muted">{t("empty")}</p>
       ) : (
         <>
           <section className="mt-8 grid gap-6">
             {range.current.days === 1 ? (
-              <p className="text-sm text-gray-500">{t("oneDay")}</p>
+              <p className="text-sm text-muted">{t("oneDay")}</p>
             ) : (
               <BarChart
                 title={t("salesPerDay")}
@@ -169,10 +170,10 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
           </section>
 
           <section className="mt-8 grid gap-6 lg:grid-cols-2">
-            <div>
+            <div className="surface p-4">
               <h2 className="font-semibold">{t("topDishes")}</h2>
               <table className="mt-3 w-full text-sm">
-                <thead className="text-gray-500">
+                <thead className="text-muted">
                   <tr>
                     <th scope="col" className="py-1 text-start font-normal">{t("dish")}</th>
                     <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
@@ -184,7 +185,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                     <tr key={`${d.name}-${i}`} className="border-t">
                       <td className="py-1.5">
                         {d.name}
-                        {d.removed && <span className="ms-1 text-xs text-gray-500">({t("removed")})</span>}
+                        {d.removed && <span className="ms-1 text-xs text-muted">({t("removed")})</span>}
                       </td>
                       <td className="py-1.5 text-end">{num(d.quantity)}</td>
                       <td className="py-1.5 text-end">{money(d.sales)}</td>
@@ -194,10 +195,10 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               </table>
             </div>
 
-            <div>
+            <div className="surface p-4">
               <h2 className="font-semibold">{t("byCategory")}</h2>
               <table className="mt-3 w-full text-sm">
-                <thead className="text-gray-500">
+                <thead className="text-muted">
                   <tr>
                     <th scope="col" className="py-1 text-start font-normal">{t("category")}</th>
                     <th scope="col" className="py-1 text-end font-normal">{t("sales")}</th>
@@ -218,10 +219,10 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               </table>
             </div>
 
-            <div>
+            <div className="surface p-4">
               <h2 className="font-semibold">{t("byTable")}</h2>
               <table className="mt-3 w-full text-sm">
-                <thead className="text-gray-500">
+                <thead className="text-muted">
                   <tr>
                     <th scope="col" className="py-1 text-start font-normal">{t("table")}</th>
                     <th scope="col" className="py-1 text-end font-normal">{t("orders")}</th>
@@ -243,38 +244,38 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
         </>
       )}
 
-      <section className="mt-8 rounded-xl border p-4" aria-labelledby="costs-heading">
+      <section className="glass mt-8 p-4 sm:p-6" aria-labelledby="costs-heading">
         <h2 id="costs-heading" className="font-semibold">{tc("heading")}</h2>
-        <p className="mt-1 text-sm text-gray-600">{tc("explain")}</p>
+        <p className="mt-1 text-sm text-muted">{tc("explain")}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border p-3">
-            <p className="text-sm text-gray-500">{tc("costOfGoods")}</p>
+          <div className="surface p-3">
+            <p className="text-sm text-muted">{tc("costOfGoods")}</p>
             <p className="mt-1 text-xl font-semibold">{hasCost ? money(cc.costOfGoods) : "—"}</p>
-            <p className="mt-1 text-xs text-gray-500">{coverageLine}</p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-muted">{coverageLine}</p>
+            <p className="mt-1 text-xs text-muted">
               <span dir="ltr" className="font-medium">{hasCost && cp.completeOrders > 0 ? formatChange(cc.costOfGoods, cp.costOfGoods, locale) : "—"}</span>{" "}
               {t("vsPrevious")}
             </p>
           </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-sm text-gray-500">{tc("grossMargin")}</p>
+          <div className="surface p-3">
+            <p className="text-sm text-muted">{tc("grossMargin")}</p>
             <p className="mt-1 text-xl font-semibold">
               {hasCost ? money(cc.margin) : "—"}{" "}
-              {hasCost && <span dir="ltr" className="text-sm font-normal text-gray-600">({share(cc.marginShare)})</span>}
+              {hasCost && <span dir="ltr" className="text-sm font-normal text-muted">({share(cc.marginShare)})</span>}
             </p>
-            <p className="mt-1 text-xs text-gray-500">{coverageLine}</p>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-muted">{coverageLine}</p>
+            <p className="mt-1 text-xs text-muted">
               <span dir="ltr" className="font-medium">{hasCost && cp.completeOrders > 0 ? formatChange(cc.margin, cp.margin, locale) : "—"}</span>{" "}
               {t("vsPrevious")}
             </p>
           </div>
-          <div className="rounded-lg border p-3">
-            <p className="text-sm text-gray-500">{tc("coverage")}</p>
+          <div className="surface p-3">
+            <p className="text-sm text-muted">{tc("coverage")}</p>
             <p className="mt-1 text-xl font-semibold" dir="ltr">{share(cc.coverage)}</p>
-            <p className="mt-1 text-xs text-gray-500">{tc("previousCoverage", { coverage: share(cp.coverage) })}</p>
-            <p className="mt-1 text-xs text-gray-500">{tc("notComplete", { count: notComplete })}</p>
+            <p className="mt-1 text-xs text-muted">{tc("previousCoverage", { coverage: share(cp.coverage) })}</p>
+            <p className="mt-1 text-xs text-muted">{tc("notComplete", { count: notComplete })}</p>
             {notComplete > 0 && (
-              <p className="mt-1 text-xs text-gray-500">{tc("notCompleteDetail", { incomplete: cc.incompleteOrders, untracked: cc.untrackedOrders })}</p>
+              <p className="mt-1 text-xs text-muted">{tc("notCompleteDetail", { incomplete: cc.incompleteOrders, untracked: cc.untrackedOrders })}</p>
             )}
           </div>
         </div>
@@ -282,13 +283,14 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
         <h3 className="mt-6 font-semibold">{tc("wasteHeading")}</h3>
         <p className="mt-1 text-sm">
           {tc("wasteTotal", { value: money(costs.waste.value) })}
-          {costs.waste.unknown > 0 && <span className="text-gray-600"> · {tc("wasteUnknown", { count: costs.waste.unknown })}</span>}
+          {costs.waste.unknown > 0 && <span className="block text-muted">{tc("wasteUnknown", { count: costs.waste.unknown })}</span>}
         </p>
         {costs.wasteTop.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">{tc("noWaste")}</p>
+          <p className="mt-2 text-sm text-muted">{tc("noWaste")}</p>
         ) : (
-          <table className="mt-2 w-full text-sm">
-            <thead className="text-gray-500">
+          <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[28rem] text-sm">
+            <thead className="text-muted">
               <tr>
                 <th scope="col" className="py-1 text-start font-normal">{tc("ingredient")}</th>
                 <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
@@ -304,21 +306,23 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                   </td>
                   <td className="py-1.5 text-end">
                     {money(w.value)}
-                    {w.unknown > 0 && <span className="ms-1 text-xs text-gray-500">({tc("partlyUnknown")})</span>}
+                    {w.unknown > 0 && <span className="ms-1 text-xs text-muted">({tc("partlyUnknown")})</span>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
 
         <h3 className="mt-6 font-semibold">{tc("dishesHeading")}</h3>
-        <p className="mt-1 text-sm text-gray-600">{tc("dishesNote")}</p>
+        <p className="mt-1 text-sm text-muted">{tc("dishesNote")}</p>
         {costs.dishes.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">{t("empty")}</p>
+          <p className="mt-2 text-sm text-muted">{t("empty")}</p>
         ) : (
-          <table className="mt-2 w-full text-sm">
-            <thead className="text-gray-500">
+          <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[28rem] text-sm">
+            <thead className="text-muted">
               <tr>
                 <th scope="col" className="py-1 text-start font-normal">{t("dish")}</th>
                 <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
@@ -332,7 +336,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                 <tr key={`${d.name}-${i}`} className="border-t">
                   <td className="py-1.5">
                     {d.name}
-                    {d.removed && <span className="ms-1 text-xs text-gray-500">({t("removed")})</span>}
+                    {d.removed && <span className="ms-1 text-xs text-muted">({t("removed")})</span>}
                   </td>
                   <td className="py-1.5 text-end">{num(d.quantity)}</td>
                   <td className="py-1.5 text-end">{money(d.sales)}</td>
@@ -342,6 +346,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
     </>

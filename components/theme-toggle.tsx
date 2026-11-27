@@ -2,31 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
-import { readThemeChoice, resolveTheme, THEME_COLORS, writeThemeChoice, type ThemeChoice } from "@/lib/theme";
+import { currentTheme, deviceIsDark, readStoredTheme, storeTheme, THEME_COLORS, type Theme } from "@/lib/theme";
 
-// ONE light/dark switch (role="switch", 44 px, icon only, accessible name "Dark mode"). Until the
-// visitor uses it, the theme follows the OS (no stored choice = System; the inline head script in
-// lib/theme.ts keeps following prefers-color-scheme). Clicking stores an explicit "light" or "dark".
+// ONE light/dark switch (role="switch", 44 px, icon only, accessible name "Dark mode"). It follows the
+// device (prefers-color-scheme) until the visitor flips it; the flip stores "light" or "dark".
 //
 // Hydration: the server renders aria-checked="false"; after mount the switch adopts the theme the head
-// script already applied (data-theme on <html>), so the first client render matches the server HTML.
+// script already applied, so the first client render matches the server HTML.
 //
-// theme-color: Next renders the OS-driven pair (viewport.themeColor with media queries). For an
-// explicit choice we PREPEND one <meta name="theme-color"> without media (the first matching meta wins);
-// with no explicit choice it is removed and the OS-driven pair applies. Next's own tags are never touched.
+// theme-color: Next renders the device-driven pair (viewport.themeColor with media queries). Once the
+// visitor has flipped the switch we PREPEND one <meta name="theme-color"> without media (the first
+// matching meta wins). Next's own tags are never touched.
 
 const META_ID = "kadence-theme-color";
 
-function applyThemeColor(choice: ThemeChoice) {
+function applyThemeColor(stored: Theme | null) {
   const existing = document.getElementById(META_ID);
-  if (choice === "system") {
+  if (stored === null) {
     existing?.remove();
     return;
   }
   const meta = existing ?? document.createElement("meta");
   meta.id = META_ID;
   meta.setAttribute("name", "theme-color");
-  meta.setAttribute("content", THEME_COLORS[choice]);
+  meta.setAttribute("content", THEME_COLORS[stored]);
   if (!existing) document.head.prepend(meta);
 }
 
@@ -38,23 +37,22 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
-    const choice = readThemeChoice();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading the applied theme must wait for mount
-    setDark(document.documentElement.getAttribute("data-theme") === "dark" || resolveTheme(choice) === "dark");
-    applyThemeColor(choice);
-    // While no explicit choice is stored, follow OS changes (the head script updates data-theme).
+    setDark(currentTheme() === "dark");
+    applyThemeColor(readStoredTheme());
+    // Until the visitor flips the switch, follow device changes (the head script updates data-theme).
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
-      if (readThemeChoice() === "system") setDark(media.matches);
+      if (readStoredTheme() === null) setDark(deviceIsDark());
     };
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
   }, []);
 
   function toggle() {
-    const next: ThemeChoice = dark ? "light" : "dark";
+    const next: Theme = dark ? "light" : "dark";
     setDark(!dark);
-    writeThemeChoice(next);
+    storeTheme(next);
     document.documentElement.setAttribute("data-theme", next);
     applyThemeColor(next);
   }

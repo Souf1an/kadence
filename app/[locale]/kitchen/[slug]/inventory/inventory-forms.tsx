@@ -14,9 +14,9 @@ import {
 import type { InventoryState } from "@/lib/inventory-run";
 import { setAutoHideOutOfStockAction, type RecipeState } from "@/lib/recipes";
 
-const input = "mt-1 block w-full rounded-md border px-3 py-2";
-const small = "rounded-md border px-3 py-1 text-sm disabled:opacity-50";
-const submit = "rounded-md bg-black px-4 py-2 text-sm text-white disabled:opacity-50";
+const input = "input mt-1";
+const small = "btn btn-secondary btn-sm";
+const submit = "btn btn-primary btn-sm";
 const UNIT_GROUPS = [
   ["MASS", ["G", "KG"]],
   ["VOLUME", ["ML", "L"]],
@@ -26,8 +26,8 @@ const UNIT_GROUPS = [
 function Result({ state }: { state: InventoryState }) {
   const t = useTranslations("Inventory");
   const tErr = useTranslations("Errors");
-  if (state?.ok === false) return <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>;
-  if (state?.ok) return <p className="text-sm text-green-700">{t("saved")}</p>;
+  if (state?.ok === false) return <p role="alert" className="text-sm text-danger">{tErr(state.error)}</p>;
+  if (state?.ok) return <p className="text-sm text-success">{t("saved")}</p>;
   return null;
 }
 
@@ -86,7 +86,7 @@ export function AddIngredientForm({ slug }: { slug: string }) {
         {t("threshold")}
         <input name="lowStockThreshold" inputMode="decimal" dir="ltr" className={input} placeholder="0" />
       </label>
-      <p className="text-xs text-gray-500 sm:col-span-3">{t("thresholdHint")}</p>
+      <p className="text-xs text-muted sm:col-span-3">{t("thresholdHint")}</p>
       <div className="flex items-center gap-3 sm:col-span-3">
         <button type="submit" disabled={pending} className={submit}>
           {pending ? t("saving") : t("addSubmit")}
@@ -112,8 +112,8 @@ export function EditIngredientForm(props: {
     null,
   );
   return (
-    <form action={action} className="mt-2 space-y-2">
-      <label className="block text-sm">
+    <form action={action} className="mt-2 grid gap-2 sm:grid-cols-2">
+      <label className="block text-sm sm:col-span-2">
         {t("name")}
         <input name="name" required maxLength={80} defaultValue={props.name} className={input} />
       </label>
@@ -121,12 +121,12 @@ export function EditIngredientForm(props: {
         {t("unit")}
         <UnitSelect name="displayUnit" value={props.displayUnit} units={props.units} />
       </label>
-      {props.kindLocked && <p className="text-xs text-gray-500">{t("kindLocked")}</p>}
+      {props.kindLocked && <p className="text-xs text-muted sm:order-last sm:col-span-2">{t("kindLocked")}</p>}
       <label className="block text-sm">
         {t("threshold")}
         <input name="lowStockThreshold" inputMode="decimal" dir="ltr" defaultValue={props.threshold} className={input} placeholder="0" />
       </label>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 sm:col-span-2">
         <button type="submit" disabled={pending} className={small}>
           {pending ? t("saving") : t("save")}
         </button>
@@ -157,23 +157,23 @@ export function MovementForm(props: {
   }, [state]);
 
   return (
-    <form ref={formRef} action={submitWithKey} className="mt-2 space-y-2">
+    <form ref={formRef} action={submitWithKey} className="mt-2 grid gap-2 sm:grid-cols-2">
       <label className="block text-sm">
         {props.kind === "stocktake" ? t("counted", { unit: props.unitLabel }) : t("quantity", { unit: props.unitLabel })}
         <input name={props.kind === "stocktake" ? "counted" : "quantity"} required inputMode="decimal" dir="ltr" className={input} />
       </label>
-      {props.kind === "stocktake" && <p className="text-xs text-gray-500">{t("stocktakeHint")}</p>}
+      {props.kind === "stocktake" && <p className="text-xs text-muted sm:col-span-2">{t("stocktakeHint")}</p>}
       {props.kind === "restock" && (
         <label className="block text-sm">
           {t("cost", { currency: props.currency })}
           <input name="cost" inputMode="decimal" dir="ltr" className={input} />
         </label>
       )}
-      <label className="block text-sm">
+      <label className="block text-sm sm:col-span-2">
         {t("note")}
         <input name="note" maxLength={200} className={input} />
       </label>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <button type="submit" disabled={pending} className={small}>
           {pending ? t("saving") : t(`submit.${props.kind}`)}
         </button>
@@ -213,7 +213,7 @@ export function AutoHideToggle({ slug, enabled }: { slug: string; enabled: boole
       <button type="submit" disabled={pending} className={small} aria-pressed={enabled}>
         {enabled ? t("autoHideTurnOff") : t("autoHideTurnOn")}
       </button>
-      {state?.ok === false && <p role="alert" className="text-sm text-red-600">{tErr(state.error)}</p>}
+      {state?.ok === false && <p role="alert" className="text-sm text-danger">{tErr(state.error)}</p>}
     </form>
   );
 }

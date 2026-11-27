@@ -1,9 +1,10 @@
-// Theme and design-system checks (step 17c).
+// Theme and design-system checks (step 17c). The theme control is ONE two-state light/dark switch that
+// follows the device (prefers-color-scheme) until the visitor flips it; the flip stores "light" or "dark".
 //   npx tsx scripts/test-theme.ts                       unit checks (contrast math, token parser, head script)
 //   npx tsx scripts/with-server.ts scripts/test-theme.ts   + checks on the served landing HTML
 import { readFileSync } from "node:fs";
 import { backgrounds, contrast, over, parseColor, readMappings, readPalette, REQUIRED_TOKENS } from "./contrast-lib";
-import { THEME_COLORS, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "../lib/theme";
+import { currentTheme, THEME_COLORS, THEME_INIT_SCRIPT, THEME_STORAGE_KEY, themeFor } from "../lib/theme";
 
 let passed = 0;
 let failed = 0;
@@ -55,6 +56,16 @@ async function main() {
   check("contains try/catch (storage may be blocked)", /try\{[\s\S]*\}catch\(e\)\{\}/.test(THEME_INIT_SCRIPT) && (THEME_INIT_SCRIPT.match(/catch\(e\)/g) ?? []).length >= 2);
   check(`reads the "${THEME_STORAGE_KEY}" key and follows prefers-color-scheme changes`, THEME_INIT_SCRIPT.includes(`"${THEME_STORAGE_KEY}"`) && THEME_INIT_SCRIPT.includes('addEventListener("change"'));
   check("no dependencies (plain DOM APIs only)", !/import|require\(/.test(THEME_INIT_SCRIPT));
+  // components/inline-script.tsx: executable on the server, inert on the client (no React dev warning).
+  const inline = readFileSync("components/inline-script.tsx", "utf8");
+  check("InlineScript is a client component: text/javascript on the server, text/plain on the client, suppressHydrationWarning",
+    inline.startsWith('"use client";') && inline.includes('type={typeof window === "undefined" ? "text/javascript" : "text/plain"}') && inline.includes("suppressHydrationWarning"));
+  const layout = readFileSync("app/[locale]/layout.tsx", "utf8");
+  check("the root layout renders the theme script through InlineScript (no raw <script>) and mounts ThemeSync",
+    layout.includes("<InlineScript html={THEME_INIT_SCRIPT} />") && !/<script\b/.test(layout) && layout.includes("<ThemeSync locale={locale} />") && layout.includes("suppressHydrationWarning"));
+  const sync = readFileSync("components/theme-sync.tsx", "utf8");
+  check("ThemeSync re-applies data-theme in useLayoutEffect (before paint), keyed on the locale",
+    sync.includes("useLayoutEffect(") && sync.includes("const theme = currentTheme();") && sync.includes('setAttribute("data-theme", theme)') && sync.includes("}, [locale]);"));
   // Run it in a tiny fake DOM: stored "dark" wins; blocked storage falls back to the OS setting.
   const run = (stored: string | null | "throw", osDark: boolean) => {
     const attrs: Record<string, string> = {};
@@ -72,6 +83,32 @@ async function main() {
   check("script: blocked storage -> follows the OS, no exception", run("throw", true) === "dark");
   check("script: garbage value -> follows the OS", run("purple", false) === "light");
 
+  console.log("\n-- theme rule shared by the head script, ThemeSync and the switch (lib/theme.ts themeFor) --");
+  check("stored explicit choice wins over the device (dark stored, light device)", themeFor("dark", false) === "dark");
+  check("stored explicit choice wins over the device (light stored, dark device)", themeFor("light", true) === "light");
+  check("nothing stored + device dark -> dark", themeFor(null, true) === "dark");
+  check("nothing stored + device light -> light", themeFor(null, false) === "light");
+  check("garbage stored -> follows the device", themeFor("purple", true) === "dark" && themeFor("", false) === "light");
+  // The inline head script and themeFor() must agree on EVERY combination.
+  const cases: [string | null, boolean][] = [];
+  for (const stored of ["dark", "light", null, "purple", ""]) for (const dev of [true, false]) cases.push([stored, dev]);
+  const disagree = cases.filter(([stored, dev]) => run(stored, dev) !== themeFor(stored, dev));
+  check(`head script and themeFor() agree on all ${cases.length} stored x device combinations`, disagree.length === 0, JSON.stringify(disagree));
+  // currentTheme() (used by ThemeSync) with stubbed browser globals.
+  const g = globalThis as unknown as { window?: unknown };
+  const withBrowser = (stored: string | null | "throw", deviceDark: boolean) => {
+    const saved = g.window;
+    g.window = {
+      localStorage: { getItem: () => { if (stored === "throw") throw new Error("blocked"); return stored; } },
+      matchMedia: () => ({ matches: deviceDark }),
+    };
+    try { return currentTheme(); } finally { g.window = saved; }
+  };
+  check("ThemeSync's currentTheme(): stored dark on a light device -> dark", withBrowser("dark", false) === "dark");
+  check("ThemeSync's currentTheme(): nothing stored, device dark -> dark", withBrowser(null, true) === "dark");
+  check("ThemeSync's currentTheme(): nothing stored, device light -> light", withBrowser(null, false) === "light");
+  check("ThemeSync's currentTheme(): blocked storage -> follows the device", withBrowser("throw", true) === "dark");
+
   const BASE = process.env.BASE_URL?.replace(/\/+$/, "");
   if (BASE) {
     console.log("\n-- served landing HTML --");
@@ -80,6 +117,12 @@ async function main() {
       const head = /<head>([\s\S]*?)<\/head>/.exec(html)?.[1] ?? "";
       const scriptAt = html.indexOf(THEME_INIT_SCRIPT);
       check(`/${l}: the head script is inside <head>, before the body content`, head.includes(THEME_INIT_SCRIPT) && scriptAt > 0 && scriptAt < html.indexOf("<body"));
+      // The <script> element that carries it must be a SYNCHRONOUS, EXECUTABLE script in the server HTML:
+      // type text/javascript (InlineScript's server value) or no type; no async, no defer, no src.
+      const tag = [...head.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].find((m) => m[2] === THEME_INIT_SCRIPT)?.[1] ?? null;
+      const type = tag === null ? null : /\btype="([^"]*)"/.exec(tag)?.[1] ?? "";
+      check(`/${l}: theme script tag is synchronous and executable (type ${type === "" ? "none" : type})`,
+        tag !== null && (type === "" || type === "text/javascript") && !/\b(async|defer|src)\b/.test(tag));
       check(`/${l}: data-theme is absent from the server HTML <html> tag`, !(/<html[^>]*>/.exec(html)?.[0] ?? "").includes("data-theme"));
       const metas = html.match(/<meta name="theme-color"[^>]*>/g) ?? [];
       const has = (scheme: string, color: string) => metas.some((m) => m.includes(`media="(prefers-color-scheme: ${scheme})"`) && m.includes(`content="${color}"`));

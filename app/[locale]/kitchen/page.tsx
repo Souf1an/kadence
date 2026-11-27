@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 export default async function KitchenIndex() {
   const t = await getTranslations("KitchenIndex");
   return (
-    <Suspense fallback={<p className="p-6 text-gray-500">{t("loading")}</p>}>
+    <Suspense fallback={<p className="p-6 text-muted">{t("loading")}</p>}>
       <Redirector />
     </Suspense>
   );

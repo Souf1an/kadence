@@ -8,7 +8,7 @@ Rules for every shot:
 - Set the theme with the page's own light/dark switch (or the device setting before touching it), not with browser extensions.
 - Crop the browser chrome or use a clean window; no developer tools open.
 - Desktop shots at 1440 × 900 CSS pixels; mobile shots at 390 × 844 (device toolbar, iPhone 12-class), device pixel ratio 2.
-- Phase 1 of the design system covers the landing page, sign-in and the customer menu; the kitchen and owner pages are pinned to light until Phase 2, so take their dark shots only after Phase 2.
+- Every page supports both themes; QR codes (landing, print sheet) stay black on white in dark mode too.
 
 | File | Route | Role | Language | Theme | Viewport | What must be visible |
 |---|---|---|---|---|---|---|
@@ -23,5 +23,8 @@ Rules for every shot:
 | `09-landing-mobile-dark.png` | `/en` | none (signed out) | English | Dark | 390 × 844 | The same view as 01 in the dark theme: warm near-black background with the soft chili/saffron/olive glow, glass header and hero |
 | `10-dish-dialog-dark.png` | `/en/r/demo/t/demotable1` | customer (signed out) | English | Dark | 390 × 844 | The Bolognese dialog of 02 in the dark theme (glass dialog over the dimmed menu) |
 | `11-landing-subscribe-dark.png` | `/ar#subscribe` | none (signed out) | Arabic | Dark | 1440 × 900 | The Subscribe section in Arabic: "قيد الإنشاء: لم يُفتح الاشتراك بعد.", the email link and the "Show phone number" button (do NOT click it unless the number may appear) |
+
+| `12-kitchen-board-dark.png` | `/en/kitchen/demo` | kitchen | English | Dark | 1440 × 900 | The board in the dark theme: status badges with text (New / Preparing / Ready), large table numbers, a highlighted note, the Recipe expander |
+| `13-owner-stats-dark-ar.png` | `/ar/kitchen/demo/stats?range=30d` | owner | Arabic | Dark | 1440 × 900 | Stats right to left in the dark theme: the range picker, KPI cards and the sales-per-day chart legible |
 
 Optional extras: the printable QR sheet in print preview (`/en/kitchen/demo/tables/print`, owner, A4: black on white whatever the theme), and the sign-in page in both themes (`/fr/sign-in`).

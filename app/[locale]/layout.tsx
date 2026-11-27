@@ -5,6 +5,8 @@ import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { ORG_NAME } from "@/lib/brand";
 import { THEME_COLORS, THEME_INIT_SCRIPT } from "@/lib/theme";
+import { InlineScript } from "@/components/inline-script";
+import { ThemeSync } from "@/components/theme-sync";
 import "../globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -49,10 +51,14 @@ export default async function LocaleLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Sets data-theme before first paint (no flash); see lib/theme.ts. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Sets data-theme before first paint (no flash); see lib/theme.ts. Executable in the server
+            HTML, inert when React renders it on the client (components/inline-script.tsx). A strict
+            Content Security Policy would block it unless it carries a nonce (DEPLOY.md). */}
+        <InlineScript html={THEME_INIT_SCRIPT} />
       </head>
       <body className="antialiased">
+        {/* Re-applies data-theme when React resets <html> (locale switch, dev remount, HMR). */}
+        <ThemeSync locale={locale} />
         <div className="page-backdrop" aria-hidden="true">
           <span />
           <span />

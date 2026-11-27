@@ -18,7 +18,7 @@ export function CategoryForm({ slug, category }: Props) {
     saveCategory.bind(null, slug, category?.id ?? null),
     null,
   );
-  const input = "mt-1 w-full rounded-md border px-3 py-2";
+  const input = "input mt-1";
 
   return (
     <form action={action} className="space-y-3">
@@ -34,7 +34,7 @@ export function CategoryForm({ slug, category }: Props) {
       </label>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm text-gray-500">{t("translationsHint")}</legend>
+        <legend className="text-sm text-muted">{t("translationsHint")}</legend>
         {routing.locales.map((l) => (
           <label key={l} className="block text-sm">
             {LOCALE_LABELS[l]}
@@ -53,13 +53,13 @@ export function CategoryForm({ slug, category }: Props) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-black px-4 py-2 text-white disabled:opacity-50"
+        className="btn btn-primary"
       >
         {pending ? t("saving") : category ? t("save") : t("addCategory")}
       </button>
 
-      {state?.ok === false && <p className="text-red-600">{tErr(state.error)}</p>}
-      {state?.ok && <p className="text-green-700">{t("saved")}</p>}
+      {state?.ok === false && <p className="text-danger">{tErr(state.error)}</p>}
+      {state?.ok && <p className="text-success">{t("saved")}</p>}
     </form>
   );
 }

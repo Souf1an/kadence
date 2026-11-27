@@ -40,6 +40,11 @@
       "PREPARING": "Preparing",
       "READY": "Ready"
     },
+    "status": {
+      "PENDING": "New",
+      "PREPARING": "Preparing",
+      "READY": "Ready"
+    },
     "actions": {
       "PENDING": "Start preparing",
       "PREPARING": "Mark ready",
@@ -78,6 +83,7 @@
     "invitedAs": "You've been invited as {role, select, OWNER {an owner} KITCHEN {kitchen staff} WAITER {a waiter} other {staff}}.",
     "accountExists": "An account for {email} already exists. Sign in with it, then open this link again.",
     "goSignIn": "Go to sign-in",
+    "emailLabel": "Your sign-in email",
     "name": "Your name",
     "password": "Password (min 8)",
     "confirm": "Repeat password",
@@ -533,5 +539,13 @@
     "footerDemo": "The demo accounts are shared and public, and the demo data is reset every day. Do not enter personal data.",
     "legalLink": "Legal notice",
     "privacyLink": "Privacy policy"
+  },
+  "System": {
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This page does not exist or is no longer available.",
+    "backHome": "Back to the home page",
+    "errorTitle": "Something went wrong",
+    "errorBody": "The page could not be displayed. Please try again.",
+    "retry": "Try again"
   }
 }

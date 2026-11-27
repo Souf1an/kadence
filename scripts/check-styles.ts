@@ -6,22 +6,18 @@
 //   - arbitrary color values: bg-[#fff], text-[rgb(...)], border-[hsl(...)]
 //   - inline color styles: style={{ color: ... }} / background / borderColor / fill
 //   - hex colors in JSX attributes (fill="#000"), except the allow-list below
-// Phase 1 (step 17c): exactly the files in FILES. Phase 2 extends the list to all of app/ and components/.
-import { readFileSync } from "node:fs";
+// Phase 1 checked only the restyled files; Phase 2 (below) checks every .tsx file in app/ and components/.
+import { readdirSync, readFileSync } from "node:fs";
 
-export const FILES = [
-  "app/[locale]/layout.tsx",
-  "app/[locale]/page.tsx",
-  "app/[locale]/sign-in/page.tsx",
-  "app/[locale]/r/[slug]/t/[code]/page.tsx",
-  "app/[locale]/kitchen/layout.tsx",
-  "app/[locale]/invite/layout.tsx",
-  "components/language-switcher.tsx",
-  "components/theme-toggle.tsx",
-  "components/menu-with-cart.tsx",
-  "components/demo-notice.tsx",
-  "components/phone-reveal.tsx",
-];
+// Phase 2 (step 17c): EVERY .tsx file under app/ and components/ (generated code excluded).
+function listFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = `${dir}/${e.name}`;
+    if (e.isDirectory()) return p.includes("generated") ? [] : listFiles(p);
+    return e.name.endsWith(".tsx") ? [p] : [];
+  });
+}
+export const FILES = [...listFiles("app"), ...listFiles("components")].sort();
 
 // QR codes are ALWAYS explicit black modules on solid white (never tokens), in both themes.
 export const ALLOW: { file: string; text: string; why: string }[] = [

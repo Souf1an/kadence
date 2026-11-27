@@ -5,24 +5,47 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
 import { KitchenLive } from "@/components/kitchen-live";
-import { LanguageSwitcher } from "@/components/language-switcher";
+import { StaffTools } from "@/components/staff-tools";
 import { SignOutButton } from "@/components/sign-out-button";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { countLowStock } from "@/lib/inventory-core";
 import { getStaffContext } from "@/lib/staff";
+import { isolate } from "@/lib/bidi";
 import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
 const STATUSES = ["PENDING", "PREPARING", "READY"] as const;
+// Status shown as TEXT inside a badge (never color alone).
+// New = tomato, Preparing = saffron, Ready = olive, with different lightness (globals.css --status-*).
+const STATUS_BADGE = { PENDING: "badge-new", PREPARING: "badge-prep", READY: "badge-ready" } as const;
+const STATUS_ICON = {
+  PENDING: ["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z", "M10 20a2 2 0 0 0 4 0"],
+  PREPARING: ["M12 3c1 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-2.2 1-3.6 2.2-4.7 0 2 1 3.2 2.3 3.2 0-3.2-1-5.2 0-8z"],
+  READY: ["M5 12.5l4.5 4.5L19 7.5"],
+} as const;
+
+// Status = text + icon + color (tomato / saffron / olive at different lightness): never color alone.
+function StatusBadge({ status, label, className = "" }: { status: (typeof STATUSES)[number]; label: string; className?: string }) {
+  return (
+    <span className={`badge ${STATUS_BADGE[status]} ${className}`}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        {STATUS_ICON[status].map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </svg>
+      {label}
+    </span>
+  );
+}
 
 export default async function KitchenPage({ params }: { params: Params }) {
   const t = await getTranslations("Kitchen");
   return (
-    <main className="p-6">
-      <Suspense fallback={<p className="text-gray-500">{t("loading")}</p>}>
+    <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
+      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Board params={params} />
       </Suspense>
     </main>
@@ -89,69 +112,71 @@ async function Board({ params }: { params: Params }) {
     <>
       <KitchenLive restaurantId={staff.restaurant.id} />
       <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">
-          {t("title", { restaurant: staff.restaurant.name })}
-        </h1>
-        <div className="flex flex-wrap items-center gap-3 text-sm text-gray-500">
-          <span>{tRoles(staff.role)}</span>
+      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
+          <span className="badge text-sm">{tRoles(staff.role)}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           {staff.role === "OWNER" && (
-            <>
-              <Link href={`/kitchen/${slug}/menu`} className="underline">
+            <nav aria-label={t("title", { restaurant: isolate(staff.restaurant.name) })} className="flex flex-wrap items-center gap-x-1">
+              <Link href={`/kitchen/${slug}/menu`} className="btn btn-ghost btn-sm">
                 {t("menu")}
               </Link>
-              <Link href={`/kitchen/${slug}/team`} className="underline">
+              <Link href={`/kitchen/${slug}/team`} className="btn btn-ghost btn-sm">
                 {t("team")}
               </Link>
-              <Link href={`/kitchen/${slug}/tables`} className="underline">
+              <Link href={`/kitchen/${slug}/tables`} className="btn btn-ghost btn-sm">
                 {t("tables")}
               </Link>
-              <Link href={`/kitchen/${slug}/stats`} className="underline">
+              <Link href={`/kitchen/${slug}/stats`} className="btn btn-ghost btn-sm">
                 {t("stats")}
               </Link>
-              <Link href={`/kitchen/${slug}/inventory`} className="underline">
+              <Link href={`/kitchen/${slug}/inventory`} className="btn btn-ghost btn-sm">
                 {t("inventory")}
                 {lowStock > 0 && (
-                  <span
-                    className="ms-1 rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-white no-underline"
-                    aria-label={t("lowStockBadge", { count: lowStock })}
-                  >
+                  <span className="badge badge-warning" aria-label={t("lowStockBadge", { count: lowStock })}>
                     {lowStock}
                   </span>
                 )}
               </Link>
-            </>
+            </nav>
           )}
-          <LanguageSwitcher />
+          <StaffTools />
           <SignOutButton />
         </div>
-      </div>
+      </header>
 
+      {/* Legibility first: large type, dense surfaces (NO blur) for the order cards, status in TEXT. */}
       <div className="mt-6 grid gap-6 md:grid-cols-3">
         {STATUSES.map((status) => {
           const columnOrders = orders.filter((o) => o.status === status);
           return (
-            <section key={status}>
-              <h2 className="font-semibold">
-                {t(`columns.${status}`)} ({columnOrders.length})
+            <section key={status} aria-labelledby={`col-${status}`}>
+              <h2 id={`col-${status}`} className="flex items-center gap-2 text-lg font-bold">
+                <StatusBadge status={status} label={t(`columns.${status}`)} className="text-sm" />
+                <span className="text-muted" dir="ltr">({columnOrders.length})</span>
               </h2>
               <div className="mt-3 space-y-3">
                 {columnOrders.map((order) => (
-                  <article key={order.id} className="rounded-xl border p-4">
-                    <p className="flex justify-between font-medium">
-                      <span>{t("table", { number: order.table.number })}</span>
-                      <span className="text-gray-500">
-                        {formatTime(order.createdAt, locale, offsetOf(order.createdAt))}
+                  <article key={order.id} className="surface p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xl font-bold">{t("table", { number: order.table.number })}</span>
+                      <span className="flex items-center gap-2">
+                        <StatusBadge status={status} label={t(`status.${status}`)} />
+                        <span className="text-base font-medium text-muted" dir="ltr">
+                          {formatTime(order.createdAt, locale, offsetOf(order.createdAt))}
+                        </span>
                       </span>
-                    </p>
-                    <ul className="mt-2 space-y-1 text-sm">
+                    </div>
+                    <ul className="mt-2 space-y-2 text-base">
                       {order.items.map((item) => {
                         const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
                         return (
                           <li key={item.id}>
-                            {t("line", { quantity: item.quantity, name: item.name })}
+                            <span className="font-semibold">{t("line", { quantity: item.quantity, name: item.name })}</span>
                             {item.choices.length > 0 && (
-                              <ul className="ms-4 text-xs text-gray-700">
+                              <ul className="ms-4 text-sm">
                                 {item.choices.map((c) => (
                                   <li key={c.id}>{t("choice", { group: c.groupName, choice: c.choiceName })}</li>
                                 ))}
@@ -160,18 +185,14 @@ async function Board({ params }: { params: Params }) {
                             {/* Customer note: plain text (React escapes it), highlighted. dir="auto"
                                 so an Arabic note reads correctly on an English board. */}
                             {item.note && (
-                              <p className="ms-4 mt-1 rounded-md border-s-4 border-yellow-500 bg-yellow-100 px-2 py-1 text-sm font-semibold text-yellow-950">
+                              <p className="ms-4 mt-1 rounded-md border-s-4 border-warning bg-warning-bg px-2 py-1 text-base font-semibold text-ink">
                                 {t("note")} <span dir="auto">{item.note}</span>
                               </p>
                             )}
                             {recipe && (
-                              <details className="mt-1 ms-4">
-                                <summary className="cursor-pointer text-xs text-amber-700 underline">
-                                  {t("recipe")}
-                                </summary>
-                                <p className="mt-1 whitespace-pre-wrap rounded-md bg-amber-50 p-2 text-xs">
-                                  {recipe}
-                                </p>
+                              <details className="disclosure mt-1 ms-4">
+                                <summary className="link text-sm">{t("recipe")}</summary>
+                                <p className="surface mt-1 whitespace-pre-wrap p-2 text-sm">{recipe}</p>
                               </details>
                             )}
                           </li>

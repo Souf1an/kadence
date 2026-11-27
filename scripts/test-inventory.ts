@@ -423,10 +423,12 @@ async function testHttp(a: { id: string; slug: string; name: string }, owner: { 
   const path = `/en/kitchen/${a.slug}/inventory`;
   const title = `${a.name} · Inventory`;
   const owned = await get(path, cookies.OWNER);
-  check("OWNER: 200 with the Inventory page and Flour listed", owned.status === 200 && owned.body.includes(title) && owned.body.includes("Flour") && !notFound(owned.body));
+  // Rendered text carries invisible bidi isolate marks around interpolated values (lib/bidi.ts): strip them before matching text.
+  const noIso = (b: string) => b.replace(/[\u2068\u2069]/g, "");
+  check("OWNER: 200 with the Inventory page and Flour listed", owned.status === 200 && noIso(owned.body).includes(title) && owned.body.includes("Flour") && !notFound(owned.body));
   for (const role of ["KITCHEN", "WAITER"] as const) {
     const r = await get(path, cookies[role]);
-    check(`${role}: not found, no inventory data`, notFound(r.body) && !r.body.includes(title) && !r.body.includes("Bulk"));
+    check(`${role}: not found, no inventory data`, notFound(r.body) && !noIso(r.body).includes(title) && !r.body.includes("Bulk"));
     const board = await get(`/en/kitchen/${a.slug}`, cookies[role]);
     check(`${role}: kitchen board has no Inventory link`, board.status === 200 && !board.body.includes(`/kitchen/${a.slug}/inventory`));
   }
@@ -438,7 +440,7 @@ async function testHttp(a: { id: string; slug: string; name: string }, owner: { 
     lowNow > 0 && board.body.includes(`/kitchen/${a.slug}/inventory`) && /low on stock/.test(board.body));
   const anon = await get(path);
   const redirected = (anon.status >= 300 && anon.status < 400 && anon.location.includes("/sign-in")) || /__next-page-redirect[^>]*\/sign-in|NEXT_REDIRECT;[^"]*\/sign-in/.test(anon.body);
-  check("anonymous: redirected to sign-in, no inventory data", redirected && !anon.body.includes(title) && !anon.body.includes("Flour"));
+  check("anonymous: redirected to sign-in, no inventory data", redirected && !noIso(anon.body).includes(title) && !anon.body.includes("Flour"));
 }
 
 // ---- Cleanup with proof ---------------------------------------------------------------
