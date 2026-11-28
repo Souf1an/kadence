@@ -6,6 +6,7 @@ import { routing } from "@/i18n/routing";
 import { getOwnerContext } from "@/lib/staff";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
+import { moveCategoryIn } from "@/lib/menu-reorder";
 
 export type CategoryError =
   | "NOT_ALLOWED"
@@ -106,26 +107,8 @@ export async function moveCategory(
 ): Promise<void> {
   const staff = await getOwnerContext(slug);
   if (!staff) return;
-
-  const list = await prisma.category.findMany({
-    where: { restaurantId: staff.restaurant.id },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true },
-  });
-
-  const from = list.findIndex((c) => c.id === categoryId);
-  const to = direction === "up" ? from - 1 : from + 1;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  [list[from], list[to]] = [list[to], list[from]];
-
-  await prisma.$transaction(
-    list.map((c, index) =>
-      prisma.category.update({ where: { id: c.id }, data: { sortOrder: index } }),
-    ),
-    STAFF_TX_OPTIONS,
-  );
-  refresh();
+  // Constant cost whatever the list length (lib/menu-reorder.ts).
+  if (await moveCategoryIn(staff.restaurant.id, categoryId, direction)) refresh();
 }
 
 export async function deleteCategory(slug: string, categoryId: string): Promise<void> {

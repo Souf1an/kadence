@@ -7,6 +7,7 @@ import { getOwnerContext } from "@/lib/staff";
 import { parsePrice } from "@/lib/price";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
+import { moveItemIn } from "@/lib/menu-reorder";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -170,33 +171,8 @@ export async function moveItem(
 ): Promise<void> {
   const staff = await getOwnerContext(slug);
   if (!staff) return;
-  const restaurantId = staff.restaurant.id;
-
-  const item = await prisma.menuItem.findFirst({
-    where: { id: itemId, restaurantId },
-    select: { categoryId: true },
-  });
-  if (!item) return;
-
-  const list = await prisma.menuItem.findMany({
-    where: { categoryId: item.categoryId, restaurantId },
-    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true },
-  });
-
-  const from = list.findIndex((i) => i.id === itemId);
-  const to = direction === "up" ? from - 1 : from + 1;
-  if (from < 0 || to < 0 || to >= list.length) return;
-
-  [list[from], list[to]] = [list[to], list[from]];
-
-  await prisma.$transaction(
-    list.map((i, index) =>
-      prisma.menuItem.update({ where: { id: i.id }, data: { sortOrder: index } }),
-    ),
-    STAFF_TX_OPTIONS,
-  );
-  refresh();
+  // Constant cost whatever the list length (lib/menu-reorder.ts); within the dish's own category.
+  if (await moveItemIn(staff.restaurant.id, itemId, direction)) refresh();
 }
 
 export async function deleteItem(slug: string, itemId: string): Promise<void> {

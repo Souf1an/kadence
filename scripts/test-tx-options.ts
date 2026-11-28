@@ -71,9 +71,9 @@ async function main() {
     JSON.stringify(STAFF_TX_OPTIONS) === JSON.stringify({ maxWait: 10_000, timeout: 10_000 }));
   const sites = transactionSites();
   const interactive = sites.filter((s) => s.interactive);
-  check(`interactive transactions found: ${interactive.length} (17 at the time of writing)`, interactive.length >= 17, String(interactive.length));
+  check(`interactive transactions found: ${interactive.length} (19 at the time of writing)`, interactive.length >= 19, String(interactive.length));
   for (const s of interactive) check(`${s.file}:${s.line} ${s.fn}: explicit options (${s.options ?? "NONE"})`, s.options !== null);
-  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/tables-core.ts", "addTables"]];
+  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/tables-core.ts", "addTables"], ["lib/menu-reorder.ts", "moveCategoryIn"], ["lib/menu-reorder.ts", "moveItemIn"]];
   for (const [file, fn] of mustUseStaff) {
     const s = interactive.find((x) => x.file === file && x.fn === fn);
     check(`${file} ${fn}: uses STAFF_TX_OPTIONS`, s?.options === "STAFF_TX_OPTIONS", s?.options ?? "not found");
@@ -93,7 +93,7 @@ async function main() {
   // Array-form batches: Prisma 7.10.1 applies maxWait/timeout to them too (client.js: _transactionWithArray
   // passes {kind:"batch", maxWait, timeout}; requestBatch starts a transaction with them).
   const batches = sites.filter((s) => !s.interactive);
-  check(`array-form batches found: ${batches.length} (3 at the time of writing)`, batches.length >= 3, String(batches.length));
+  check(`array-form batches found: ${batches.length} (1 at the time of writing: createInvitation; the reorders are interactive since step 18)`, batches.length >= 1, String(batches.length));
   for (const s of batches) check(`${s.file}:${s.line} ${s.fn} (batch): uses STAFF_TX_OPTIONS`, s.options === "STAFF_TX_OPTIONS", s.options ?? "NONE");
   check("no interactive transaction uses any other options expression",
     interactive.every((s) => s.options === "STAFF_TX_OPTIONS" || s.options === "TX"), interactive.map((s) => s.options).join(","));
