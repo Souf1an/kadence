@@ -5,6 +5,7 @@
 import { revalidatePath } from "next/cache";
 import { getStaffContext } from "@/lib/staff";
 import { advanceOrderAs, type AdvanceResult } from "@/lib/advance-order-core";
+import { transactionLimitDetail } from "@/lib/tx-options";
 
 export async function advanceOrder(slug: string, orderId: string, from: string): Promise<AdvanceResult> {
   if (typeof slug !== "string") return { ok: false, error: "NOT_ALLOWED" };
@@ -17,7 +18,7 @@ export async function advanceOrder(slug: string, orderId: string, from: string):
     return result;
   } catch (error) {
     const e = error as { name?: string; code?: string };
-    console.error("advanceOrder failed", { name: e?.name, code: e?.code });
+    console.error("advanceOrder failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return { ok: false, error: "SERVER_ERROR" };
   }
 }

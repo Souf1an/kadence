@@ -5,6 +5,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateTableCode } from "@/lib/table-code";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 
 export const MIN_NUMBER = 1;
 export const MAX_NUMBER = 999;
@@ -107,7 +108,7 @@ export async function addTables(
           data: numbers.map((number) => ({ restaurantId, number, code: makeCode() })),
         });
         return { ok: true } as const;
-      });
+      }, STAFF_TX_OPTIONS);
       return result;
     } catch (e) {
       // A code collision, or another request took one of these numbers meanwhile:

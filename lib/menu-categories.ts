@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { routing } from "@/i18n/routing";
 import { getOwnerContext } from "@/lib/staff";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 
 export type CategoryError =
   | "NOT_ALLOWED"
@@ -86,14 +87,14 @@ export async function saveCategory(
           });
         }
       }
-    });
+    }, STAFF_TX_OPTIONS);
 
     refresh();
     return { ok: true };
   } catch (error) {
-    // Name and code only: Prisma/pg messages can contain the submitted names.
+    // Name and code only (plus, for P2028, the limit line): Prisma/pg messages can contain the submitted names.
     const e = error as { name?: string; code?: string };
-    console.error("saveCategory failed", { name: e?.name, code: e?.code });
+    console.error("saveCategory failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return fail("SERVER_ERROR");
   }
 }

@@ -6,6 +6,7 @@ import { routing } from "@/i18n/routing";
 import { getOwnerContext } from "@/lib/staff";
 import { parsePrice } from "@/lib/price";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -135,14 +136,15 @@ export async function saveDish(
           });
         }
       }
-    });
+    }, STAFF_TX_OPTIONS);
 
     refresh();
     return { ok: true };
   } catch (error) {
-    // Name and code only: Prisma/pg messages can contain the submitted dish text (recipe notes included).
+    // Name and code only (plus, for P2028, the limit line): Prisma/pg messages can contain the submitted
+    // dish text (recipe notes included).
     const e = error as { name?: string; code?: string };
-    console.error("saveDish failed", { name: e?.name, code: e?.code });
+    console.error("saveDish failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return fail("SERVER_ERROR");
   }
 }

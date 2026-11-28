@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { resetDemo } from "@/lib/demo-seed";
+import { transactionLimitDetail } from "@/lib/tx-options";
 
 // Daily Vercel cron (vercel.json, 06:00 UTC; Hobby fires anywhere in that hour) that resets the
 // demo restaurant (lib/demo-seed.ts). Protected exactly like /api/keep-alive (shared
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
   } catch (error) {
     // Name and code only: messages can contain query details.
     const e = error as { name?: string; code?: string };
-    console.error("demo-reset failed", { name: e?.name, code: e?.code });
+    console.error("demo-reset failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return json({ ok: false }, 500);
   }
 }

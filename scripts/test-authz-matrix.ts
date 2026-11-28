@@ -168,7 +168,9 @@ function testSource() {
       const args = m[2].replace(/\s+/g, " ").trim().replace(/,$/, "");
       // `label`: a parameter that every caller passes as a fixed string (lib/invitations.ts logError,
       // lib/inventory-run.ts runAsOwner's LABEL constants).
-      const shape = /^("[^"]*"|`[^`]*`|label)( ?, ?\{ name: e\?\.name, code: e\?\.code \})?$/.exec(args);
+      // The ONLY allowed addition: `...transactionLimitDetail(e)` (lib/tx-options.ts: for Prisma P2028 only,
+      // the "Transaction API error: ..." limit line with timing numbers; nothing for any other error).
+      const shape = /^("[^"]*"|`[^`]*`|label)( ?, ?\{ name: e\?\.name, code: e\?\.code(, \.\.\.transactionLimitDetail\(e\))? \})?$/.exec(args);
       const values = [...(shape?.[1].matchAll(/\$\{([^}]*)\}/g) ?? [])].map((v) => v[1].trim());
       const ok = Boolean(shape) && values.every((v) => ALLOWED_VALUES.has(v));
       check(`${relative(ROOT, f).replace(/\\/g, "/")}: console.${m[1]}(${args.slice(0, 70)}${args.length > 70 ? "…" : ""})`, ok);

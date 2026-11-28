@@ -11,6 +11,7 @@ import {
   regenerateCode,
   type TableError,
 } from "@/lib/tables-core";
+import { transactionLimitDetail } from "@/lib/tx-options";
 
 export type TableState = { ok: true } | { ok: false; error: TableError | "NOT_ALLOWED" } | null;
 
@@ -40,7 +41,7 @@ async function run(slug: string, action: (restaurantId: string) => Promise<Table
   } catch (error) {
     // Name and code only: Prisma/pg messages can contain query details.
     const e = error as { name?: string; code?: string };
-    console.error("table action failed", { name: e?.name, code: e?.code });
+    console.error("table action failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return { ok: false, error: "SERVER_ERROR" } as const;
   }
 }

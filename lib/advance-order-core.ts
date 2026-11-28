@@ -10,6 +10,7 @@ import { prisma } from "@/lib/prisma";
 import { NEXT, canAdvance, CAN_ADVANCE } from "@/lib/order-rules";
 import { consumeForOrder } from "@/lib/stock-consumption";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { transactionLimitDetail } from "@/lib/tx-options";
 
 export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "SERVER_ERROR";
 export type AdvanceResult = { ok: true } | { ok: false; error: AdvanceError };
@@ -49,7 +50,7 @@ export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unkno
   } catch (error) {
     // Name and code only. The whole transaction rolled back: the tap is safe to repeat.
     const e = error as { name?: string; code?: string };
-    console.error("advanceOrder failed", { name: e?.name, code: e?.code });
+    console.error("advanceOrder failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
     return { ok: false, error: "SERVER_ERROR" };
   }
 }
