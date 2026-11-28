@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isCronAuthorized } from "@/lib/cron-auth";
 import { cleanupThrottleBuckets } from "@/lib/throttle";
 import { deleteLongExpiredSessions } from "@/lib/session-cleanup";
+import { deleteStaleRateLimitRows } from "@/lib/rate-limit-cleanup";
 
 // Daily Vercel cron (vercel.json) that keeps the Supabase Free project from pausing for
 // inactivity. Vercel sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is set
@@ -28,6 +29,8 @@ export async function GET(request: Request) {
     await cleanupThrottleBuckets().catch(() => undefined);
     // Same rule: Better Auth sessions that expired more than 30 days ago (lib/session-cleanup.ts).
     await deleteLongExpiredSessions().catch(() => undefined);
+    // Same rule: Better Auth rate-limit rows (raw IP in the key) idle for more than a day.
+    await deleteStaleRateLimitRows().catch(() => undefined);
     return json({ ok: true }, 200);
   } catch (error) {
     // Name and code only: Prisma/pg messages can include host names or query details.
