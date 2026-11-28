@@ -9,8 +9,10 @@
 // route's SHARED fallback shell (cache key /<locale>/kitchen/[slug]/menu, one entry for EVERY restaurant)
 // is stale: the previous action's revalidation expired the route's implicit tag and no GET of that route
 // has re-rendered the shell since. So it crosses restaurants; JavaScript-path posts are not affected; the
-// fix upstream is vercel/next.js#100740 (in 16.5 canaries, not in 16.4.6). EXPECTED TO FAIL until then:
-// once it passes after an upgrade, the bug is gone.
+// fix upstream is vercel/next.js#100740 (in 16.5 canaries, not in 16.4.6).
+// WITH the guard in proxy.ts (lib/action-post-guard.ts) it exits 0: every no-JS post is refused with 405
+// before Next's action handler, so nothing reaches the hanging path. To test the BUG itself (before ever
+// removing the guard), run it in a throwaway copy WITHOUT the guard: it exits 1 while the bug exists.
 // This probe "arms" the route through restaurant A (GET, keyed post #1, keyed post #2 left pending), then:
 //   a  posts B's category form (another restaurant)            -> FAILS the probe if it hangs
 //   b  posts to A's URL as a KITCHEN member and anonymously     -> FAILS if either hangs (they must be refused)

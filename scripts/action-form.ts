@@ -1,5 +1,7 @@
-// Shared helper for HTTP tests that call REAL server actions the way a browser without JavaScript does
-// (progressive enhancement). React renders each server-action form with hidden fields:
+// Shared helper for HTTP tests that call REAL server actions. callAction() is the JavaScript path (what
+// every real browser sends); postAction()/postRaw() are the no-JavaScript (progressive-enhancement) path,
+// which proxy.ts now REFUSES with 405 (lib/action-post-guard.ts, workaround for vercel/next.js#99756):
+// use them only to test that refusal. React renders each server-action form with hidden fields:
 //   $ACTION_REF_<n>, $ACTION_<n>:0 = {"id":"<action id>","bound":"$@1"}, $ACTION_<n>:1 = JSON bound arguments,
 //   and $ACTION_KEY for useActionState forms.
 // Posting those fields (plus the form's own inputs) to the page URL runs the action with its real
@@ -107,8 +109,8 @@ export async function postRaw(base: string, path: string, hidden: Record<string,
 // test can check an exact error code with replyHas(text, '"error":"NAME_TAKEN"').
 // Arguments: the bound ones as RENDERED, then the FormData. For useActionState forms the rendered bound
 // arguments already end with the previous state (e.g. [slug, categoryId, null]), so it is never added twice.
-// Use this for repeated calls of the SAME form: a no-JavaScript post that re-sends a made-up
-// $ACTION_KEY can hang the response render (seen on the menu page; real browsers send the rendered key).
+// A redirect() in the action comes back as 200 with an `x-action-redirect: <url>;<type>` header (Next's
+// fetch-action path), returned here as `actionRedirect`.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { encodeReply } = require("next/dist/compiled/react-server-dom-turbopack/client.node") as { encodeReply: (v: unknown) => Promise<FormData | string> };
 
@@ -122,7 +124,7 @@ export async function callAction(opts: {
   const headers: Record<string, string> = { origin: new URL(opts.base).origin, "next-action": opts.id, accept: "text/x-component" };
   if (opts.cookie) headers.cookie = opts.cookie;
   const r = await fetch(`${opts.base}${opts.path}`, { method: "POST", redirect: "manual", headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  return { status: r.status, text: await r.text() };
+  return { status: r.status, text: await r.text(), actionRedirect: r.headers.get("x-action-redirect") };
 }
 
 export const replyHas = (text: string, fragment: string) => text.includes(fragment);

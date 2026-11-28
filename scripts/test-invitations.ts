@@ -13,7 +13,7 @@ import { acceptInvite } from "../lib/accept-invite";
 import { findValidInvitation, hashToken } from "../lib/invite-token";
 import { countLeft, purgeTestData } from "./test-cleanup";
 import { reportFailure, startStep } from "./test-report";
-import { getPage, postAction, postRaw, renderedActions, renderedForms, signIn } from "./action-form";
+import { callAction, getPage, renderedActions, signIn } from "./action-form";
 
 const BASE = process.env.BASE_URL;
 const ORIGIN = (process.env.BETTER_AUTH_URL ?? BASE ?? "").replace(/\/+$/, "");
@@ -129,8 +129,10 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
   const create = renderedActions(page.html).find((x) => x.fields.includes("email") && x.fields.includes("role"));
   check("owner A's team page renders the invite form", page.status === 200 && Boolean(create));
   if (!create) return;
-  const created = await postAction({ base, path: team, cookie: cookies.owner, id: create.id, bound: create.bound, withKey: true, fields: { email: mail("http"), role: "KITCHEN" } });
-  const link = /\/invite\/([A-Za-z0-9_-]{43})/.exec(created.html)?.[1];
+  // The JavaScript path (Next-Action header), what every real browser sends: no-JS posts are refused by
+  // proxy.ts (scripts/test-action-post-guard.ts covers that refusal).
+  const created = await callAction({ base, path: team, cookie: cookies.owner, id: create.id, bound: create.bound, fields: { email: mail("http"), role: "KITCHEN" } });
+  const link = /\/invite\/([A-Za-z0-9_-]{43})/.exec(created.text)?.[1];
   check("owner A creates an invitation: the response shows the link once", created.status === 200 && Boolean(link), String(created.status));
   check("...and the stored hash matches that link", Boolean(link) && (await prisma.invitation.count({ where: { restaurantId: a.id, email: mail("http"), tokenHash: hashToken(link!) } })) === 1);
 
@@ -142,9 +144,9 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
     ["owner A points the action at restaurant B's slug", cookies.owner, [b.slug, ...create.bound.slice(1)], mail("x4")],
   ];
   for (const [label, cookie, bound, email] of tries) {
-    const r = await postAction({ base, path: team, cookie, id: create.id, bound, withKey: true, fields: { email, role: "KITCHEN" } });
+    const r = await callAction({ base, path: team, cookie, id: create.id, bound, fields: { email, role: "KITCHEN" } });
     const stored = await prisma.invitation.count({ where: { email } });
-    check(`${label} -> refused, nothing stored`, stored === 0 && !/\/invite\/[A-Za-z0-9_-]{43}/.test(r.html), `${r.status}, ${stored} row(s)`);
+    check(`${label} -> refused, nothing stored`, stored === 0 && !/\/invite\/[A-Za-z0-9_-]{43}/.test(r.text), `${r.status}, ${stored} row(s)`);
   }
 
   // revokeInvite: capture the revoke form, then replay it with the wrong identities first.
@@ -159,15 +161,15 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
     ["anonymous", undefined, revoke.bound],
     ["owner B with B's own slug", cookies.ownerb, [b.slug, revokedId]],
   ] as [string, string | undefined, unknown[]][]) {
-    await postAction({ base, path: team, cookie, id: revoke.id, bound });
+    await callAction({ base, path: team, cookie, id: revoke.id, bound });
     check(`revoke by ${label} -> the invitation stays`, (await prisma.invitation.count({ where: { id: revokedId } })) === 1);
   }
-  await postAction({ base, path: team, cookie: cookies.owner, id: revoke.id, bound: revoke.bound });
+  await callAction({ base, path: team, cookie: cookies.owner, id: revoke.id, bound: revoke.bound });
   check("revoke by owner A -> the invitation is gone", (await prisma.invitation.count({ where: { id: revokedId } })) === 0);
   // An ACCEPTED invitation is never revoked (it is history).
   const accepted = await prisma.invitation.findFirst({ where: { restaurantId: a.id, acceptedAt: { not: null } }, select: { id: true } });
   if (accepted) {
-    await postAction({ base, path: team, cookie: cookies.owner, id: revoke.id, bound: [a.slug, accepted.id] });
+    await callAction({ base, path: team, cookie: cookies.owner, id: revoke.id, bound: [a.slug, accepted.id] });
     check("revoke of an ACCEPTED invitation -> kept", (await prisma.invitation.count({ where: { id: accepted.id } })) === 1);
   }
 
@@ -176,20 +178,20 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
   if (!inv.ok) throw new Error(`setup: ${inv.error}`);
   const path = `/en/invite/${inv.token}`;
   const other = await getPage(base, path, cookies.other);
-  check("a signed-in user with ANOTHER email sees no join form", renderedForms(other.html).length === 0);
+  check("a signed-in user with ANOTHER email sees no join form", renderedActions(other.html).length === 0);
   const mine = await getPage(base, path, cookies.join);
-  const join = renderedForms(mine.html)[0];
+  const join = renderedActions(mine.html)[0];
   check("the invited user (same email, signed in) sees the join form", Boolean(join));
   if (!join) return;
-  const replay = await postRaw(base, path, join.hidden, cookies.other);
-  check("the join form replayed by the user with ANOTHER email -> no membership, invitation still pending",
-    (await prisma.membership.count({ where: { userId: users.other.id, restaurantId: a.id } })) === 0 && (await findValidInvitation(inv.token)) !== null, `${replay.status} ${replay.location ?? ""}`);
-  const anon = await postRaw(base, path, join.hidden);
-  check("the join form posted anonymously -> nothing joined, invitation still pending", (await findValidInvitation(inv.token)) !== null, `${anon.status} ${anon.location ?? ""}`);
-  const joined = await postRaw(base, path, join.hidden, cookies.join);
+  const replay = await callAction({ base, path, cookie: cookies.other, id: join.id, bound: join.bound });
+  check("the join action replayed by the user with ANOTHER email -> no membership, invitation still pending",
+    (await prisma.membership.count({ where: { userId: users.other.id, restaurantId: a.id } })) === 0 && (await findValidInvitation(inv.token)) !== null, `${replay.status} ${replay.actionRedirect ?? ""}`);
+  const anon = await callAction({ base, path, id: join.id, bound: join.bound });
+  check("the join action called anonymously -> nothing joined, invitation still pending", (await findValidInvitation(inv.token)) !== null, `${anon.status} ${anon.actionRedirect ?? ""}`);
+  const joined = await callAction({ base, path, cookie: cookies.join, id: join.id, bound: join.bound });
   const m = await prisma.membership.findFirst({ where: { userId: users.join.id, restaurantId: a.id } });
   check("the invited user joins: membership with the invited role (KITCHEN), redirected to the board",
-    m?.role === "KITCHEN" && joined.status === 303 && (joined.location ?? "").endsWith(`/kitchen/${a.slug}`), `${joined.status} ${joined.location ?? ""}`);
+    m?.role === "KITCHEN" && joined.status === 200 && (joined.actionRedirect ?? "").split(";")[0].endsWith(`/kitchen/${a.slug}`), `${joined.status} ${joined.actionRedirect ?? ""}`);
   check("...and the invitation is used up (single use)", (await findValidInvitation(inv.token)) === null);
 }
 
