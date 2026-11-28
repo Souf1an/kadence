@@ -134,7 +134,7 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Still dev-only (as of 26 Nov 2026), production needs `migrate deploy` for EIGHT migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
+**Still dev-only (as of 27 Nov 2026), production needs `migrate deploy` for NINE migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
@@ -143,8 +143,9 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 6. `20261125230000_order_ping_skip_flag`: replaces the realtime trigger FUNCTION `notify_orders_changed()` with the same body plus an early return when the transaction-local setting `kadence.skip_order_ping` is `on` (used only by the demo reset). The trigger itself, SECURITY DEFINER, `search_path` and privileges are unchanged.
 7. `20261126090000_revoke_order_ping_execute`: revokes EXECUTE on `notify_orders_changed()` from `anon`, `authenticated` and `service_role` (Supabase's default privileges grant it to them directly; `REVOKE ... FROM PUBLIC` does not remove those grants). Triggers do not check EXECUTE when they fire, so the realtime ping keeps working. Each role is checked in `pg_roles` first, so it replays on a plain shadow database.
 8. `20261126221057_add_throttle_bucket`: the `ThrottleBucket` table (our own fixed-window throttle for the one-click demo sign-in `/api/demo-login`; keys are HMAC hashes, never raw IPs), RLS enabled in the same migration, CHECK `count >= 0`.
+9. `20261127180000_revoke_default_function_sequence_privileges`: changes only DEFAULT privileges (`pg_default_acl`) for objects that `postgres` creates LATER in `public`: new functions no longer grant EXECUTE, and new sequences no longer grant USAGE/SELECT/UPDATE, to `anon` and `authenticated` (Supabase's defaults did). `service_role` and every EXISTING object are unchanged. Each role is checked in `pg_roles` first, so it replays on a plain shadow database.
 
-All eight are additive or behavior-preserving (new tables, new columns with defaults or nullable, one new enum value, one function body with an opt-in early return, a privilege revoke on a trigger function), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7, 8 and 12). Back up first (above), then run the block above once; `migrate status` lists exactly these eight before, none after. Then run the cost backfill and the demo seed below, in that order.
+All nine are additive or behavior-preserving (new tables, new columns with defaults or nullable, one new enum value, one function body with an opt-in early return, a privilege revoke on a trigger function, default privileges for future objects), so code that predates them keeps working. Each enables RLS on its new tables in the same migration (checked in section 5, items 3, 7, 8 and 12). Back up first (above), then run the block above once; `migrate status` lists exactly these nine before, none after. Then run the cost backfill and the demo seed below, in that order.
 
 **Then, once, the cost backfill** (after migration 4): `scripts/backfill-costs.ts` computes each ingredient's average cost from its existing costed restocks. It never invents values for old consumption and waste movements (they stay "unknown") and never touches `Order.costComplete`. It refuses to run unless `DATABASE_URL` and `DIRECT_URL` are BOTH set and point at the same project, so set both, to the PRODUCTION values (transaction pooler and session pooler, same project ref):
 
@@ -273,6 +274,15 @@ Run each block in **SQL Editor** on the **production** project.
    WHERE conrelid = '"ThrottleBucket"'::regclass AND contype = 'c';
    ```
    Rows appear only after the first demo sign-in; the daily keep-alive deletes buckets older than a day.
+13. **Default privileges for future objects** (after `revoke_default_function_sequence_privileges`). Must return exactly TWO rows for owner `postgres` (types `S` = sequences and `f` = functions), and neither `acl` may contain `anon=` or `authenticated=` (expected: `postgres=…/postgres service_role=…/postgres`). Rows owned by `supabase_admin` are Supabase's own and are not changed by this migration:
+
+   ```sql
+   SELECT pg_get_userbyid(defaclrole) AS owner, defaclobjtype AS type, array_to_string(defaclacl, ' ') AS acl
+   FROM pg_default_acl
+   WHERE defaclnamespace = 'public'::regnamespace AND pg_get_userbyid(defaclrole) = 'postgres' AND defaclobjtype IN ('S', 'f')
+   ORDER BY type;
+   ```
+   Items 2, 3, 4 and 11 above must give the same results as before this migration (existing objects are untouched).
 
 ---
 
