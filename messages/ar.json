@@ -57,6 +57,7 @@
     "stats": "الإحصائيات",
     "inventory": "المخزون",
     "lowStockBadge": "{count, plural, zero {لا مكوّنات منخفضة المخزون} one {مكوّن واحد منخفض المخزون} two {مكوّنان منخفضا المخزون} few {{count} مكوّنات منخفضة المخزون} many {{count} مكوّنًا منخفض المخزون} other {{count} مكوّن منخفض المخزون}}",
+    "newOrdersAnnounce": "{count, plural, zero {لا طلبات جديدة} one {طلب جديد واحد} two {طلبان جديدان} few {{count} طلبات جديدة} many {{count} طلبًا جديدًا} other {{count} طلب جديد}}",
     "choice": "{group}: {choice}",
     "note": "ملاحظة:"
   },
@@ -73,6 +74,8 @@
     "createInvite": "إنشاء رابط دعوة",
     "creating": "جارٍ الإنشاء…",
     "inviteCreated": "دعوة إلى <strong>{email}</strong>. انسخ الرابط الآن؛ لن يظهر مرة أخرى.",
+    "roleLabel": "الدور",
+    "linkLabel": "رابط الدعوة",
     "copy": "نسخ الرابط"
   },
   "Invite": {

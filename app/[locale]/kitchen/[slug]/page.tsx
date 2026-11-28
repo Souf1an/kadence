@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
 import { KitchenLive } from "@/components/kitchen-live";
+import { NewOrdersAnnouncer } from "@/components/new-orders-announcer";
 import { StaffTools } from "@/components/staff-tools";
 import { SignOutButton } from "@/components/sign-out-button";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
@@ -111,6 +112,8 @@ async function Board({ params }: { params: Params }) {
   return (
     <>
       <KitchenLive restaurantId={staff.restaurant.id} />
+      {/* Screen readers: "N new orders" when new orders arrive (never on load, never twice). */}
+      <NewOrdersAnnouncer pendingIds={orders.filter((o) => o.status === "PENDING").map((o) => o.id)} />
       <DemoBanner isDemo={staff.restaurant.isDemo} />
       <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div className="flex flex-wrap items-center gap-3">

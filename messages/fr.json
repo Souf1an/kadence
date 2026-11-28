@@ -57,6 +57,7 @@
     "stats": "Statistiques",
     "inventory": "Stocks",
     "lowStockBadge": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}",
+    "newOrdersAnnounce": "{count, plural, one {# nouvelle commande} other {# nouvelles commandes}}",
     "choice": "{group} : {choice}",
     "note": "Note :"
   },
@@ -73,6 +74,8 @@
     "createInvite": "Créer un lien d'invitation",
     "creating": "Création…",
     "inviteCreated": "Invitation pour <strong>{email}</strong>. Copiez le lien maintenant : il ne sera plus affiché.",
+    "roleLabel": "Rôle",
+    "linkLabel": "Lien d'invitation",
     "copy": "Copier le lien"
   },
   "Invite": {

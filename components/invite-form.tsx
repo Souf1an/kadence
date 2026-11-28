@@ -15,18 +15,26 @@ export function InviteForm({ slug }: { slug: string }) {
 
   return (
     <form action={action} className="space-y-3">
-      <input
-        name="email"
-        type="email"
-        required
-        dir="ltr"
-        placeholder={t("email")}
-        className="input"
-      />
-      <select name="role" className="input">
-        <option value="KITCHEN">{tRoles("KITCHEN")}</option>
-        <option value="WAITER">{tRoles("WAITER")}</option>
-      </select>
+      {/* Visible labels. The email is the INVITEE's, so the browser must not fill the owner's own
+          address (autocomplete off). */}
+      <label className="block text-sm">
+        {t("email")}
+        <input
+          name="email"
+          type="email"
+          required
+          dir="ltr"
+          autoComplete="off"
+          className="input mt-1"
+        />
+      </label>
+      <label className="block text-sm">
+        {t("roleLabel")}
+        <select name="role" className="input mt-1">
+          <option value="KITCHEN">{tRoles("KITCHEN")}</option>
+          <option value="WAITER">{tRoles("WAITER")}</option>
+        </select>
+      </label>
       <button
         type="submit"
         disabled={pending}
@@ -35,7 +43,7 @@ export function InviteForm({ slug }: { slug: string }) {
         {pending ? t("creating") : t("createInvite")}
       </button>
 
-      {state?.ok === false && <p className="text-danger">{tErr(state.error)}</p>}
+      {state?.ok === false && <p role="alert" className="text-danger">{tErr(state.error)}</p>}
 
       {state?.ok && (
         <div className="space-y-2 rounded-md border p-3">
@@ -48,6 +56,7 @@ export function InviteForm({ slug }: { slug: string }) {
           <input
             readOnly
             dir="ltr"
+            aria-label={t("linkLabel")}
             value={state.link}
             onFocus={(e) => e.currentTarget.select()}
             className="w-full rounded-md border px-2 py-1 text-sm"

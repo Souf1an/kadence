@@ -48,10 +48,21 @@ export function AcceptInviteForm({ token, email }: { token: string; email: strin
           {email}
         </bdi>
       </div>
-      <input name="name" placeholder={t("name")} required className={field} />
-      <input name="password" type="password" placeholder={t("password")} required minLength={8} className={field} />
-      <input name="confirm" type="password" placeholder={t("confirm")} required minLength={8} className={field} />
-      {error && <p className="text-danger">{tErr(error)}</p>}
+      {/* Visible labels (not placeholders only); autocomplete lets password managers save the NEW
+          password and browsers fill the name. The email is shown above, not an input. */}
+      <label className="block text-sm">
+        {t("name")}
+        <input name="name" required autoComplete="name" className={`${field} mt-1`} />
+      </label>
+      <label className="block text-sm">
+        {t("password")}
+        <input name="password" type="password" required minLength={8} autoComplete="new-password" className={`${field} mt-1`} />
+      </label>
+      <label className="block text-sm">
+        {t("confirm")}
+        <input name="confirm" type="password" required minLength={8} autoComplete="new-password" className={`${field} mt-1`} />
+      </label>
+      {error && <p role="alert" className="text-danger">{tErr(error)}</p>}
       <button
         type="submit"
         disabled={pending}
