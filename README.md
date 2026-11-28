@@ -8,13 +8,13 @@ The demo URL will be added here after deployment. Anyone can try the live demo; 
 
 ## Features
 
-- **Customer ordering by QR code:** one random, unguessable code per table; menu in three languages; dish options (for example a pasta type, with a price difference) and a free-text note per line; no app to install.
+- **Customer ordering by QR code:** one random, unguessable code per table; the menu interface in three languages, and owners can translate dish names and descriptions; dish options (for example a pasta type, with a price difference) and a free-text note per line; no app to install.
 - **Live kitchen board:** New, Preparing, Ready; updates through a realtime ping, with a polling fallback; role-limited actions (the kitchen starts and finishes orders, the waiter marks them served).
 - **Three languages,** with a full right-to-left layout for Arabic.
 - **Owner tools:** menu and categories with translations, option groups, availability, private recipe notes for the kitchen, tables with printable QR sheets.
 - **Stock and recipes:** an ingredient ledger (restock, waste, stocktake), recipes per dish and per option, automatic deduction when the kitchen starts an order (exactly once), optional hiding of dishes that are out of stock.
 - **Costs and margin:** weighted average ingredient costs, cost snapshots on every consumption and waste, cost of goods, gross margin and how many orders are covered.
-- **Sales statistics:** sales, orders, average order, top dishes, sales per day and per hour, in the restaurant's time zone.
+- **Sales statistics:** sales, orders, average order, top dishes, sales per day and per hour, in Moroccan time (`Africa/Casablanca`, the same for every restaurant).
 - **Team:** invitations by single-use link for kitchen and waiter staff; roles checked on the server for every action.
 - **Demo mode:** a seeded demo restaurant with public demo accounts, some actions disabled, reset daily by a cron job.
 - **Light and dark themes** (follows the device until the visitor flips the light/dark switch) on a "liquid glass" design system in food colors; every token pair is checked for WCAG contrast by a script.
@@ -68,7 +68,8 @@ What this repository actually does (details in the code comments):
 - **Invitations** are random 32-byte tokens; only their SHA-256 hash is stored; they expire after 7 days and can be used once (atomic claim).
 - **Server-side prices and caps.** The browser sends only dish ids, quantities, option ids and a note; the server re-reads names and prices and enforces caps per order, per table and per restaurant.
 - **Private recipe notes** never reach public pages (allowlist selects, tested with probe words).
-- **Throttling.** Better Auth's rate limiter (database storage) on sign-in, and our own database throttle on the one-click demo sign-in (keys are HMAC hashes of the client IP, never raw IPs; the demo sign-in also checks the Origin header).
+- **Throttling.** Better Auth's rate limiter (database storage) on sign-in, and our own database throttle on the one-click demo sign-in, which also checks the Origin header.
+- **Client IP addresses, as stored:** the demo sign-in throttle stores only a keyed hash (HMAC-SHA256) of the IP; staff sign-in sessions store the IP and the browser user-agent; Better Auth's sign-in rate-limit table holds IPs temporarily, until Better Auth deletes them or the daily maintenance job deletes rows that have had no request for more than a day. Details: [docs/DATA-INVENTORY.md](docs/DATA-INVENTORY.md).
 - **Exact money and stock math:** integer centimes, integer thousandths of a unit, BigInt for cost averages, one half-up rounding at the end.
 - **Time zone in the database:** day and hour boundaries and displayed times are computed by PostgreSQL (`Africa/Casablanca`), not by the runtime's possibly outdated time-zone data.
 - **No secrets in the browser:** only the Supabase publishable key and optional public contact details use `NEXT_PUBLIC_` variables; `npm run check:env` refuses secret-looking public values.
@@ -117,6 +118,8 @@ Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4 
    The landing page's role buttons sign you in to the demo restaurant. For your own restaurant, create an account with `scripts/create-staff.ts` and a restaurant with `scripts/bootstrap-restaurant.ts` (see the comments at the top of each file and [DEPLOY.md](DEPLOY.md) section 6).
 
 ## Scripts and tests
+
+The test suite is run manually; there is no continuous integration (CI) yet.
 
 | Command | What it does |
 |---|---|
