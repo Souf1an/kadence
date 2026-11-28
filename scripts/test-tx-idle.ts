@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { prisma } from "../lib/prisma";
 import { boundIdleInTransaction, DEMO_RESET_IDLE_SECONDS, TX_IDLE_SECONDS } from "../lib/tx-idle";
-import { reportFailure, startStep } from "./test-report";
+import { describeError, reportFailure, startStep } from "./test-report";
 
 let checks = 0;
 let failures = 0;
@@ -18,6 +18,22 @@ function check(label: string, ok: boolean, detail = "") {
 }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const LONG = { maxWait: 10_000, timeout: 60_000 } as const;
+
+// Instrumentation for (a): every 'error' event emitted by ANY pg Client in this process (lib/prisma.ts's
+// pool uses this same pg module), with the number of listeners at that moment. An 'error' event with
+// zero listeners is thrown by EventEmitter and would crash the process. Recording only; behavior unchanged.
+const clientErrors: { listeners: number; code?: string; message: string }[] = [];
+const originalEmit = Client.prototype.emit;
+Client.prototype.emit = function (this: Client, event: string | symbol, ...args: unknown[]) {
+  if (event === "error") {
+    const err = args[0] as { code?: string; message?: string } | undefined;
+    clientErrors.push({ listeners: this.listenerCount("error"), code: err?.code, message: String(err?.message ?? "").slice(0, 120) });
+  }
+  return originalEmit.call(this, event, ...args);
+} as typeof Client.prototype.emit;
+const processFaults: string[] = [];
+process.on("uncaughtException", (e) => { processFaults.push(`uncaughtException ${(e as Error).name}`); });
+process.on("unhandledRejection", (e) => { processFaults.push(`unhandledRejection ${(e as Error)?.name}`); });
 
 async function main() {
   // Read-only observer on the session pooler (pg_locks / pg_stat_activity only).
@@ -65,7 +81,10 @@ async function main() {
       await sleep(10_000); // the client "stalls": no statement for 10 s
       await tx.$queryRaw`SELECT 1`;
       return "committed";
-    }, LONG).then(() => "committed", (e: { name?: string; code?: string }) => `error ${e?.name ?? ""}${e?.code ? ` ${e.code}` : ""}`);
+    }, LONG).then(
+      () => ({ kind: "committed" as const }),
+      (error: { name?: string; code?: string; message?: string }) => ({ kind: "error" as const, error }),
+    );
     await sleep(1_000);
     heldDuring = await lockHeld(keyStall);
     while (Date.now() - t2 < 9_000) {
@@ -73,11 +92,38 @@ async function main() {
       await sleep(250);
     }
     const outcome = await stalled;
+    await sleep(500); // let any late socket events ("end", a second "error") arrive before judging
     check("the lock is held while the transaction is active", heldDuring);
     check(`a 10 s stall with a 3 s limit: lock released by the server after ${releasedAt === null ? "(not within 9 s)" : `${(releasedAt / 1000).toFixed(1)} s`}`, releasedAt !== null && releasedAt >= 2_500 && releasedAt <= 6_000);
-    check(`...and the stalled transaction fails instead of committing (${outcome})`, outcome.startsWith("error"));
-    const healthy = await prisma.$queryRaw<{ one: number }[]>`SELECT 1 AS one`;
-    check("the pool keeps working afterwards (a fresh query succeeds)", healthy[0].one === 1);
+    check(`...and the stalled transaction fails instead of committing (${outcome.kind})`, outcome.kind === "error");
+
+    // (c) The shape the caller sees (observed Nov 28, 2026, pg 8.23.1 / adapter-pg 7.10.1): the server's
+    // 25P03 arrives as an 'error' EVENT while the client sits idle; the transaction's NEXT statement is then
+    // refused by pg itself (pg/lib/client.js: "!this._queryable") and that plain Error reaches the caller
+    // unwrapped: name "Error", no Prisma code, no SQLSTATE, no connection details. App code that maps
+    // errors by Prisma code (advanceOrder, inventory) therefore takes its generic SERVER_ERROR branch.
+    const e = outcome.kind === "error" ? outcome.error : {};
+    const desc = describeError(e);
+    const shapeOk = outcome.kind === "error" && e.name === "Error" && e.code === undefined &&
+      e.message === "Client has encountered a connection error and is not queryable";
+    check(`(c) the caller gets pg's plain "not queryable" Error, no Prisma code (${desc})`, shapeOk, desc);
+    check("(c) ...and the reason the server gave was the idle-in-transaction timeout (SQLSTATE 25P03)", clientErrors.some((c) => c.code === "25P03"), JSON.stringify(clientErrors));
+
+    // (a) The process survived: the server-side termination reached the checked-out pg client as an
+    // 'error' event, and that event HAD a listener (otherwise EventEmitter throws it: process crash).
+    check(`(a) the terminated connection emitted 'error' on its pg client (${clientErrors.length} event(s))`, clientErrors.length >= 1, JSON.stringify(clientErrors));
+    check("(a) ...every such 'error' event had at least one listener when emitted", clientErrors.length >= 1 && clientErrors.every((c) => c.listeners >= 1), JSON.stringify(clientErrors));
+    check("(a) ...and no uncaught exception or unhandled rejection reached the process", processFaults.length === 0, processFaults.join("; "));
+
+    // (b) The SAME pool (lib/prisma.ts) serves new work: 12 parallel queries (more than its 10 connections,
+    // so the dead client must have been replaced) and a new interactive transaction.
+    const twelve = await Promise.all(Array.from({ length: 12 }, () => prisma.$queryRaw<{ one: number }[]>`SELECT 1 AS one`));
+    check("(b) the pool keeps working afterwards: 12 parallel queries succeed", twelve.every((r) => r[0].one === 1));
+    const txAfter = await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx, 3);
+      return (await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one`)[0].one;
+    });
+    check("(b) ...and a new interactive transaction on it commits", txAfter === 1);
   } catch (error) {
     failures++;
     reportFailure("unexpected error", error);

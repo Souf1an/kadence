@@ -10,7 +10,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
-import { reportFailure, startStep } from "./test-report";
+import { describeError, reportFailure, startStep } from "./test-report";
+import { runInWaves } from "./test-waves";
 import { placeOrder } from "../lib/place-order";
 import { generateTableCode } from "../lib/table-code";
 import { advanceOrderAs } from "../lib/advance-order-core";
@@ -401,19 +402,11 @@ async function testWasteAndDishes(a: R, owner: { id: string }, c: Awaited<Return
 // row lock with every kind mixed in. Promise.allSettled: a failed operation is reported with its code
 // and never leaves transactions running while the next step (or the cleanup) starts.
 const WAVE = 10;
+// Shared helper (scripts/test-waves.ts); rejections keep this file's { ok: false, rejected } shape.
 async function inWaves<T extends { ok: boolean }>(tasks: (() => Promise<T>)[]): Promise<(T | { ok: false; rejected: string })[]> {
-  const out: (T | { ok: false; rejected: string })[] = [];
-  for (let i = 0; i < tasks.length; i += WAVE) {
-    const settled = await Promise.allSettled(tasks.slice(i, i + WAVE).map((t) => t()));
-    for (const s of settled) {
-      if (s.status === "fulfilled") out.push(s.value);
-      else {
-        const e = s.reason as { name?: string; code?: string };
-        out.push({ ok: false, rejected: `${e?.name ?? "Error"} ${e?.code ?? ""}`.trim() });
-      }
-    }
-  }
-  return out;
+  const run = await runInWaves(tasks, WAVE);
+  console.log(`      (${tasks.length} operations; waves: ${run.waveMs.join(" ms, ")} ms; total ${run.totalMs} ms)`);
+  return run.settled.map((s) => (s.status === "fulfilled" ? s.value : { ok: false as const, rejected: describeError(s.reason) }));
 }
 
 async function testConcurrency(a: R, users: { owner: { id: string }; kitchen: { id: string } }) {

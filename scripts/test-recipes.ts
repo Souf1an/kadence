@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
 import { reportFailure, startStep } from "./test-report";
+import { interleave, runInWaves } from "./test-waves";
 import { ownerFrom } from "../lib/owner";
 import { runAsOwner } from "../lib/inventory-run";
 import { placeOrder } from "../lib/place-order";
@@ -426,11 +427,29 @@ async function testConsumption(a: R, users: Record<"owner" | "kitchen" | "waiter
       ? [{ id: toast.id, quantity: 1 }, { id: toastSalt.id, quantity: 1 }]
       : [{ id: toastSalt.id, quantity: 2 }, { id: toast.id, quantity: 1 }]));
   }
-  const all = await Promise.all([
-    ...twenty.map((id) => start(id)),
-    stocktake(a.id, flour, { counted: "50000", note: "", idempotencyKey: key(), userId: users.owner.id }).then((r) => (r.ok ? { ok: true as const } : { ok: false as const, error: "SERVER_ERROR" as const })),
-  ]);
-  check("20 simultaneous starts + a stocktake: all succeed (no deadlock)", all.every((r) => r.ok), all.map(res).join(","));
+  // Waves of 10 (scripts/test-waves.ts: every start locks the shared flour and salt rows, and from a home
+  // connection 20 at once queued past Prisma's 10 s limit, P2028). The two line orders and the stocktake
+  // are interleaved, so the FIRST wave already races both lock orders and the stocktake (deadlock check).
+  type Outcome = AdvanceResult | { ok: false; error: "REJECTED" };
+  const stocktakeOp = () => stocktake(a.id, flour, { counted: "50000", note: "", idempotencyKey: key(), userId: users.owner.id })
+    .then((r) => (r.ok ? { ok: true as const } : { ok: false as const, error: "SERVER_ERROR" as const }));
+  type Op = { kind: "lines-A" | "lines-B" | "stocktake"; run: () => Promise<Outcome> };
+  const ops = interleave<Op>(
+    twenty.filter((_, i) => i % 2 === 0).map((id) => ({ kind: "lines-A", run: () => start(id) })),
+    twenty.filter((_, i) => i % 2 === 1).map((id) => ({ kind: "lines-B", run: () => start(id) })),
+    [{ kind: "stocktake", run: stocktakeOp }],
+  );
+  const firstKinds = new Set(ops.slice(0, 10).map((o) => o.kind));
+  check("precondition: 21 operations, and the first wave of 10 holds both line orders and the stocktake",
+    ops.length === 21 && firstKinds.size === 3, `${ops.length} ops, first wave: ${[...firstKinds].join(",")}`);
+  const run = await runInWaves(ops.map((o) => o.run), 10);
+  console.log(`      (waves: ${run.waveMs.join(" ms, ")} ms; total ${run.totalMs} ms)`);
+  const all: Outcome[] = run.settled.map((s) => (s.status === "fulfilled" ? s.value : { ok: false, error: "REJECTED" }));
+  check("20 starts + a stocktake in waves of 10 simultaneous: all succeed (no deadlock, no rejection)", run.errors.length === 0 && all.every((r) => r.ok), all.map((r) => (r.ok ? "ok" : r.error)).join(","));
+  const perOrder = await prisma.stockMovement.groupBy({ by: ["orderId", "ingredientId"], where: { orderId: { in: twenty } }, _count: { _all: true } });
+  check("...exactly one deduction per order and ingredient (20 orders x flour + salt = 40 movements, none doubled)",
+    perOrder.length === 40 && perOrder.every((g) => g._count._all === 1) && (await prisma.order.count({ where: { id: { in: twenty }, status: "PREPARING" } })) === 20,
+    `${perOrder.length} groups, max ${Math.max(...perOrder.map((g) => g._count._all))}`);
   const consumed = await prisma.stockMovement.aggregate({ where: { orderId: { in: twenty }, ingredientId: flour }, _sum: { delta: true } });
   check("...flour consumed by the 20 orders = 10 x (60+7) + 10 x (60+14) = 1,410 g", Number(consumed._sum.delta) === -1_410_000, String(consumed._sum.delta));
   check("...and the final balance equals SUM(delta) for every ingredient (invariant)", await invariantHolds());

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
 import { reportFailure, startStep, stepInfo } from "./test-report";
+import { runInWaves } from "./test-waves";
 import { ownerFrom } from "../lib/owner";
 import { runAsOwner } from "../lib/inventory-run";
 import {
@@ -66,14 +67,12 @@ async function settled<T>(calls: Promise<T>[]): Promise<T[]> {
 // (P2028). Production (Vercel next to the database, about 1-2 ms per round trip) is far from that.
 // Each wave still races on the row lock; all waves finish before the first failure is rethrown.
 const WAVE = 10;
+// Shared helper (scripts/test-waves.ts); as before, all waves settle before the first failure is rethrown.
 async function settledWaves<T>(tasks: (() => Promise<T>)[]): Promise<T[]> {
-  const results: PromiseSettledResult<T>[] = [];
-  for (let i = 0; i < tasks.length; i += WAVE) {
-    results.push(...(await Promise.allSettled(tasks.slice(i, i + WAVE).map((t) => t()))));
-  }
-  const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-  if (failed) throw failed.reason;
-  return results.map((r) => (r as PromiseFulfilledResult<T>).value);
+  const run = await runInWaves(tasks, WAVE);
+  console.log(`      (${tasks.length} operations; waves: ${run.waveMs.join(" ms, ")} ms; total ${run.totalMs} ms)`);
+  if (run.errors.length) throw run.errors[0].error;
+  return run.values;
 }
 
 async function makeRestaurant(label: string) {
