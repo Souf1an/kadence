@@ -51,3 +51,7 @@ next-env.d.ts
 
 # private working notes
 /HANDOFF.md
+
+# installer binaries (never part of the repo)
+*.exe
+*.msi
