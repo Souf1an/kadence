@@ -20,6 +20,7 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^(p2028-test|demo-proof)-${H}$`), // one-off investigation scripts (Nov 27, 2026)
   new RegExp(`^authz-test-(a|b|d)-${H}$`), // test-authz-matrix (restaurants A, B and the demo one)
   new RegExp(`^probe-test-${H}$`), // probe-http
+  new RegExp(`^menu-test-(a|b)-${H}$`), // test-menu-crud (test-invitations uses inv-test-*, matched above)
 ];
 export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^(cost|inv|opt|rec|stats)-(owner|kitchen|waiter)-${H}@example\\.invalid$`),
@@ -27,6 +28,8 @@ export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^authz-owner-${H}@example\\.invalid$`), // test-authz-matrix
   new RegExp(`^probe-(owner-${H}|signup-${H}-[0-9]{1,2})@example\\.invalid$`), // probe-http
   new RegExp(`^sess-test-(a|b)-${H}@example\\.invalid$`), // test-session-cleanup
+  new RegExp(`^inv-(ownerb|join|other|new|exists)-${H}@example\\.invalid$`), // test-invitations (owner, kitchen: matched above)
+  new RegExp(`^menu-(owner|ownerb|kitchen)-${H}@example\\.invalid$`), // test-menu-crud
   new RegExp(`^(o|k|w|og|kg|wg|acc|po|pk|pw)-${H}@demo\\.invalid$`),
 ];
 const REAL_DEMO = ["owner@demo.invalid", "kitchen@demo.invalid", "waiter@demo.invalid"];
