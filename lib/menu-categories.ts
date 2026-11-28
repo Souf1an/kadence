@@ -123,6 +123,7 @@ export async function moveCategory(
     list.map((c, index) =>
       prisma.category.update({ where: { id: c.id }, data: { sortOrder: index } }),
     ),
+    STAFF_TX_OPTIONS,
   );
   refresh();
 }

@@ -7,6 +7,7 @@
 // both with DEMO_RESTRICTED. Accepting/joining is refused for demo accounts in lib/accept-invite.ts.
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 import { isDemoEmail } from "@/lib/demo-config";
 
 export type InviteCoreError = "INVALID_EMAIL" | "CHOOSE_ROLE" | "ALREADY_MEMBER" | "DEMO_RESTRICTED";
@@ -46,6 +47,6 @@ export async function createInvitation(
         invitedById,
       },
     }),
-  ]);
+  ], STAFF_TX_OPTIONS);
   return { ok: true, email, token };
 }

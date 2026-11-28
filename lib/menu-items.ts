@@ -194,6 +194,7 @@ export async function moveItem(
     list.map((i, index) =>
       prisma.menuItem.update({ where: { id: i.id }, data: { sortOrder: index } }),
     ),
+    STAFF_TX_OPTIONS,
   );
   refresh();
 }

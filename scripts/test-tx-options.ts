@@ -90,6 +90,11 @@ async function main() {
     const decl = /const TX = (\{[^}]*\}) as const;/.exec(readFileSync(join(ROOT, s.file), "utf8"))?.[1];
     check(`${s.file}:${s.line} ${s.fn}: its own TX = ${decl} (unchanged)`, decl === expectedTx[s.file], `${decl} vs ${expectedTx[s.file]}`);
   }
+  // Array-form batches: Prisma 7.10.1 applies maxWait/timeout to them too (client.js: _transactionWithArray
+  // passes {kind:"batch", maxWait, timeout}; requestBatch starts a transaction with them).
+  const batches = sites.filter((s) => !s.interactive);
+  check(`array-form batches found: ${batches.length} (3 at the time of writing)`, batches.length >= 3, String(batches.length));
+  for (const s of batches) check(`${s.file}:${s.line} ${s.fn} (batch): uses STAFF_TX_OPTIONS`, s.options === "STAFF_TX_OPTIONS", s.options ?? "NONE");
   check("no interactive transaction uses any other options expression",
     interactive.every((s) => s.options === "STAFF_TX_OPTIONS" || s.options === "TX"), interactive.map((s) => s.options).join(","));
   check("every interactive transaction still bounds idle time first (boundIdleInTransaction)",
@@ -126,8 +131,11 @@ async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
   const p = new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
   try {
+    // Open the pool's connection first (a new connection to the pooler can take seconds from here), and
+    // give this case a long maxWait: only the 300 ms TIMEOUT may fire.
+    await p.$queryRaw`SELECT 1`;
     let e1: unknown = null;
-    try { await p.$transaction(async (tx) => { await new Promise((r) => setTimeout(r, 700)); await tx.$queryRaw`SELECT 1`; }, { maxWait: 2000, timeout: 300 }); } catch (e) { e1 = e; }
+    try { await p.$transaction(async (tx) => { await new Promise((r) => setTimeout(r, 700)); await tx.$queryRaw`SELECT 1`; }, { maxWait: 10_000, timeout: 300 }); } catch (e) { e1 = e; }
     const r1 = transactionLimitDetail(e1).detail ?? "";
     check(`real timeout P2028 -> "${r1.slice(0, 90)}..."`, (e1 as { code?: string })?.code === "P2028" && /The timeout for this transaction was 300 ms, however \d+ ms passed/.test(r1), r1);
     // Hold the pool's only connection in a transaction that has really STARTED (a slow moment must not
