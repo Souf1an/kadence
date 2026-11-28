@@ -1,0 +1,63 @@
+# Data inventory
+
+What personal data Kadence stores, where, for how long, and how it can be deleted. Facts about the code as of November 27, 2026; this is not legal advice and draws no legal conclusions. Update it whenever a model, cookie or retention rule changes.
+
+## Who has data in Kadence
+
+- **Staff** (owners, kitchen staff, waiters) have accounts.
+- **Customers** have no account. They order from a table's QR code; an order is linked to the table, not to a person.
+
+## Personal data in the database
+
+| Table | What it holds | Who it is about |
+|---|---|---|
+| `user` | Name, email address (`image` exists but is unused) | Staff |
+| `account` | One credential row per user with a password **hash** (never the password); no third-party sign-in tokens | Staff |
+| `session` | Session token, client IP address, browser user-agent, expiry | Staff who signed in |
+| `rateLimit` | Sign-in rate-limit counter keyed by client IP address and path (Better Auth) | Anyone who calls the sign-in endpoints |
+| `ThrottleBucket` | Demo sign-in counter keyed by a keyed hash (HMAC-SHA256) of the client IP address, never the address itself | Visitors using the one-click demo |
+| `Invitation` | Invitee email address, role, hash of the invitation token, who invited, dates | Invited staff |
+| `Membership` | Which user belongs to which restaurant, with which role | Staff |
+| `OrderItem.note` | Free text a customer may type for a dish | Whatever the customer writes |
+| `StockMovement` | Which staff member recorded a stock change, optional free-text note | Staff |
+| `MenuItem.recipeNotes` | Free text written by the owner (visible to owners and kitchen staff only) | Staff-written |
+
+The one-click demo sign-in stores the browser user-agent in `session`, not the IP address.
+
+Outside the database, the hosting provider keeps its own request logs (URL paths and request metadata) under its own retention rules.
+
+## Cookies and browser storage
+
+| Name | Kind | Set by | Purpose |
+|---|---|---|---|
+| `better-auth.session_token` | Cookie: HttpOnly, SameSite=Lax, Path=/, Max-Age 7 days | Better Auth, on staff sign-in | Keeps the staff member signed in. Over HTTPS its name gets the `__Secure-` prefix and the `Secure` flag. |
+| `better-auth.session_data`, `better-auth.dont_remember` | Cookies (cleared on sign-out) | Better Auth | Better Auth's own session helpers |
+| `NEXT_LOCALE` | Cookie | next-intl | Remembers the chosen language |
+| `kadence-theme` | localStorage | The light/dark switch | `"light"` or `"dark"`; absent means "follow the device" |
+
+No sessionStorage, IndexedDB, analytics or third-party cookies are used. The customer's cart lives in page memory only.
+
+## Retention
+
+| Data | Kept for |
+|---|---|
+| Sessions | Valid for 7 days. Deleted at sign-out; rows expired more than 30 days ago are deleted by the daily maintenance job (`/api/keep-alive`, `lib/session-cleanup.ts`). |
+| `rateLimit` rows | Deleted by Better Auth when a later sign-in request starts a new counting window. |
+| `ThrottleBucket` rows | Deleted by the daily maintenance job once older than one day. |
+| Users, memberships, invitations, orders (with notes), stock movements | Kept with no time limit. |
+| Demo restaurant data, including the demo accounts' sessions | Replaced every day by the demo reset. |
+
+## Deletion paths
+
+Existing:
+
+- Signing out deletes that session.
+- The daily maintenance job deletes long-expired sessions and old throttle counters.
+- The daily demo reset replaces all demo data.
+- Owners can delete dishes, categories and tables without orders, and revoke invitations that were not accepted.
+
+Not existing yet (done by hand in the database today):
+
+- Deleting a staff account.
+- Removing a member from a restaurant.
+- Deleting orders and their customer notes.
