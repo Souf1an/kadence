@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { routing } from "@/i18n/routing";
 import { getOwnerContext } from "@/lib/staff";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export type CategoryError =
   | "NOT_ALLOWED"
@@ -67,6 +68,7 @@ export async function saveCategory(
     const nextOrder = (last._max.sortOrder ?? 0) + 1;
 
     await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       const category = categoryId
         ? await tx.category.update({ where: { id: categoryId }, data: { name } })
         : await tx.category.create({ data: { name, restaurantId, sortOrder: nextOrder } });

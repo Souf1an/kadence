@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { routing } from "@/i18n/routing";
 import { getOwnerContext } from "@/lib/staff";
 import { parsePrice } from "@/lib/price";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -99,6 +100,7 @@ export async function saveDish(
     }
 
     await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       const data = {
         name,
         price,

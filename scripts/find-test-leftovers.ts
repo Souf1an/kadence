@@ -53,6 +53,18 @@ async function main() {
   console.log(`unknown restaurants with test-like slugs (NOT deleted): ${suspicious.length}${suspicious.length ? ` ${suspicious.map((r) => r.slug).join(", ")}` : ""}`);
   console.log(`unknown .invalid users not matching a test pattern (NOT deleted): ${unknownUsers.length}`);
 
+  // Read-only: backends "idle in transaction" for more than 60 s (a stalled client holding locks; see
+  // lib/tx-idle.ts). Pid, age and a SANITIZED query prefix only: literals replaced, 60 characters.
+  const stuck = await prisma.$queryRaw<{ pid: number; age_s: number; q: string }[]>`
+    SELECT pid, round(extract(epoch FROM now() - state_change))::int AS age_s, coalesce(query, '') AS q
+    FROM pg_stat_activity
+    WHERE datname = current_database() AND state = 'idle in transaction' AND state_change < now() - interval '60 seconds'
+    ORDER BY state_change`;
+  const sanitize = (q: string) =>
+    q.replace(/\s+/g, " ").replace(/'(?:[^']|'')*'/g, "'?'").replace(/\$\d+/g, "$?").replace(/\b\d+\b/g, "?").trim().slice(0, 60);
+  console.log(`backends idle in transaction for more than 60 s (NOT touched): ${stuck.length}`);
+  for (const s of stuck) console.log(`  pid ${s.pid}, idle ${s.age_s} s, last statement: ${sanitize(s.q)}`);
+
   if (del && (testRestaurants.length || testUsers.length)) {
     const left = await purgeTestData(prisma, { restaurantIds: testRestaurants.map((r) => r.id), userIds: testUsers.map((u) => u.id) });
     console.log("deleted; rows left:", left);

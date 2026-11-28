@@ -23,6 +23,7 @@ import { prisma } from "@/lib/prisma";
 import { toSafeNumber } from "@/lib/stats-core";
 import { avgCentimesPer, CostOutOfRange, restockAverage, snapshotValue } from "@/lib/cost-math";
 import { lockIngredient, nextMovementTime } from "@/lib/stock-lock";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 import {
   isDisplayUnit,
   MAX_QUANTITY,
@@ -195,6 +196,7 @@ export async function updateIngredient(restaurantId: string, ingredientId: strin
 // so an archive and a new recipe line cannot both succeed at the same time.
 export async function archiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
   return prisma.$transaction(async (tx) => {
+    await boundIdleInTransaction(tx); // lib/tx-idle.ts
     const rows = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
       SELECT "archivedAt" FROM "Ingredient"
       WHERE "id" = ${ingredientId} AND "restaurantId" = ${restaurantId}
@@ -245,6 +247,7 @@ async function applyDelta(
   const limit = BigInt(ON_HAND_LIMIT);
   try {
     await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
@@ -328,6 +331,7 @@ export async function stocktake(
   if (!counted.ok) return fail(counted.error);
   try {
     await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");

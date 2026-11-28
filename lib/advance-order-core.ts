@@ -9,6 +9,7 @@
 import { prisma } from "@/lib/prisma";
 import { NEXT, canAdvance, CAN_ADVANCE } from "@/lib/order-rules";
 import { consumeForOrder } from "@/lib/stock-consumption";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "SERVER_ERROR";
 export type AdvanceResult = { ok: true } | { ok: false; error: AdvanceError };
@@ -35,6 +36,7 @@ export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unkno
     let moved: boolean;
     if (from === "PENDING") {
       moved = await prisma.$transaction(async (tx) => {
+        await boundIdleInTransaction(tx); // lib/tx-idle.ts
         const r = await tx.order.updateMany({ where, data });
         if (r.count !== 1) return false; // someone else moved it: deduct nothing
         await consumeForOrder(tx, restaurantId, orderId, staff.user.id);

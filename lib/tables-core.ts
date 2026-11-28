@@ -4,6 +4,7 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { generateTableCode } from "@/lib/table-code";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export const MIN_NUMBER = 1;
 export const MAX_NUMBER = 999;
@@ -92,6 +93,7 @@ export async function addTables(
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     try {
       const result = await prisma.$transaction(async (tx) => {
+        await boundIdleInTransaction(tx); // lib/tx-idle.ts
         const existing = await tx.diningTable.findMany({
           where: { restaurantId },
           select: { number: true },

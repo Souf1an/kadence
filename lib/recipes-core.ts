@@ -14,6 +14,7 @@
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseQuantity, type DisplayUnit, type QuantityError } from "@/lib/inventory-units";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export const MAX_DISH_LINES = 30;
 export const MAX_CHOICE_LINES = 10;
@@ -69,6 +70,7 @@ async function checkedQuantity(tx: Tx, restaurantId: string, input: LineInput): 
 export async function addDishRecipeLine(restaurantId: string, menuItemId: string, input: LineInput): Promise<RecipeResult> {
   try {
     return await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       if (!(await lockDish(tx, restaurantId, menuItemId))) return fail("NOT_FOUND");
       const q = await checkedQuantity(tx, restaurantId, input);
       if (!q.ok) return fail(q.error);
@@ -107,6 +109,7 @@ const choiceScope = (restaurantId: string) => ({ group: { menuItem: { restaurant
 export async function addChoiceRecipeLine(restaurantId: string, optionChoiceId: string, input: LineInput): Promise<RecipeResult> {
   try {
     return await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
       if (!(await lockChoice(tx, restaurantId, optionChoiceId))) return fail("NOT_FOUND");
       const q = await checkedQuantity(tx, restaurantId, input);
       if (!q.ok) return fail(q.error);
