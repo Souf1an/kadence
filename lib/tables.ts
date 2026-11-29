@@ -50,7 +50,7 @@ async function run(slug: string, action: (restaurantId: string, isDemo: boolean)
 }
 
 export async function addTableAction(slug: string, _prev: TableState, formData: FormData) {
-  return run(slug, (restaurantId) => addTable(restaurantId, parseSmallInt(formData.get("number"))));
+  return run(slug, (restaurantId, isDemo) => addTable(restaurantId, parseSmallInt(formData.get("number")), undefined, { demo: isDemo }));
 }
 
 export async function addTablesAction(slug: string, _prev: TableState, formData: FormData) {

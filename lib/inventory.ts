@@ -24,12 +24,12 @@ function refresh() {
 const field = (formData: FormData, name: string) => formData.get(name) ?? "";
 
 export async function addIngredientAction(slug: string, _prev: InventoryState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
     addIngredient(restaurantId, {
       name: field(formData, "name"),
       displayUnit: field(formData, "displayUnit"),
       lowStockThreshold: field(formData, "lowStockThreshold"),
-    }), refresh);
+    }, { demo: isDemo }), refresh);
 }
 
 export async function updateIngredientAction(slug: string, ingredientId: string, _prev: InventoryState, formData: FormData) {
@@ -46,7 +46,7 @@ export async function archiveIngredientAction(slug: string, ingredientId: string
 }
 
 export async function unarchiveIngredientAction(slug: string, ingredientId: string) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) => unarchiveIngredient(restaurantId, ingredientId), refresh);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) => unarchiveIngredient(restaurantId, ingredientId, { demo: isDemo }), refresh);
 }
 
 export async function restockAction(slug: string, ingredientId: string, _prev: InventoryState, formData: FormData) {

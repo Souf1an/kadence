@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
 import { verifyInventory } from "@/lib/inventory-integrity";
 import { withOverrides, type DemoConfig } from "@/lib/demo-config";
+import { DEMO_CAPS } from "@/lib/size-caps";
 
 const ROLE_OF = { owner: "OWNER", kitchen: "KITCHEN", waiter: "WAITER" } as const;
 
@@ -52,5 +53,30 @@ export async function checkDemo(override?: Partial<DemoConfig>): Promise<string[
   if (days.n !== 30 || days.last !== days.today) {
     problems.push(`history must cover 30 distinct local days ending today (${days.today}); found ${days.n}, last ${days.last ?? "none"}`);
   }
+
+  // Size caps (step 18): the seeded content must leave at least 25 % headroom under every demo cap
+  // (the reset and the seed write directly and bypass the caps; visitors are capped).
+  for (const row of await demoSizeReport(restaurant.id)) {
+    if (!row.withinHeadroom) problems.push(`size: ${row.label} is ${row.count} of the demo cap ${row.cap} (needs at most ${row.allowed}, 25 % headroom)`);
+  }
   return problems;
+}
+
+export type DemoSizeRow = { label: string; count: number; cap: number; allowed: number; withinHeadroom: boolean };
+
+/** Current sizes of a demo restaurant against DEMO_CAPS (read-only). */
+export async function demoSizeReport(restaurantId: string): Promise<DemoSizeRow[]> {
+  const perCategory = await prisma.menuItem.groupBy({ by: ["categoryId"], where: { restaurantId }, _count: { _all: true } });
+  const counts: [string, number, number][] = [
+    ["categories", await prisma.category.count({ where: { restaurantId } }), DEMO_CAPS.categories],
+    ["dishes", await prisma.menuItem.count({ where: { restaurantId } }), DEMO_CAPS.dishes],
+    ["dishes in the largest category", Math.max(0, ...perCategory.map((p) => p._count._all)), DEMO_CAPS.dishesPerCategory],
+    ["ingredients (archived included)", await prisma.ingredient.count({ where: { restaurantId } }), DEMO_CAPS.ingredients],
+    ["tables", await prisma.diningTable.count({ where: { restaurantId } }), DEMO_CAPS.tables],
+    ["manual stock movements", await prisma.stockMovement.count({ where: { restaurantId, type: { in: ["RESTOCK", "WASTE", "STOCKTAKE"] } } }), DEMO_CAPS.manualMovements ?? 0],
+  ];
+  return counts.map(([label, count, cap]) => {
+    const allowed = Math.floor(cap * 0.75);
+    return { label, count, cap, allowed, withinHeadroom: count <= allowed };
+  });
 }

@@ -25,7 +25,7 @@ import { demoResettingCode, GATE_STATEMENT_TIMEOUT_MS } from "../lib/restaurant-
 import { isDeadlockError, withDeadlockRetry } from "../lib/deadlock-retry";
 import { advanceOrderAs } from "../lib/advance-order-core";
 import { placeOrder } from "../lib/place-order";
-import { addIngredient, archiveIngredient, recordWaste, restock, stocktake, unarchiveIngredient, updateIngredient } from "../lib/inventory-core";
+import { addIngredient, archiveIngredient, recordWaste, restock, stocktake, updateIngredient } from "../lib/inventory-core";
 import { addChoiceRecipeLine, addDishRecipeLine, removeChoiceRecipeLine, removeDishRecipeLine, setAutoHideOutOfStock, updateChoiceRecipeLine, updateDishRecipeLine } from "../lib/recipes-core";
 import { addChoice, addGroup, deleteChoice, deleteGroup, moveChoice, setChoiceAvailability, updateChoice, updateGroup } from "../lib/menu-options-core";
 import { addTable, addTables, deleteTable } from "../lib/tables-core";
@@ -553,12 +553,12 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
   "(vi) table adds and deletes": async (_cfg, rid) => {
     const t = await prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, number: 8 }, select: { id: true } });
     return [
-      { label: "add table 50", ungated: true, allow: ["NUMBER_TAKEN"], run: () => addTable(rid, 50), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 50 } })) > 0 },
-      { label: "add table 51", ungated: true, allow: ["NUMBER_TAKEN"], run: () => addTable(rid, 51), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 51 } })) > 0 },
-      { label: "add 2 tables", allow: ["NUMBER_TAKEN"], run: () => addTables(rid, 2, undefined, DEMO) },
-      { label: "add 1 table", allow: ["NUMBER_TAKEN"], run: () => addTables(rid, 1, undefined, DEMO) },
+      { label: "add table 50", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTable(rid, 50, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 50 } })) > 0 },
+      { label: "add table 51", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTable(rid, 51, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 51 } })) > 0 },
+      { label: "add 2 tables", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTables(rid, 2, undefined, DEMO) },
+      { label: "add 1 table", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTables(rid, 1, undefined, DEMO) },
       { label: "delete table (demo-restricted)", allow: ["DEMO_RESTRICTED"], run: () => deleteTable(rid, t.id) },
-      { label: "add table 52", ungated: true, allow: ["NUMBER_TAKEN"], run: () => addTable(rid, 52), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 52 } })) > 0 },
+      { label: "add table 52", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTable(rid, 52, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 52 } })) > 0 },
     ];
   },
   "(vii) auto-hide toggles": async (_cfg, rid) => Array.from({ length: 8 }, (_, i) => ({ label: `auto-hide ${i % 2 === 0}`, ungated: true, run: () => setAutoHideOutOfStock(rid, i % 2 === 0) })),
@@ -717,19 +717,11 @@ async function timingSection() {
 // the server's statement log (scripts/sql-counter-preload.cjs).
 type UngatedPath = { label: string; prep: (cfg: ReturnType<typeof newConfig>, rid: string, ctx: { cookie: string; acts: ReturnType<typeof renderedActions> }) => Promise<() => Promise<unknown>>; http?: RegExp };
 const UNGATED_BATCHES: UngatedPath[][] = [[
-  { label: "addTable", prep: async (_c, rid) => () => addTable(rid, 60) },
   { label: "setAutoHideOutOfStock", prep: async (_c, rid) => () => setAutoHideOutOfStock(rid, true) },
-  { label: "addIngredient", prep: async (_c, rid) => { const name = `Held ${hex()}`; return () => addIngredient(rid, { name, displayUnit: "G", lowStockThreshold: "" }); } },
   { label: "updateIngredient", prep: async (_c, rid) => {
     const ing = await prisma.ingredient.findFirstOrThrow({ where: { restaurantId: rid, archivedAt: null }, select: { id: true, displayUnit: true } });
     const name = `Renamed ${hex()}`;
     return () => updateIngredient(rid, ing.id, { name, displayUnit: ing.displayUnit, lowStockThreshold: "" });
-  } },
-  { label: "unarchiveIngredient", prep: async (_c, rid) => {
-    const made = await addIngredient(rid, { name: `Arch ${hex()}`, displayUnit: "G", lowStockThreshold: "" });
-    const id = (made as { id?: string }).id ?? "";
-    await archiveIngredient(rid, id, DEMO);
-    return () => unarchiveIngredient(rid, id);
   } },
   { label: "advanceOrderAs (non-start)", prep: async (cfg, rid) => {
     const { kitchen } = await staffOf(cfg, rid);
@@ -921,7 +913,8 @@ async function main() {
       startStep(family);
       const cfg = newConfig();
       const rid = await seed(cfg);
-      // 1c: the read-only lock sampler runs during round 1 of (vi) and (vii) (the ungated waits).
+      // 1c: the read-only lock sampler runs during round 1 of (vi) and (vii) (the ungated waits: since the
+      // caps commit only (vii) has ungated writes; addTable is a capped, gated create).
       const sampled = family.startsWith("(vi)") || family.startsWith("(vii)");
       for (let n = 1; n <= rounds; n++) {
         let sampler: LockSampler | undefined;

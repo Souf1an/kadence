@@ -8,6 +8,7 @@ import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveCategoryIn } from "@/lib/menu-reorder";
 import { demoResettingCode, gateRestaurant } from "@/lib/restaurant-lock";
+import { CapReached, capsFor } from "@/lib/size-caps";
 
 export type CategoryError =
   | "NOT_ALLOWED"
@@ -16,6 +17,7 @@ export type CategoryError =
   | "NAME_TAKEN"
   | "NOT_FOUND"
   | "DEMO_RESETTING"
+  | "CATEGORY_LIMIT"
   | "SERVER_ERROR";
 
 export type CategoryState =
@@ -73,7 +75,14 @@ export async function saveCategory(
 
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
-      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+      // FIRST row lock (lib/restaurant-lock.ts). A CREATE is capped: mode "cap" (FOR NO KEY UPDATE) in
+      // EVERY restaurant, so creates of one restaurant serialize and the cap is hard (lock_timeout only in
+      // a demo); isDemo is re-read from the locked row. An edit needs "share" only (nothing unless a demo).
+      const gate = await gateRestaurant(tx, restaurantId, categoryId ? "share" : "cap", staff.restaurant.isDemo);
+      if (!gate) throw new Error("restaurant not found"); // cannot happen for a valid owner: SERVER_ERROR
+      if (!categoryId && (await tx.category.count({ where: { restaurantId } })) >= capsFor(gate.isDemo).categories) {
+        throw new CapReached("CATEGORY_LIMIT");
+      }
       const category = categoryId
         ? await tx.category.update({ where: { id: categoryId }, data: { name } })
         : await tx.category.create({ data: { name, restaurantId, sortOrder: nextOrder } });
@@ -96,6 +105,7 @@ export async function saveCategory(
     refresh();
     return { ok: true };
   } catch (error) {
+    if (error instanceof CapReached) return fail(error.code as "CATEGORY_LIMIT");
     const resetting = await demoResettingCode(error, restaurantId); // a demo reset is running
     if (resetting) return fail(resetting);
     // An EDIT of a record deleted meanwhile (Prisma P2025, "record to update not found"): NOT_FOUND, not a server error.

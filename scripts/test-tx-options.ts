@@ -127,11 +127,8 @@ async function main() {
   console.log("\n== 1c. Every write reachable from a server action is gated or allow-listed");
   const IN_DEMO = "runs in a demo: one statement, no other lock; waits for a running reset to commit (family ix)";
   const ALLOW: Record<string, { kind: WriteKind; why: string }> = {
-    "lib/tables-core.ts addTable diningTable.create": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/recipes-core.ts setAutoHideOutOfStock restaurant.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
-    "lib/inventory-core.ts addIngredient ingredient.create": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/inventory-core.ts updateIngredient ingredient.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
-    "lib/inventory-core.ts unarchiveIngredient ingredient.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/menu-items.ts setAvailability menuItem.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/menu-categories.ts deleteCategory category.deleteMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/menu-options-core.ts setChoiceAvailability optionChoice.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },

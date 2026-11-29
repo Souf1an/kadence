@@ -25,6 +25,7 @@ import { avgCentimesPer, CostOutOfRange, restockAverage, snapshotValue } from "@
 import { lockIngredient, nextMovementTime } from "@/lib/stock-lock";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
+import { capsFor, countManualMovements, NORMAL_CAPS } from "@/lib/size-caps";
 import {
   isDisplayUnit,
   MAX_QUANTITY,
@@ -37,7 +38,7 @@ import {
   type UnitKind,
 } from "@/lib/inventory-units";
 
-export const MAX_ACTIVE_INGREDIENTS = 500;
+export const MAX_ACTIVE_INGREDIENTS = NORMAL_CAPS.activeIngredients; // 500 (lib/size-caps.ts)
 export const MAX_NAME = 80;
 export const MAX_NOTE = 200;
 export const HISTORY_LIMIT = 20;
@@ -58,6 +59,7 @@ export type InventoryError =
   | "INGREDIENT_ARCHIVED"
   | "STOCK_OUT_OF_RANGE"
   | "INGREDIENT_IN_RECIPES"
+  | "MOVEMENT_LIMIT"
   | "NOT_FOUND";
 
 export type InventoryResult = { ok: true; id?: string } | { ok: false; error: InventoryError };
@@ -123,7 +125,7 @@ async function nameTaken(restaurantId: string, name: string, exceptId?: string) 
 
 export type IngredientInput = { name: unknown; displayUnit: unknown; lowStockThreshold: unknown };
 
-export async function addIngredient(restaurantId: string, input: IngredientInput): Promise<InventoryResult> {
+export async function addIngredient(restaurantId: string, input: IngredientInput, opts?: CoreOpts): Promise<InventoryResult> {
   const name = cleanName(input.name);
   if (!name.ok) return fail(name.error);
   if (!isDisplayUnit(input.displayUnit)) return fail("UNIT_INVALID");
@@ -131,24 +133,36 @@ export async function addIngredient(restaurantId: string, input: IngredientInput
   const threshold = parseThreshold(input.lowStockThreshold, unit);
   if (!threshold.ok) return fail(threshold.error);
 
-  // Soft limit (like the order limits): simultaneous adds could slightly exceed it.
-  const active = await prisma.ingredient.count({ where: { restaurantId, archivedAt: null } });
-  if (active >= MAX_ACTIVE_INGREDIENTS) return fail("INGREDIENT_LIMIT");
   if (await nameTaken(restaurantId, name.name)) return fail("NAME_TAKEN");
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
 
   try {
-    const created = await prisma.ingredient.create({
-      data: {
-        restaurantId,
-        name: name.name,
-        unitKind: UNIT_KIND_OF[unit],
-        displayUnit: unit,
-        lowStockThreshold: BigInt(threshold.value),
-      },
-      select: { id: true },
-    });
+    // HARD caps: a capped create, gate mode "cap" (FOR NO KEY UPDATE, the FIRST row lock, in every
+    // restaurant; lock_timeout only in a demo; lib/restaurant-lock.ts), isDemo re-read from the locked
+    // row. Every ingredient row counts (archived ones too: archiving frees nothing), and the older
+    // active-ingredient limit.
+    const created = await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      const locked = await gateRestaurant(tx, restaurantId, "cap", demo);
+      if (!locked) throw new Abort("NOT_FOUND");
+      const caps = capsFor(locked.isDemo);
+      const total = await tx.ingredient.count({ where: { restaurantId } });
+      const active = await tx.ingredient.count({ where: { restaurantId, archivedAt: null } });
+      if (total >= caps.ingredients || active >= caps.activeIngredients) throw new Abort("INGREDIENT_LIMIT");
+      return tx.ingredient.create({
+        data: {
+          restaurantId,
+          name: name.name,
+          unitKind: UNIT_KIND_OF[unit],
+          displayUnit: unit,
+          lowStockThreshold: BigInt(threshold.value),
+        },
+        select: { id: true },
+      });
+    }, TX);
     return { ok: true, id: created.id };
   } catch (e) {
+    if (e instanceof Abort) return fail(e.code);
     if (isNameConflict(e)) return fail("NAME_TAKEN"); // lost a race with the same name
     throw e;
   }
@@ -216,14 +230,27 @@ export async function archiveIngredient(restaurantId: string, ingredientId: stri
   }, TX);
 }
 
-export async function unarchiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
-  const exists = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { archivedAt: true } });
-  if (!exists) return fail("NOT_FOUND");
-  if (!exists.archivedAt) return { ok: true };
-  const active = await prisma.ingredient.count({ where: { restaurantId, archivedAt: null } });
-  if (active >= MAX_ACTIVE_INGREDIENTS) return fail("INGREDIENT_LIMIT");
-  await prisma.ingredient.updateMany({ where: { id: ingredientId, restaurantId }, data: { archivedAt: null } });
-  return { ok: true };
+// Unarchiving creates no row, so the total cap (archived included) cannot be bypassed here; the
+// active-ingredient limit is checked under the restaurant row lock, like a create.
+export async function unarchiveIngredient(restaurantId: string, ingredientId: string, opts?: CoreOpts): Promise<InventoryResult> {
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      const locked = await gateRestaurant(tx, restaurantId, "cap", demo); // FIRST row lock (lib/restaurant-lock.ts)
+      if (!locked) throw new Abort("NOT_FOUND");
+      const exists = await tx.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { archivedAt: true } });
+      if (!exists) throw new Abort("NOT_FOUND");
+      if (!exists.archivedAt) return { ok: true as const };
+      const active = await tx.ingredient.count({ where: { restaurantId, archivedAt: null } });
+      if (active >= capsFor(locked.isDemo).activeIngredients) throw new Abort("INGREDIENT_LIMIT");
+      await tx.ingredient.updateMany({ where: { id: ingredientId, restaurantId }, data: { archivedAt: null } });
+      return { ok: true as const };
+    }, TX);
+  } catch (e) {
+    if (e instanceof Abort) return fail(e.code);
+    throw e;
+  }
 }
 
 // ---- Movements --------------------------------------------------------------------------------
@@ -242,6 +269,16 @@ async function unitOf(restaurantId: string, ingredientId: string): Promise<{ uni
 
 // Restock (+) and waste (-), one transaction: lock the row, take the time inside the lock,
 // insert the movement first (idempotent), then change onHand (and the average for a costed restock).
+// DEMO restaurants only: at most capsFor(true).manualMovements RESTOCK + WASTE + STOCKTAKE movements
+// (CONSUMPTION is never counted or blocked). Called right after the gate took the restaurant row in mode
+// "cap" (before the ingredient lock) and re-read isDemo under it; a REPEAT of an already-applied
+// submission stays a no-op even at the cap. Normal restaurants never call it (no restaurant lock).
+async function enforceDemoMovementCap(tx: Prisma.TransactionClient, restaurantId: string, idempotencyKey: string) {
+  const seen = await tx.stockMovement.findFirst({ where: { restaurantId, idempotencyKey }, select: { id: true } });
+  if (seen) return;
+  if ((await countManualMovements(tx, restaurantId)) >= (capsFor(true).manualMovements ?? Infinity)) throw new Abort("MOVEMENT_LIMIT");
+}
+
 async function applyDelta(
   restaurantId: string,
   ingredientId: string,
@@ -257,7 +294,10 @@ async function applyDelta(
   try {
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
-      await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+      // FIRST row lock (lib/restaurant-lock.ts): nothing in a real restaurant; in a DEMO, mode "cap" (the
+      // manual-movement cap is hard), BEFORE the ingredient lock, then the cap counted under it.
+      const gate = await gateRestaurant(tx, restaurantId, demo ? "cap" : "share", demo);
+      if (demo && gate?.isDemo) await enforceDemoMovementCap(tx, restaurantId, meta.idempotencyKey);
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
@@ -342,7 +382,10 @@ export async function stocktake(
   try {
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
-      await gateRestaurant(tx, restaurantId, "share", p.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+      // FIRST row lock (lib/restaurant-lock.ts): nothing in a real restaurant; in a DEMO, mode "cap" (the
+      // manual-movement cap is hard), BEFORE the ingredient lock, then the cap counted under it.
+      const gate = await gateRestaurant(tx, restaurantId, p.isDemo ? "cap" : "share", p.isDemo);
+      if (p.isDemo && gate?.isDemo) await enforceDemoMovementCap(tx, restaurantId, p.key);
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");

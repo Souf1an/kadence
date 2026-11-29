@@ -7,6 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { prisma } from "../lib/prisma";
+import { NORMAL_CAPS } from "../lib/size-caps";
 import { auth } from "../lib/auth";
 import { moveCategoryIn, moveItemIn } from "../lib/menu-reorder";
 import { purgeTestData } from "./test-cleanup";
@@ -179,6 +180,13 @@ async function http(base: string, a: { id: string; slug: string }, b: { id: stri
   let ip = 60;
   const cookie = async (email: string) => signIn(base, ORIGIN, email, pw, `203.0.113.${ip++}`);
   const c = { owner: await cookie(users.owner), ownerb: await cookie(users.ownerb), kitchen: await cookie(users.kitchen), waiter: await cookie(waiterEmail), nonMember: await cookie(nonMember) };
+  // Since step 18 a restaurant holds at most 60 categories (lib/size-caps.ts): bring A back to 59 (empty
+  // categories only) so that the concurrent saveCategory create below fits under the cap.
+  const excess = (await prisma.category.count({ where: { restaurantId: a.id } })) - (NORMAL_CAPS.categories - 1);
+  if (excess > 0) {
+    const spare = await prisma.category.findMany({ where: { restaurantId: a.id, items: { none: {} } }, orderBy: [{ sortOrder: "desc" }, { name: "desc" }], take: excess, select: { id: true } });
+    await prisma.category.deleteMany({ where: { id: { in: spare.map((x) => x.id) } } });
+  }
   const path = `/en/kitchen/${a.slug}/menu`;
   const acts = renderedActions((await getPage(base, path, c.owner)).html);
   const order = ids(await catOrder(a.id));

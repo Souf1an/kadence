@@ -7,10 +7,11 @@ import { generateTableCode } from "@/lib/table-code";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
+import { CapReached, capsFor, NORMAL_CAPS } from "@/lib/size-caps";
 
 export const MIN_NUMBER = 1;
 export const MAX_NUMBER = 999;
-export const MAX_TABLES = 200;
+export const MAX_TABLES = NORMAL_CAPS.tables; // 200; demo restaurants: lib/size-caps.ts DEMO_CAPS
 export const MAX_BULK = 50;
 const CODE_ATTEMPTS = 5; // code collisions are astronomically unlikely; retry a few times
 
@@ -53,18 +54,26 @@ export async function addTable(
   restaurantId: string,
   number: unknown,
   makeCode: MakeCode = generateTableCode,
+  opts?: CoreOpts,
 ): Promise<TableResult> {
   if (!isValidNumber(number)) return fail("NUMBER_INVALID");
-
-  const count = await prisma.diningTable.count({ where: { restaurantId } });
-  if (count >= MAX_TABLES) return fail("TABLE_LIMIT");
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
 
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     try {
-      // The unique (restaurantId, number) constraint rejects duplicates, even under races.
-      await prisma.diningTable.create({ data: { restaurantId, number, code: makeCode() } });
+      // HARD cap: a capped create, gate mode "cap" (FOR NO KEY UPDATE, the FIRST row lock, in every
+      // restaurant; lock_timeout only in a demo; lib/restaurant-lock.ts), isDemo re-read from the locked
+      // row. The unique (restaurantId, number) constraint rejects duplicates, even under races.
+      await prisma.$transaction(async (tx) => {
+        await boundIdleInTransaction(tx); // lib/tx-idle.ts
+        const locked = await gateRestaurant(tx, restaurantId, "cap", demo);
+        if (!locked) throw new Error("restaurant not found");
+        if ((await tx.diningTable.count({ where: { restaurantId } })) >= capsFor(locked.isDemo).tables) throw new CapReached("TABLE_LIMIT");
+        await tx.diningTable.create({ data: { restaurantId, number, code: makeCode() } });
+      }, STAFF_TX_OPTIONS);
       return { ok: true };
     } catch (e) {
+      if (e instanceof CapReached) return fail("TABLE_LIMIT");
       const which = violatedUnique(e);
       if (which === "number") return fail("NUMBER_TAKEN");
       if (which === "code") continue; // pick another code
@@ -99,12 +108,15 @@ export async function addTables(
       const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
       const result = await prisma.$transaction(async (tx) => {
         await boundIdleInTransaction(tx); // lib/tx-idle.ts
-        await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+        // FIRST row lock (lib/restaurant-lock.ts): a capped create, mode "cap" in every restaurant (hard
+        // cap; lock_timeout only in a demo); isDemo re-read from the locked row.
+        const locked = await gateRestaurant(tx, restaurantId, "cap", demo);
+        if (!locked) throw new Error("restaurant not found");
         const existing = await tx.diningTable.findMany({
           where: { restaurantId },
           select: { number: true },
         });
-        if (existing.length + n > MAX_TABLES) return fail("TABLE_LIMIT");
+        if (existing.length + n > capsFor(locked.isDemo).tables) return fail("TABLE_LIMIT");
         const numbers = lowestFree(new Set(existing.map((t) => t.number)), n);
         if (!numbers) return fail("TABLE_LIMIT");
 

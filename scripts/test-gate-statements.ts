@@ -86,11 +86,16 @@ async function main() {
     }
     console.log("\n== Control: the same calls in a DEMO-flagged restaurant (the gate is visible)");
     const demo = await measureCores(await setup(true));
+    // Since the caps commit a DEMO restock takes the gate in mode "cap" (FOR NO KEY UPDATE: the demo
+    // manual-movement cap is hard) and counts the cap under it: + 2 statements (the idempotency lookup and
+    // the count). The other two stay "share".
+    const extra: Record<string, { lock: RegExp; cap: number }> = { restock: { lock: /FOR NO KEY UPDATE/, cap: 2 } };
     for (const [name, m] of Object.entries(demo) as [keyof typeof demo, { result: unknown; stmts: string[] }][]) {
-      const share = m.stmts.filter((x) => /FOR KEY SHARE/.test(x)).length;
+      const e = extra[name] ?? { lock: /FOR KEY SHARE/, cap: 0 };
+      const locks = m.stmts.filter((x) => e.lock.test(x)).length;
       const timeouts = m.stmts.filter((x) => /lock_timeout/.test(x)).length;
-      check(`${name} (demo): ${m.stmts.length} statements = ${BASELINE[name]} + 3 (one FOR KEY SHARE: ${share}, two lock_timeout set/restore: ${timeouts})`,
-        m.stmts.length === BASELINE[name] + 3 && share === 1 && timeouts === 2 && (m.result as { ok?: boolean }).ok === true);
+      check(`${name} (demo): ${m.stmts.length} statements = ${BASELINE[name]} + 3${e.cap ? ` + ${e.cap} cap statements` : ""} (one ${e.lock.source}: ${locks}, two lock_timeout set/restore: ${timeouts})`,
+        m.stmts.length === BASELINE[name] + 3 + e.cap && locks === 1 && timeouts === 2 && (m.result as { ok?: boolean }).ok === true);
     }
 
     const out = process.env.SQL_COUNTER_OUT;

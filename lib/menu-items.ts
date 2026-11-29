@@ -9,6 +9,7 @@ import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveItemIn } from "@/lib/menu-reorder";
 import { demoResettingCode, gateRestaurant } from "@/lib/restaurant-lock";
+import { CapReached, capsFor } from "@/lib/size-caps";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -22,6 +23,7 @@ export type DishError =
   | "TRANSLATION_NAME_REQUIRED"
   | "RECIPE_TOO_LONG"
   | "DEMO_RESETTING"
+  | "DISH_LIMIT"
   | "SERVER_ERROR";
 
 export type DishState = { ok: true } | { ok: false; error: DishError } | null;
@@ -105,7 +107,17 @@ export async function saveDish(
 
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
-      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+      // FIRST row lock (lib/restaurant-lock.ts). Capped paths (a new dish, or an edit moving the dish into
+      // another category) take mode "cap" (FOR NO KEY UPDATE) in EVERY restaurant, so they serialize and the
+      // caps are hard (lock_timeout only in a demo); isDemo is re-read from the locked row. Other edits
+      // need "share" only (nothing unless a demo).
+      const gate = await gateRestaurant(tx, restaurantId, needsNewOrder ? "cap" : "share", staff.restaurant.isDemo);
+      if (!gate) throw new Error("restaurant not found"); // cannot happen for a valid owner: SERVER_ERROR
+      const caps = capsFor(gate.isDemo);
+      if (!existing && (await tx.menuItem.count({ where: { restaurantId } })) >= caps.dishes) throw new CapReached("DISH_LIMIT");
+      if (needsNewOrder && (await tx.menuItem.count({ where: { restaurantId, categoryId } })) >= caps.dishesPerCategory) {
+        throw new CapReached("DISH_LIMIT"); // a new dish, or an edit moving the dish into this category
+      }
       const data = {
         name,
         price,
@@ -145,6 +157,7 @@ export async function saveDish(
     refresh();
     return { ok: true };
   } catch (error) {
+    if (error instanceof CapReached) return fail(error.code as "DISH_LIMIT");
     const resetting = await demoResettingCode(error, restaurantId); // a demo reset is running
     if (resetting) return fail(resetting);
     // An EDIT of a record deleted meanwhile (Prisma P2025, "record to update not found"): NOT_FOUND, not a server error.

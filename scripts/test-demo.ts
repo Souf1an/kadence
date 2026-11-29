@@ -20,7 +20,7 @@ import { createInvitation } from "../lib/invitations-core";
 import { acceptInvite } from "../lib/accept-invite";
 import { invitationRefusal } from "../lib/demo-guard";
 import { DemoGuardError, resetDemo, type ResetResult } from "../lib/demo-seed";
-import { checkDemo } from "../lib/demo-check";
+import { checkDemo, demoSizeReport } from "../lib/demo-check";
 import { verifyInventory } from "../lib/inventory-integrity";
 import { DEMO_CONFIG, demoPassword, generatorCanProduce, isDemoEmail, withOverrides } from "../lib/demo-config";
 import { getCostStats } from "../lib/stats-core";
@@ -339,6 +339,10 @@ async function testGuardAndChecks(rid: string) {
     (await prisma.user.count({ where: { email: `og-${sfx}@demo.invalid` } })) === 0);
 
   check("checkDemo on the fresh demo restaurant: no problem", (await checkDemo(cfg)).length === 0, (await checkDemo(cfg)).join(" | "));
+  // Size caps (step 18): the seed keeps at least 25 % headroom under every demo cap.
+  const sizes = await demoSizeReport(rid);
+  check(`seed sizes vs demo caps, each at most 75 %: ${sizes.map((s) => `${s.label} ${s.count}/${s.cap}`).join(", ")}`,
+    sizes.length === 6 && sizes.every((s) => s.withinHeadroom), JSON.stringify(sizes.filter((s) => !s.withinHeadroom)));
   const outsider = await prisma.user.create({ data: { id: `u-${sfx}`, name: "Outsider", email: normalEmails[1], emailVerified: false, createdAt: new Date(), updatedAt: new Date() } });
   await prisma.membership.create({ data: { userId: outsider.id, restaurantId: rid, role: "WAITER" } });
   const planted = await checkDemo(cfg);

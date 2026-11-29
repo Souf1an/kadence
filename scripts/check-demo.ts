@@ -11,7 +11,7 @@ import { checkDemo } from "../lib/demo-check";
 async function main() {
   const problems = await checkDemo();
   for (const p of problems) console.log(`FAIL  ${p}`);
-  console.log(problems.length === 0 ? "PASS  demo restaurant, accounts, table 1, stock ledger, trigger and 30-day history are as expected." : `FAIL  ${problems.length} problem(s).`);
+  console.log(problems.length === 0 ? "PASS  demo restaurant, accounts, table 1, stock ledger, trigger, 30-day history and size headroom (25 % under every demo cap) are as expected." : `FAIL  ${problems.length} problem(s).`);
   process.exitCode = problems.length === 0 ? 0 : 1;
 }
 
