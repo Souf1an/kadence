@@ -230,6 +230,30 @@ async function testActions() {
   check("delete the dish -> gone", (await prisma.menuItem.count({ where: { id: couscous!.id } })) === 0);
   check("...and the order line keeps its copied name and price (link cleared)", line?.name === "Couscous" && line.unitPrice === 7500 && line.quantity === 2 && line.menuItemId === null, JSON.stringify(line));
 
+  // An EDIT racing a DELETE of the same record: the edit's existence check can pass just before the delete
+  // commits, and the update then finds nothing (Prisma P2025). That must be NOT_FOUND, never SERVER_ERROR.
+  console.log("\n== Edit racing a delete (P2025 -> NOT_FOUND)");
+  startStep("edit vs delete");
+  const replyOf = (t: string) => (/"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?");
+  const dishCodes: string[] = [];
+  const catCodes: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const d = await prisma.menuItem.create({ data: { restaurantId: a.id, categoryId: mains!.id, name: `Race ${i}`, price: 1000 }, select: { id: true } });
+    const [edit] = await Promise.all([
+      run(editCous, [a.slug, d.id, null], dish(`Race ${i}`, "11")),
+      run(delDish, [a.slug, d.id]),
+    ]);
+    dishCodes.push(replyOf(edit.text));
+    const c = await prisma.category.create({ data: { restaurantId: a.id, name: `Race cat ${i}`, sortOrder: 50 + i }, select: { id: true } });
+    const [cedit] = await Promise.all([
+      run(editMains, [a.slug, c.id, null], catFields(`Race cat ${i}`, { en: "Race" })),
+      run(delCat, [a.slug, c.id]),
+    ]);
+    catCodes.push(replyOf(cedit.text));
+  }
+  check(`8 dish edits racing deletes: each ok or NOT_FOUND, never SERVER_ERROR (${dishCodes.join(",")})`, dishCodes.every((x) => x === "ok" || x === "NOT_FOUND"));
+  check(`8 category edits racing deletes: each ok or NOT_FOUND, never SERVER_ERROR (${catCodes.join(",")})`, catCodes.every((x) => x === "ok" || x === "NOT_FOUND"));
+
   // ---- everyone else: every action refused, A and B unchanged -----------------------------------
   console.log("\n== Refusals: another restaurant's owner, a kitchen member, anonymous");
   startStep("refusals");

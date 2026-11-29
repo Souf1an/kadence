@@ -1,6 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/app/generated/prisma/client";
 import {
   HOUR_MS,
   MAX_ORDERS_PER_TABLE_PER_HOUR,
@@ -12,6 +13,9 @@ import {
 import { isValidTableCode } from "@/lib/table-code";
 import { normalizeNote } from "@/lib/order-note";
 import { orderIsShort } from "@/lib/stock-availability";
+import { gateRestaurant, RestaurantBusy } from "@/lib/restaurant-lock";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 
 type OrderError =
   | "INVALID_ORDER"
@@ -21,6 +25,7 @@ type OrderError =
   | "OPTION_REQUIRED"
   | "CHOICE_UNAVAILABLE"
   | "NOTE_TOO_LONG"
+  | "DEMO_RESETTING"
   | "SERVER_ERROR";
 type Result = { ok: true; orderId: string } | { ok: false; error: OrderError };
 
@@ -96,142 +101,151 @@ export async function placeOrder(input: Input): Promise<Result> {
   try {
     const restaurant = await prisma.restaurant.findUnique({
       where: { slug: input.slug },
-      select: { id: true, autoHideOutOfStock: true },
+      select: { id: true, autoHideOutOfStock: true, isDemo: true }, // isDemo: same statement, for the gate below
     });
     if (!restaurant) return INVALID;
 
-    // The code must belong to THIS restaurant: another restaurant's code is invalid here.
-    const table = await prisma.diningTable.findFirst({
-      where: { code: input.tableCode, restaurantId: restaurant.id },
-      select: { id: true, number: true },
-    });
-    if (!table) return INVALID;
+    // Everything after the restaurant lookup runs against `db`: the client itself for a real restaurant
+    // (exactly the statements as before), or, in a DEMO restaurant, a transaction whose FIRST row lock is
+    // the restaurant gate (lib/restaurant-lock.ts). The gate therefore comes right after the lookup, so
+    // during a reset the customer gets DEMO_RESETTING within the gate's lock_timeout and nothing is written.
+    const placeWith = async (db: Prisma.TransactionClient): Promise<Result> => {
+      // The code must belong to THIS restaurant: another restaurant's code is invalid here.
+      const table = await db.diningTable.findFirst({
+        where: { code: input.tableCode, restaurantId: restaurant.id },
+        select: { id: true, number: true },
+      });
+      if (!table) return INVALID;
 
-    // Abuse limits: counted in the database, time-bounded, soft (see lib/order-limits.ts).
-    // The table was looked up inside this restaurant, so table.id is safe to count by.
-    const now = Date.now();
-    const pendingSince = new Date(now - PENDING_WINDOW_MS);
-    const hourSince = new Date(now - HOUR_MS);
-    const [pendingAtTable, ordersAtTableThisHour, pendingAtRestaurant] = await Promise.all([
-      prisma.order.count({
-        where: {
-          restaurantId: restaurant.id,
-          tableId: table.id,
-          status: "PENDING",
-          createdAt: { gte: pendingSince },
-        },
-      }),
-      prisma.order.count({
-        where: { restaurantId: restaurant.id, tableId: table.id, createdAt: { gte: hourSince } },
-      }),
-      prisma.order.count({
-        where: { restaurantId: restaurant.id, status: "PENDING", createdAt: { gte: pendingSince } },
-      }),
-    ]);
+      // Abuse limits: counted in the database, time-bounded, soft (see lib/order-limits.ts).
+      // The table was looked up inside this restaurant, so table.id is safe to count by.
+      const now = Date.now();
+      const pendingSince = new Date(now - PENDING_WINDOW_MS);
+      const hourSince = new Date(now - HOUR_MS);
+      const [pendingAtTable, ordersAtTableThisHour, pendingAtRestaurant] = await Promise.all([
+        db.order.count({
+          where: {
+            restaurantId: restaurant.id,
+            tableId: table.id,
+            status: "PENDING",
+            createdAt: { gte: pendingSince },
+          },
+        }),
+        db.order.count({
+          where: { restaurantId: restaurant.id, tableId: table.id, createdAt: { gte: hourSince } },
+        }),
+        db.order.count({
+          where: { restaurantId: restaurant.id, status: "PENDING", createdAt: { gte: pendingSince } },
+        }),
+      ]);
 
-    const tripped = [
-      pendingAtTable >= MAX_PENDING_PER_TABLE && "pending-per-table",
-      ordersAtTableThisHour >= MAX_ORDERS_PER_TABLE_PER_HOUR && "orders-per-table-per-hour",
-      pendingAtRestaurant >= MAX_PENDING_PER_RESTAURANT && "pending-per-restaurant",
-    ].filter(Boolean);
-    if (tripped.length > 0) {
-      console.warn(
-        `placeOrder limit hit: restaurant=${input.slug} table=${table.number} limit=${tripped.join(",")}`,
-      );
-      // One generic code for every cap, so callers can't tell which limit tripped.
-      return { ok: false, error: "TOO_MANY_ORDERS" };
-    }
+      const tripped = [
+        pendingAtTable >= MAX_PENDING_PER_TABLE && "pending-per-table",
+        ordersAtTableThisHour >= MAX_ORDERS_PER_TABLE_PER_HOUR && "orders-per-table-per-hour",
+        pendingAtRestaurant >= MAX_PENDING_PER_RESTAURANT && "pending-per-restaurant",
+      ].filter(Boolean);
+      if (tripped.length > 0) {
+        console.warn(
+          `placeOrder limit hit: restaurant=${input.slug} table=${table.number} limit=${tripped.join(",")}`,
+        );
+        // One generic code for every cap, so callers can't tell which limit tripped.
+        return { ok: false, error: "TOO_MANY_ORDERS" };
+      }
 
-    // Dishes of THIS restaurant only, with their option groups and ALL their choices (the
-    // availability is checked below). Allowlist select: never recipeNotes.
-    const dishIds = [...new Set([...lines.values()].map((l) => l.id))];
-    const menuItems = await prisma.menuItem.findMany({
-      where: { id: { in: dishIds }, restaurantId: restaurant.id, isAvailable: true },
-      select: {
-        id: true,
-        name: true,
-        price: true,
-        optionGroups: {
-          orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
-          select: {
-            id: true,
-            name: true,
-            required: true,
-            choices: { select: { id: true, name: true, priceDelta: true, isAvailable: true } },
+      // Dishes of THIS restaurant only, with their option groups and ALL their choices (the
+      // availability is checked below). Allowlist select: never recipeNotes.
+      const dishIds = [...new Set([...lines.values()].map((l) => l.id))];
+      const menuItems = await db.menuItem.findMany({
+        where: { id: { in: dishIds }, restaurantId: restaurant.id, isAvailable: true },
+        select: {
+          id: true,
+          name: true,
+          price: true,
+          optionGroups: {
+            orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+            select: {
+              id: true,
+              name: true,
+              required: true,
+              choices: { select: { id: true, name: true, priceDelta: true, isAvailable: true } },
+            },
           },
         },
-      },
-    });
-    if (menuItems.length !== dishIds.length) {
-      return { ok: false, error: "ITEMS_UNAVAILABLE" };
-    }
-    const dishes = new Map(menuItems.map((m) => [m.id, m]));
-
-    // A required group with no available choice makes the dish not orderable.
-    for (const dish of menuItems) {
-      if (dish.optionGroups.some((g) => g.required && !g.choices.some((c) => c.isAvailable))) {
+      });
+      if (menuItems.length !== dishIds.length) {
         return { ok: false, error: "ITEMS_UNAVAILABLE" };
       }
-    }
+      const dishes = new Map(menuItems.map((m) => [m.id, m]));
 
-    const rows = [];
-    for (const line of lines.values()) {
-      const dish = dishes.get(line.id)!;
-      // Only THIS dish's choices are known here. An id from another dish or another
-      // restaurant is simply unknown: the same INVALID_ORDER, so nothing is revealed.
-      const byId = new Map(
-        dish.optionGroups.flatMap((g, position) =>
-          g.choices.map((c) => [c.id, { group: g, position, choice: c }] as const)),
-      );
-      const picked = line.choiceIds.map((id) => byId.get(id));
-      if (picked.some((p) => p === undefined)) return INVALID;
-      const chosen = picked as NonNullable<(typeof picked)[number]>[];
-      if (new Set(chosen.map((p) => p.group.id)).size !== chosen.length) return INVALID; // two in one group
-      if (chosen.some((p) => !p.choice.isAvailable)) return { ok: false, error: "CHOICE_UNAVAILABLE" };
-      const covered = new Set(chosen.map((p) => p.group.id));
-      if (dish.optionGroups.some((g) => g.required && !covered.has(g.id))) {
-        return { ok: false, error: "OPTION_REQUIRED" };
+      // A required group with no available choice makes the dish not orderable.
+      for (const dish of menuItems) {
+        if (dish.optionGroups.some((g) => g.required && !g.choices.some((c) => c.isAvailable))) {
+          return { ok: false, error: "ITEMS_UNAVAILABLE" };
+        }
       }
 
-      chosen.sort((a, b) => a.position - b.position);
-      rows.push({
-        // Price computed ONLY here: the dish price plus the chosen extras (all from the database).
-        name: dish.name,
-        unitPrice: dish.price + chosen.reduce((sum, p) => sum + p.choice.priceDelta, 0),
-        quantity: line.quantity,
-        menuItemId: dish.id,
-        note: line.note,
-        // Snapshot with default-language names, like the dish name (receipts survive edits).
-        choices: {
-          create: chosen.map((p) => ({
-            groupName: p.group.name,
-            choiceName: p.choice.name,
-            priceDelta: p.choice.priceDelta,
-            optionChoiceId: p.choice.id,
-            sortOrder: p.position,
-          })),
-        },
-      });
-    }
+      const rows = [];
+      for (const line of lines.values()) {
+        const dish = dishes.get(line.id)!;
+        // Only THIS dish's choices are known here. An id from another dish or another
+        // restaurant is simply unknown: the same INVALID_ORDER, so nothing is revealed.
+        const byId = new Map(
+          dish.optionGroups.flatMap((g, position) =>
+            g.choices.map((c) => [c.id, { group: g, position, choice: c }] as const)),
+        );
+        const picked = line.choiceIds.map((id) => byId.get(id));
+        if (picked.some((p) => p === undefined)) return INVALID;
+        const chosen = picked as NonNullable<(typeof picked)[number]>[];
+        if (new Set(chosen.map((p) => p.group.id)).size !== chosen.length) return INVALID; // two in one group
+        if (chosen.some((p) => !p.choice.isAvailable)) return { ok: false, error: "CHOICE_UNAVAILABLE" };
+        const covered = new Set(chosen.map((p) => p.group.id));
+        if (dish.optionGroups.some((g) => g.required && !covered.has(g.id))) {
+          return { ok: false, error: "OPTION_REQUIRED" };
+        }
 
-    // Stock (only when the owner turned auto-hide on): the WHOLE order's need per ingredient,
-    // quantity x (base + chosen choices), must be on hand. Soft check: simultaneous orders may
-    // slightly overshoot (accepted). Customers only learn ITEMS_UNAVAILABLE, never which or why.
-    if (
-      restaurant.autoHideOutOfStock &&
-      (await orderIsShort(restaurant.id, [...lines.values()].map((l) => ({ menuItemId: l.id, choiceIds: l.choiceIds, quantity: l.quantity }))))
-    ) {
-      return { ok: false, error: "ITEMS_UNAVAILABLE" };
-    }
+        chosen.sort((a, b) => a.position - b.position);
+        rows.push({
+          // Price computed ONLY here: the dish price plus the chosen extras (all from the database).
+          name: dish.name,
+          unitPrice: dish.price + chosen.reduce((sum, p) => sum + p.choice.priceDelta, 0),
+          quantity: line.quantity,
+          menuItemId: dish.id,
+          note: line.note,
+          // Snapshot with default-language names, like the dish name (receipts survive edits).
+          choices: {
+            create: chosen.map((p) => ({
+              groupName: p.group.name,
+              choiceName: p.choice.name,
+              priceDelta: p.choice.priceDelta,
+              optionChoiceId: p.choice.id,
+              sortOrder: p.position,
+            })),
+          },
+        });
+      }
 
-    // One nested write: the order, its lines and their choice snapshots together.
-    const order = await prisma.order.create({
-      data: { restaurantId: restaurant.id, tableId: table.id, items: { create: rows } },
-      select: { id: true },
-    });
+      // Stock (only when the owner turned auto-hide on): the WHOLE order's need per ingredient,
+      // quantity x (base + chosen choices), must be on hand. Soft check: simultaneous orders may
+      // slightly overshoot (accepted). Customers only learn ITEMS_UNAVAILABLE, never which or why.
+      if (
+        restaurant.autoHideOutOfStock &&
+        (await orderIsShort(restaurant.id, [...lines.values()].map((l) => ({ menuItemId: l.id, choiceIds: l.choiceIds, quantity: l.quantity }))))
+      ) {
+        return { ok: false, error: "ITEMS_UNAVAILABLE" };
+      }
 
-    return { ok: true, orderId: order.id };
+      // One nested write: the order, its lines and their choice snapshots together.
+      const order = await db.order.create({ data: { restaurantId: restaurant.id, tableId: table.id, items: { create: rows } }, select: { id: true } });
+      return { ok: true, orderId: order.id };
+    };
+    if (!restaurant.isDemo) return await placeWith(prisma);
+    return await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurant.id, "share", true); // FIRST row lock (lib/restaurant-lock.ts)
+      return placeWith(tx);
+    }, STAFF_TX_OPTIONS);
   } catch (error) {
+    if (error instanceof RestaurantBusy) return { ok: false, error: "DEMO_RESETTING" }; // only demos are gated
     // Name and code only: an error object can carry the submitted data (notes included).
     const e = error as { name?: string; code?: string };
     console.error("placeOrder failed", { name: e?.name, code: e?.code });

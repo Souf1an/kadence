@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { generateTableCode } from "@/lib/table-code";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
+import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
 
 export const MIN_NUMBER = 1;
 export const MAX_NUMBER = 999;
@@ -20,6 +21,7 @@ export type TableError =
   | "COUNT_INVALID"
   | "TABLE_HAS_ORDERS"
   | "DEMO_RESTRICTED"
+  | "DEMO_RESETTING"
   | "NOT_FOUND"
   | "SERVER_ERROR";
 
@@ -85,6 +87,7 @@ export async function addTables(
   restaurantId: string,
   count: unknown,
   makeCode: MakeCode = generateTableCode,
+  opts?: CoreOpts,
 ): Promise<TableResult> {
   if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > MAX_BULK) {
     return fail("COUNT_INVALID");
@@ -93,8 +96,10 @@ export async function addTables(
 
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     try {
+      const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
       const result = await prisma.$transaction(async (tx) => {
         await boundIdleInTransaction(tx); // lib/tx-idle.ts
+        await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
         const existing = await tx.diningTable.findMany({
           where: { restaurantId },
           select: { number: true },

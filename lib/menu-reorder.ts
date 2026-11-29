@@ -2,8 +2,9 @@
 // Plain module (not "use server"): the owner check lives in the server actions
 // (lib/menu-categories.ts, lib/menu-items.ts), which pass the owner's own restaurantId.
 //
-// One interactive transaction (STAFF_TX_OPTIONS), three statements whatever the list length:
-//   1. boundIdleInTransaction (lib/tx-idle.ts; no row lock);
+// One interactive transaction (STAFF_TX_OPTIONS), a constant number of statements whatever the list length:
+//   1. boundIdleInTransaction (lib/tx-idle.ts; no row lock), then the restaurant gate (lib/restaurant-lock.ts,
+//      three statements: the FIRST row lock, FOR KEY SHARE);
 //   2. lock every row of the SCOPE with SELECT ... ORDER BY id FOR UPDATE: two concurrent moves in
 //      the same scope lock in the same order, so they serialize instead of deadlocking;
 //   3. one UPDATE: positions are computed by row_number() over the DISPLAY order (sortOrder, name)
@@ -15,16 +16,19 @@
 // Moving the first row up or the last row down, an unknown id, or an id of another restaurant: no-op.
 import { prisma } from "@/lib/prisma";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 
 export type MoveDirection = "up" | "down";
 export const isMoveDirection = (v: unknown): v is MoveDirection => v === "up" || v === "down";
 
 /** Returns true when the order changed (false: no-op). */
-export async function moveCategoryIn(restaurantId: string, categoryId: string, direction: MoveDirection): Promise<boolean> {
+export async function moveCategoryIn(restaurantId: string, categoryId: string, direction: MoveDirection, opts?: CoreOpts): Promise<boolean> {
   if (!isMoveDirection(direction) || typeof categoryId !== "string") return false;
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     await tx.$queryRaw`
       SELECT "id" FROM "Category" WHERE "restaurantId" = ${restaurantId} ORDER BY "id" FOR UPDATE`;
     const changed = await tx.$executeRaw`
@@ -50,10 +54,12 @@ export async function moveCategoryIn(restaurantId: string, categoryId: string, d
 }
 
 /** Moves a dish within ITS category. Returns true when the order changed (false: no-op). */
-export async function moveItemIn(restaurantId: string, itemId: string, direction: MoveDirection): Promise<boolean> {
+export async function moveItemIn(restaurantId: string, itemId: string, direction: MoveDirection, opts?: CoreOpts): Promise<boolean> {
   if (!isMoveDirection(direction) || typeof itemId !== "string") return false;
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     // The scope is the dish's category, read in the same statement (restaurant-scoped).
     await tx.$queryRaw`
       SELECT "id" FROM "MenuItem"

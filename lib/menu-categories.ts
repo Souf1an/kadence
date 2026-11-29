@@ -7,6 +7,7 @@ import { getOwnerContext } from "@/lib/staff";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveCategoryIn } from "@/lib/menu-reorder";
+import { demoResettingCode, gateRestaurant } from "@/lib/restaurant-lock";
 
 export type CategoryError =
   | "NOT_ALLOWED"
@@ -14,6 +15,7 @@ export type CategoryError =
   | "NAME_TOO_LONG"
   | "NAME_TAKEN"
   | "NOT_FOUND"
+  | "DEMO_RESETTING"
   | "SERVER_ERROR";
 
 export type CategoryState =
@@ -71,6 +73,7 @@ export async function saveCategory(
 
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       const category = categoryId
         ? await tx.category.update({ where: { id: categoryId }, data: { name } })
         : await tx.category.create({ data: { name, restaurantId, sortOrder: nextOrder } });
@@ -93,6 +96,10 @@ export async function saveCategory(
     refresh();
     return { ok: true };
   } catch (error) {
+    const resetting = await demoResettingCode(error, restaurantId); // a demo reset is running
+    if (resetting) return fail(resetting);
+    // An EDIT of a record deleted meanwhile (Prisma P2025, "record to update not found"): NOT_FOUND, not a server error.
+    if (categoryId && (error as { code?: string })?.code === "P2025") return fail("NOT_FOUND");
     // Name and code only (plus, for P2028, the limit line): Prisma/pg messages can contain the submitted names.
     const e = error as { name?: string; code?: string };
     console.error("saveCategory failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
@@ -107,8 +114,13 @@ export async function moveCategory(
 ): Promise<void> {
   const staff = await getOwnerContext(slug);
   if (!staff) return;
-  // Constant cost whatever the list length (lib/menu-reorder.ts).
-  if (await moveCategoryIn(staff.restaurant.id, categoryId, direction)) refresh();
+  // Constant cost whatever the list length (lib/menu-reorder.ts). A running demo reset: nothing moves.
+  try {
+    if (await moveCategoryIn(staff.restaurant.id, categoryId, direction, { demo: staff.restaurant.isDemo })) refresh();
+  } catch (error) {
+    if (await demoResettingCode(error, staff.restaurant.id)) return;
+    throw error;
+  }
 }
 
 export async function deleteCategory(slug: string, categoryId: string): Promise<void> {

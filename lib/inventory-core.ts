@@ -24,6 +24,7 @@ import { toSafeNumber } from "@/lib/stats-core";
 import { avgCentimesPer, CostOutOfRange, restockAverage, snapshotValue } from "@/lib/cost-math";
 import { lockIngredient, nextMovementTime } from "@/lib/stock-lock";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
 import {
   isDisplayUnit,
   MAX_QUANTITY,
@@ -194,9 +195,11 @@ export async function updateIngredient(restaurantId: string, ingredientId: strin
 // An ingredient used in any recipe (dish or choice) cannot be archived: INGREDIENT_IN_RECIPES.
 // The row is locked (FOR UPDATE), and adding a recipe line locks it too (lib/recipes-core.ts),
 // so an archive and a new recipe line cannot both succeed at the same time.
-export async function archiveIngredient(restaurantId: string, ingredientId: string): Promise<InventoryResult> {
+export async function archiveIngredient(restaurantId: string, ingredientId: string, opts?: CoreOpts): Promise<InventoryResult> {
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const rows = await tx.$queryRaw<{ archivedAt: Date | null }[]>`
       SELECT "archivedAt" FROM "Ingredient"
       WHERE "id" = ${ingredientId} AND "restaurantId" = ${restaurantId}
@@ -227,9 +230,14 @@ export async function unarchiveIngredient(restaurantId: string, ingredientId: st
 
 type MovementMeta = { userId: string; idempotencyKey: unknown; note: unknown };
 
-async function unitOf(restaurantId: string, ingredientId: string): Promise<DisplayUnit | null> {
-  const row = await prisma.ingredient.findFirst({ where: { id: ingredientId, restaurantId }, select: { displayUnit: true } });
-  return row?.displayUnit ?? null;
+// The ingredient's unit AND the restaurant's isDemo in ONE statement (the gate needs isDemo, and this read
+// happens anyway): a real restaurant pays no extra statement.
+async function unitOf(restaurantId: string, ingredientId: string): Promise<{ unit: DisplayUnit; isDemo: boolean } | null> {
+  const rows = await prisma.$queryRaw<{ unit: DisplayUnit; isDemo: boolean }[]>`
+    SELECT i."displayUnit"::text AS unit, r."isDemo" AS "isDemo"
+    FROM "Ingredient" i JOIN "Restaurant" r ON r."id" = i."restaurantId"
+    WHERE i."id" = ${ingredientId} AND i."restaurantId" = ${restaurantId}`;
+  return rows[0] ?? null;
 }
 
 // Restock (+) and waste (-), one transaction: lock the row, take the time inside the lock,
@@ -242,12 +250,14 @@ async function applyDelta(
   costCentimes: number | null,
   note: string | null,
   meta: MovementMeta & { idempotencyKey: string },
+  demo: boolean,
 ): Promise<InventoryResult> {
   const d = BigInt(delta);
   const limit = BigInt(ON_HAND_LIMIT);
   try {
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");
@@ -288,9 +298,9 @@ async function prepare(restaurantId: string, ingredientId: string, meta: Movemen
   if (!isIdempotencyKey(meta.idempotencyKey)) return { ok: false as const, error: "KEY_INVALID" as const };
   const note = cleanNote(meta.note);
   if (!note.ok) return { ok: false as const, error: note.error };
-  const unit = await unitOf(restaurantId, ingredientId);
-  if (!unit) return { ok: false as const, error: "NOT_FOUND" as const };
-  return { ok: true as const, unit, note: note.note, key: meta.idempotencyKey };
+  const found = await unitOf(restaurantId, ingredientId);
+  if (!found) return { ok: false as const, error: "NOT_FOUND" as const };
+  return { ok: true as const, unit: found.unit, isDemo: found.isDemo, note: note.note, key: meta.idempotencyKey };
 }
 
 export async function restock(
@@ -304,7 +314,7 @@ export async function restock(
   if (!qty.ok) return fail(qty.error);
   const cost = parseCost(String(input.cost ?? ""));
   if (!cost.ok) return fail(cost.error);
-  return applyDelta(restaurantId, ingredientId, "RESTOCK", qty.value, cost.value, p.note, { ...input, idempotencyKey: p.key });
+  return applyDelta(restaurantId, ingredientId, "RESTOCK", qty.value, cost.value, p.note, { ...input, idempotencyKey: p.key }, p.isDemo);
 }
 
 export async function recordWaste(
@@ -316,7 +326,7 @@ export async function recordWaste(
   if (!p.ok) return fail(p.error);
   const qty = parseQuantity(String(input.quantity ?? ""), p.unit);
   if (!qty.ok) return fail(qty.error);
-  return applyDelta(restaurantId, ingredientId, "WASTE", -qty.value, null, p.note, { ...input, idempotencyKey: p.key });
+  return applyDelta(restaurantId, ingredientId, "WASTE", -qty.value, null, p.note, { ...input, idempotencyKey: p.key }, p.isDemo);
 }
 
 // Stocktake: the counted quantity becomes the new balance; the movement records the difference.
@@ -332,6 +342,7 @@ export async function stocktake(
   try {
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", p.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       const row = await lockIngredient(tx, restaurantId, ingredientId);
       if (!row) throw new Abort("NOT_FOUND");
       if (row.archivedAt) throw new Abort("INGREDIENT_ARCHIVED");

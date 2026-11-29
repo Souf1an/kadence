@@ -12,6 +12,7 @@ import {
   type TableError,
 } from "@/lib/tables-core";
 import { transactionLimitDetail } from "@/lib/tx-options";
+import { demoResettingCode } from "@/lib/restaurant-lock";
 
 export type TableState = { ok: true } | { ok: false; error: TableError | "NOT_ALLOWED" } | null;
 
@@ -29,16 +30,18 @@ function parseSmallInt(value: FormDataEntryValue | null): number | null {
   return /^\d{1,3}$/.test(s) ? Number(s) : null;
 }
 
-async function run(slug: string, action: (restaurantId: string) => Promise<TableState>, demoRestricted = false) {
+async function run(slug: string, action: (restaurantId: string, isDemo: boolean) => Promise<TableState>, demoRestricted = false) {
   const staff = await getOwnerContext(slug);
   if (!staff) return NOT_ALLOWED;
   // Checked here too (the core checks again from the restaurant row).
   if (demoRestricted && staff.restaurant.isDemo) return DEMO_RESTRICTED;
   try {
-    const result = await action(staff.restaurant.id);
+    const result = await action(staff.restaurant.id, staff.restaurant.isDemo);
     if (result?.ok) refresh();
     return result;
   } catch (error) {
+    const resetting = await demoResettingCode(error, staff.restaurant.id); // a demo reset is running
+    if (resetting) return { ok: false, error: resetting } as const;
     // Name and code only: Prisma/pg messages can contain query details.
     const e = error as { name?: string; code?: string };
     console.error("table action failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
@@ -51,7 +54,7 @@ export async function addTableAction(slug: string, _prev: TableState, formData: 
 }
 
 export async function addTablesAction(slug: string, _prev: TableState, formData: FormData) {
-  return run(slug, (restaurantId) => addTables(restaurantId, parseSmallInt(formData.get("count"))));
+  return run(slug, (restaurantId, isDemo) => addTables(restaurantId, parseSmallInt(formData.get("count")), undefined, { demo: isDemo }));
 }
 
 export async function regenerateCodeAction(slug: string, tableId: string) {

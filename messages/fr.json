@@ -145,7 +145,8 @@
     "RECIPE_LINE_LIMIT": "Cette recette a atteint le nombre maximal d'ingrédients (30 pour un plat, 10 pour un choix).",
     "INGREDIENT_IN_RECIPES": "Cet ingrédient est utilisé dans une recette. Retirez-le d'abord de toutes les recettes.",
     "ALREADY_MOVED": "Quelqu'un d'autre a déjà fait avancer cette commande.",
-    "DEMO_RESTRICTED": "Cette action est désactivée dans la démo."
+    "DEMO_RESTRICTED": "Cette action est désactivée dans la démo.",
+    "DEMO_RESETTING": "La démo est en cours de réinitialisation. Réessayez dans une minute."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",

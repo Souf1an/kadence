@@ -42,7 +42,7 @@ export async function updateIngredientAction(slug: string, ingredientId: string,
 }
 
 export async function archiveIngredientAction(slug: string, ingredientId: string) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) => archiveIngredient(restaurantId, ingredientId), refresh);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) => archiveIngredient(restaurantId, ingredientId, { demo: isDemo }), refresh);
 }
 
 export async function unarchiveIngredientAction(slug: string, ingredientId: string) {

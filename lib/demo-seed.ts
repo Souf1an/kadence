@@ -36,6 +36,7 @@ import { verifyInventory } from "@/lib/inventory-integrity";
 import { DEMO_NAMES, demoPassword, withOverrides, type DemoConfig } from "@/lib/demo-config";
 import { INGREDIENTS, MENU, NOTES, type DemoChoice, type Tr } from "@/lib/demo-content";
 import { boundIdleInTransaction, DEMO_RESET_IDLE_SECONDS } from "@/lib/tx-idle";
+import { withDeadlockRetry } from "@/lib/deadlock-retry";
 
 type Tx = Prisma.TransactionClient;
 const TZ = RESTAURANT_TIME_ZONE;
@@ -65,6 +66,10 @@ export type ResetOptions = {
   failBeforeCommit?: boolean;
   // TEST ONLY: called inside the transaction after the delete phase (to probe locks, etc.).
   onPhase?: (phase: "deleted" | "inserted") => Promise<void>;
+  // TEST ONLY: the first N attempts throw a fake deadlock (Prisma P2034) right after taking the
+  // advisory lock, to prove the bounded retry; and an injectable backoff sleep.
+  simulateDeadlocks?: number;
+  retrySleep?: (ms: number) => Promise<void>;
 };
 export type ResetCounts = {
   categories: number; dishes: number; optionGroups: number; ingredients: number; recipeLines: number; tables: number;
@@ -73,8 +78,8 @@ export type ResetCounts = {
   deleted: { orders: number; movements: number; users: number };
 };
 export type ResetResult =
-  | { status: "done"; restaurantId: string; counts: ResetCounts; timings: Record<string, number> }
-  | { status: "already-running" };
+  | { status: "done"; restaurantId: string; counts: ResetCounts; timings: Record<string, number>; retries: number }
+  | { status: "already-running"; retries: number };
 
 // ---- Deterministic pseudo-random generator ---------------------------------------------------
 
@@ -144,7 +149,11 @@ async function instants(tx: Tx, pairs: { day: string; sec: number }[]): Promise<
 // ---- The reset ----------------------------------------------------------------------------------
 
 export async function resetDemo(options: ResetOptions = {}): Promise<ResetResult> {
-  const result = await runReset(options);
+  // Bounded retry on a lost deadlock ONLY (SQLSTATE 40P01 / P2034): at most 2 more attempts after a
+  // 1-3 s backoff, each a NEW transaction that retakes the advisory lock and the Restaurant row lock.
+  // Every other error is thrown at once. The number of retries is in the result (a count, no details).
+  const { value: result, retries } = await withDeadlockRetry((attempt) => runReset(options, attempt), { sleep: options.retrySleep });
+  result.retries = retries;
   if (result.status === "done") {
     // Fresh planner statistics for the bulk-loaded tables (ANALYZE never blocks reads or writes),
     // so the stats page does not plan against stale row counts right after a reset. Not fatal.
@@ -160,7 +169,7 @@ export async function resetDemo(options: ResetOptions = {}): Promise<ResetResult
   return result;
 }
 
-async function runReset(options: ResetOptions): Promise<ResetResult> {
+async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult> {
   const config = withOverrides(options.config);
   const password = options.password ?? demoPassword();
   const asOf = options.asOf ?? new Date();
@@ -173,7 +182,8 @@ async function runReset(options: ResetOptions): Promise<ResetResult> {
     await boundIdleInTransaction(tx, DEMO_RESET_IDLE_SECONDS); // lib/tx-idle.ts
     const t0 = Date.now();
     const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${`kadence:demo-reset:${config.slug}`})) AS ok`;
-    if (!lock.ok) return { status: "already-running" as const };
+    if (!lock.ok) return { status: "already-running" as const, retries: 0 };
+    if (attempt < (options.simulateDeadlocks ?? 0)) throw Object.assign(new Error("simulated deadlock (test)"), { code: "P2034" });
     await tx.$queryRaw`SELECT set_config('kadence.skip_order_ping', 'on', true)`;
 
     const existing = await tx.$queryRaw<{ id: string; isDemo: boolean }[]>`
@@ -564,6 +574,7 @@ async function runReset(options: ResetOptions): Promise<ResetResult> {
 
     return {
       status: "done" as const,
+      retries: 0,
       restaurantId: rid,
       counts: {
         categories: categoryRows.length, dishes: itemRows.length, optionGroups: groupRows.length, ingredients: ingredientId.size,

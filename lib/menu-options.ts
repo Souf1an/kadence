@@ -48,44 +48,44 @@ const choiceInput = (formData: FormData, prefix = "") => ({
 });
 
 export async function addGroupAction(slug: string, menuItemId: string, _prev: OptionState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    addGroup(restaurantId, menuItemId, { ...groupInput(formData), firstChoice: { ...choiceInput(formData, "first_"), isAvailable: true } }),
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    addGroup(restaurantId, menuItemId, { ...groupInput(formData), firstChoice: { ...choiceInput(formData, "first_"), isAvailable: true } }, { demo: isDemo }),
   refresh, LABEL);
 }
 
 export async function updateGroupAction(slug: string, groupId: string, _prev: OptionState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    updateGroup(restaurantId, groupId, groupInput(formData)), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    updateGroup(restaurantId, groupId, groupInput(formData), { demo: isDemo }), refresh, LABEL);
 }
 
 export async function deleteGroupAction(slug: string, groupId: string) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    deleteGroup(restaurantId, groupId), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    deleteGroup(restaurantId, groupId, { demo: isDemo }), refresh, LABEL);
 }
 
 export async function moveGroupAction(slug: string, groupId: string, direction: "up" | "down") {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    moveGroup(restaurantId, groupId, direction), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    moveGroup(restaurantId, groupId, direction, { demo: isDemo }), refresh, LABEL);
 }
 
 export async function addChoiceAction(slug: string, groupId: string, _prev: OptionState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    addChoice(restaurantId, groupId, choiceInput(formData)), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    addChoice(restaurantId, groupId, choiceInput(formData), { demo: isDemo }), refresh, LABEL);
 }
 
 export async function updateChoiceAction(slug: string, choiceId: string, _prev: OptionState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    updateChoice(restaurantId, choiceId, choiceInput(formData)), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    updateChoice(restaurantId, choiceId, choiceInput(formData), { demo: isDemo }), refresh, LABEL);
 }
 
 export async function deleteChoiceAction(slug: string, choiceId: string) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    deleteChoice(restaurantId, choiceId), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    deleteChoice(restaurantId, choiceId, { demo: isDemo }), refresh, LABEL);
 }
 
 export async function moveChoiceAction(slug: string, choiceId: string, direction: "up" | "down") {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    moveChoice(restaurantId, choiceId, direction), refresh, LABEL);
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    moveChoice(restaurantId, choiceId, direction, { demo: isDemo }), refresh, LABEL);
 }
 
 export async function setChoiceAvailabilityAction(slug: string, choiceId: string, available: boolean) {

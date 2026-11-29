@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { routing } from "@/i18n/routing";
 import { parsePriceDelta } from "@/lib/price";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
 
 export const MAX_GROUPS = 3;
 export const MAX_CHOICES = 12;
@@ -133,14 +134,16 @@ const choiceNameTaken = (tx: Tx, groupId: string, name: string, exceptId?: strin
 // ---- Groups --------------------------------------------------------------------------------
 
 // A new group always comes with its first choice, so a group never has 0 choices.
-export async function addGroup(restaurantId: string, menuItemId: string, input: NewGroupInput): Promise<OptionResult> {
+export async function addGroup(restaurantId: string, menuItemId: string, input: NewGroupInput, opts?: CoreOpts): Promise<OptionResult> {
   const names = parseNames(input.name, input.translations);
   if (typeof names === "string") return fail(names);
   const first = parseChoice(input.firstChoice);
   if (typeof first === "string") return fail(first);
 
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     if (!(await lockDish(tx, restaurantId, menuItemId))) return fail("NOT_FOUND");
     const count = await tx.optionGroup.count({ where: { menuItemId } });
     if (count >= MAX_GROUPS) return fail("GROUP_LIMIT");
@@ -169,12 +172,14 @@ export async function addGroup(restaurantId: string, menuItemId: string, input: 
   }, TX);
 }
 
-export async function updateGroup(restaurantId: string, groupId: string, input: GroupInput): Promise<OptionResult> {
+export async function updateGroup(restaurantId: string, groupId: string, input: GroupInput, opts?: CoreOpts): Promise<OptionResult> {
   const names = parseNames(input.name, input.translations);
   if (typeof names === "string") return fail(names);
 
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const group = await lockGroup(tx, restaurantId, groupId);
     if (!group) return fail("NOT_FOUND");
     // Lock the dish too, so two renames of sibling groups cannot both pass the name check.
@@ -188,9 +193,16 @@ export async function updateGroup(restaurantId: string, groupId: string, input: 
 
 // Its choices and translations go with it (cascade); order snapshots keep their names and
 // lose only their link (SET NULL).
-export async function deleteGroup(restaurantId: string, groupId: string): Promise<OptionResult> {
-  const { count } = await prisma.optionGroup.deleteMany({ where: { id: groupId, menuItem: { restaurantId } } });
-  return count === 1 ? { ok: true } : fail("NOT_FOUND");
+// A transaction only for the gate: the cascade sets OrderItemChoice links to NULL, rows a running demo
+// reset may already hold, while the reset still needs this group (lib/restaurant-lock.ts).
+export async function deleteGroup(restaurantId: string, groupId: string, opts?: CoreOpts): Promise<OptionResult> {
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
+  return prisma.$transaction(async (tx) => {
+    await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+    const { count } = await tx.optionGroup.deleteMany({ where: { id: groupId, menuItem: { restaurantId } } });
+    return count === 1 ? { ok: true as const } : fail("NOT_FOUND");
+  }, TX);
 }
 
 type Direction = "up" | "down";
@@ -208,10 +220,12 @@ async function swapOrder<T extends { id: string }>(
   for (const [index, x] of list.entries()) await write(x.id, index);
 }
 
-export async function moveGroup(restaurantId: string, groupId: string, direction: Direction): Promise<OptionResult> {
+export async function moveGroup(restaurantId: string, groupId: string, direction: Direction, opts?: CoreOpts): Promise<OptionResult> {
   if (direction !== "up" && direction !== "down") return fail("NOT_FOUND");
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const group = await lockGroup(tx, restaurantId, groupId);
     if (!group) return fail("NOT_FOUND");
     await lockDish(tx, restaurantId, group.menuItemId);
@@ -228,12 +242,14 @@ export async function moveGroup(restaurantId: string, groupId: string, direction
 
 // ---- Choices -------------------------------------------------------------------------------
 
-export async function addChoice(restaurantId: string, groupId: string, input: ChoiceInput): Promise<OptionResult> {
+export async function addChoice(restaurantId: string, groupId: string, input: ChoiceInput, opts?: CoreOpts): Promise<OptionResult> {
   const choice = parseChoice(input);
   if (typeof choice === "string") return fail(choice);
 
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     if (!(await lockGroup(tx, restaurantId, groupId))) return fail("NOT_FOUND");
     const count = await tx.optionChoice.count({ where: { groupId } });
     if (count >= MAX_CHOICES) return fail("CHOICE_LIMIT");
@@ -262,12 +278,14 @@ async function choiceGroup(tx: Tx, restaurantId: string, choiceId: string) {
   return row?.groupId ?? null;
 }
 
-export async function updateChoice(restaurantId: string, choiceId: string, input: ChoiceInput): Promise<OptionResult> {
+export async function updateChoice(restaurantId: string, choiceId: string, input: ChoiceInput, opts?: CoreOpts): Promise<OptionResult> {
   const choice = parseChoice(input);
   if (typeof choice === "string") return fail(choice);
 
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const groupId = await choiceGroup(tx, restaurantId, choiceId);
     if (!groupId || !(await lockGroup(tx, restaurantId, groupId))) return fail("NOT_FOUND");
     if (await choiceNameTaken(tx, groupId, choice.name, choiceId)) return fail("NAME_TAKEN");
@@ -281,9 +299,11 @@ export async function updateChoice(restaurantId: string, choiceId: string, input
 }
 
 // A group keeps at least one choice: delete the group instead (LAST_CHOICE).
-export async function deleteChoice(restaurantId: string, choiceId: string): Promise<OptionResult> {
+export async function deleteChoice(restaurantId: string, choiceId: string, opts?: CoreOpts): Promise<OptionResult> {
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const groupId = await choiceGroup(tx, restaurantId, choiceId);
     if (!groupId || !(await lockGroup(tx, restaurantId, groupId))) return fail("NOT_FOUND");
     const count = await tx.optionChoice.count({ where: { groupId } });
@@ -293,10 +313,12 @@ export async function deleteChoice(restaurantId: string, choiceId: string): Prom
   }, TX);
 }
 
-export async function moveChoice(restaurantId: string, choiceId: string, direction: Direction): Promise<OptionResult> {
+export async function moveChoice(restaurantId: string, choiceId: string, direction: Direction, opts?: CoreOpts): Promise<OptionResult> {
   if (direction !== "up" && direction !== "down") return fail("NOT_FOUND");
+  const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx); // lib/tx-idle.ts
+    await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
     const groupId = await choiceGroup(tx, restaurantId, choiceId);
     if (!groupId || !(await lockGroup(tx, restaurantId, groupId))) return fail("NOT_FOUND");
     const list = await tx.optionChoice.findMany({

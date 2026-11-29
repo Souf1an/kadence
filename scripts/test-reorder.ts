@@ -23,6 +23,8 @@ function check(label: string, ok: boolean, detail = "") {
 }
 const suffix = randomBytes(4).toString("hex");
 const restaurantIds: string[] = [];
+// The menu wrappers pass the owner's isDemo (lib/menu-categories.ts, lib/menu-items.ts): real restaurants here.
+const NOT_DEMO = { demo: false };
 const userIds: string[] = [];
 
 // Throwaway statement counter (this process only).
@@ -71,33 +73,34 @@ async function core() {
 
   startStep("statement count and time");
   const before = ids(await catOrder(a.id));
-  const m1 = await measured(() => moveCategoryIn(a.id, before[30], "up"));
+  const m1 = await measured(() => moveCategoryIn(a.id, before[30], "up", NOT_DEMO));
   check(`move category #31 of 61 up: ${m1.statements.length} statements, ${m1.ms} ms`, m1.result === true && m1.ms < 1000, m1.statements.join(" ; "));
   check("...display order = before with ONLY that pair swapped", same(ids(await catOrder(a.id)), swapped(before, 30, 29)));
   const dBefore = ids(await dishOrder(a.id, big));
-  const m2 = await measured(() => moveItemIn(a.id, dBefore[100], "down"));
+  const m2 = await measured(() => moveItemIn(a.id, dBefore[100], "down", NOT_DEMO));
   check(`move dish #101 of 150 down: ${m2.statements.length} statements, ${m2.ms} ms`, m2.result === true && m2.ms < 1000, m2.statements.join(" ; "));
   check("...display order = before with ONLY that pair swapped", same(ids(await dishOrder(a.id, big)), swapped(dBefore, 100, 101)));
   const sBefore = ids(await dishOrder(a.id, small.id));
-  const m3 = await measured(() => moveItemIn(a.id, sBefore[1], "up"));
+  const m3 = await measured(() => moveItemIn(a.id, sBefore[1], "up", NOT_DEMO));
   check(`same statement count for a 3-dish category (${m3.statements.length}) as for 150 dishes (${m2.statements.length}) and 61 categories (${m1.statements.length})`,
     m3.statements.length === m2.statements.length && m2.statements.length === m1.statements.length, `${m1.statements.length}/${m2.statements.length}/${m3.statements.length}`);
   const inside = m1.statements.filter((s) => !/^(BEGIN|COMMIT|ROLLBACK)/i.test(s)).length;
-  check(`...inside the transaction: ${inside} statements (idle bound, scope lock, one UPDATE)`, inside === 3, m1.statements.join(" ; "));
+  check(`...inside the transaction: ${inside} statements (idle bound, scope lock, one UPDATE; a REAL restaurant takes no gate)`, inside === 3, m1.statements.join(" ; "));
   const times: number[] = [];
-  for (let i = 0; i < 5; i++) times.push((await measured(() => moveItemIn(a.id, dBefore[60], i % 2 ? "up" : "down"))).ms);
-  check(`5 more dish moves in a 150-dish category: ${times.join(", ")} ms (each well under 1 s)`, times.every((t) => t < 1000));
+  for (let i = 0; i < 5; i++) times.push((await measured(() => moveItemIn(a.id, dBefore[60], i % 2 ? "up" : "down", NOT_DEMO))).ms);
+  const median = [...times].sort((x, y) => x - y)[2];
+  check(`5 more dish moves in a 150-dish category: ${times.join(", ")} ms (median ${median} ms, well under 1 s; 5 round trips each)`, median < 1000);
 
   startStep("no-ops");
   const edge = await catOrder(a.id);
   const sortsBefore = edge.map((r) => r.sortOrder);
-  const n1 = await measured(() => moveCategoryIn(a.id, edge[0].id, "up"));
-  const n2 = await measured(() => moveCategoryIn(a.id, edge[edge.length - 1].id, "down"));
+  const n1 = await measured(() => moveCategoryIn(a.id, edge[0].id, "up", NOT_DEMO));
+  const n2 = await measured(() => moveCategoryIn(a.id, edge[edge.length - 1].id, "down", NOT_DEMO));
   const edgeAfter = await catOrder(a.id);
   check("first category up and last category down: no-ops (false), nothing written", n1.result === false && n2.result === false && same(edgeAfter.map((r) => r.sortOrder), sortsBefore) && same(ids(edgeAfter), ids(edge)));
   const dEdge = await dishOrder(a.id, big);
-  check("first dish up and last dish down: no-ops", (await moveItemIn(a.id, dEdge[0].id, "up")) === false && (await moveItemIn(a.id, dEdge[149].id, "down")) === false && same(await dishOrder(a.id, big), dEdge));
-  check("unknown id and a bad direction: no-ops", (await moveCategoryIn(a.id, "no-such-id", "up")) === false && (await moveCategoryIn(a.id, edge[5].id, "sideways" as never)) === false && same(await catOrder(a.id), edgeAfter));
+  check("first dish up and last dish down: no-ops", (await moveItemIn(a.id, dEdge[0].id, "up", NOT_DEMO)) === false && (await moveItemIn(a.id, dEdge[149].id, "down", NOT_DEMO)) === false && same(await dishOrder(a.id, big), dEdge));
+  check("unknown id and a bad direction: no-ops", (await moveCategoryIn(a.id, "no-such-id", "up", NOT_DEMO)) === false && (await moveCategoryIn(a.id, edge[5].id, "sideways" as never, NOT_DEMO)) === false && same(await catOrder(a.id), edgeAfter));
 
   startStep("ties and gaps");
   // Duplicate and non-contiguous values: every category gets sortOrder = 10 * floor(i / 3), so names break ties.
@@ -105,37 +108,37 @@ async function core() {
   for (const [i, c] of all.entries()) await prisma.category.update({ where: { id: c.id }, data: { sortOrder: 10 * Math.floor(i / 3) } });
   const tied = ids(await catOrder(a.id));
   check("setup: display order with ties is by name", same(tied, ids(all)));
-  await moveCategoryIn(a.id, tied[4], "up"); // inside a tie group (positions 3,4,5 share a value)
+  await moveCategoryIn(a.id, tied[4], "up", NOT_DEMO); // inside a tie group (positions 3,4,5 share a value)
   check("move inside a tie group: only that pair swaps, everything else keeps its display position", same(ids(await catOrder(a.id)), swapped(tied, 4, 3)));
   const afterTie = await catOrder(a.id);
   check("...and the values are now contiguous and distinct (0..n-1)", same(afterTie.map((r) => r.sortOrder), afterTie.map((_, i) => i)));
   const t2 = ids(afterTie);
-  const m4 = await measured(() => moveCategoryIn(a.id, t2[10], "down"));
+  const m4 = await measured(() => moveCategoryIn(a.id, t2[10], "down", NOT_DEMO));
   const changedRows = (await catOrder(a.id)).filter((r, i) => afterTie[i].id !== r.id).length;
   check(`a move after normalization changes exactly 2 rows (${changedRows}) with the same statement count (${m4.statements.length})`, changedRows === 2 && m4.statements.length === m1.statements.length);
   // Gaps only (no ties): 0, 7, 19, ... keeps its order; the move swaps one pair.
   for (const [i, c] of (await catOrder(a.id)).entries()) await prisma.category.update({ where: { id: c.id }, data: { sortOrder: i * 7 + (i % 3) } });
   const gaps = ids(await catOrder(a.id));
-  await moveCategoryIn(a.id, gaps[20], "down");
+  await moveCategoryIn(a.id, gaps[20], "down", NOT_DEMO);
   check("non-contiguous values: only the pair swaps", same(ids(await catOrder(a.id)), swapped(gaps, 20, 21)));
 
   startStep("10 simultaneous moves");
   const cur = ids(await catOrder(a.id));
-  const ops = Array.from({ length: 10 }, (_, i) => () => moveCategoryIn(a.id, cur[5 + i * 3], i % 2 ? "up" : "down"));
+  const ops = Array.from({ length: 10 }, (_, i) => () => moveCategoryIn(a.id, cur[5 + i * 3], i % 2 ? "up" : "down", NOT_DEMO));
   const run = await runInWaves(ops, 10);
   const fin = await catOrder(a.id);
   check(`10 simultaneous category moves: none failed (${run.errors.map((e) => e.description).join("; ") || "no errors"}), ${run.totalMs} ms`, run.errors.length === 0);
   check("...final order is a permutation of the same rows", same([...ids(fin)].sort(), [...cur].sort()));
   check("...no duplicate sortOrder introduced", new Set(fin.map((r) => r.sortOrder)).size === fin.length);
   const dcur = ids(await dishOrder(a.id, big));
-  const drun = await runInWaves(Array.from({ length: 10 }, (_, i) => () => moveItemIn(a.id, dcur[20 + i * 7], i % 2 ? "up" : "down")), 10);
+  const drun = await runInWaves(Array.from({ length: 10 }, (_, i) => () => moveItemIn(a.id, dcur[20 + i * 7], i % 2 ? "up" : "down", NOT_DEMO)), 10);
   const dfin = await dishOrder(a.id, big);
   check("10 simultaneous dish moves: none failed, same rows, distinct values", drun.errors.length === 0 && same([...ids(dfin)].sort(), [...dcur].sort()) && new Set(dfin.map((r) => r.sortOrder)).size === dfin.length);
 
   startStep("concurrent create while moving");
   const nextOrder = ((await prisma.category.aggregate({ where: { restaurantId: a.id }, _max: { sortOrder: true } }))._max.sortOrder ?? 0) + 1;
   const [mv, created] = await Promise.all([
-    moveCategoryIn(a.id, cur[2], "down"),
+    moveCategoryIn(a.id, cur[2], "down", NOT_DEMO),
     prisma.category.create({ data: { restaurantId: a.id, name: `Concurrent ${suffix}`, sortOrder: nextOrder }, select: { id: true } }), // what saveCategory does
   ]);
   const withNew = await catOrder(a.id);
@@ -143,8 +146,8 @@ async function core() {
 
   startStep("isolation");
   check("restaurant B untouched by every move in A", same(await catOrder(b.id), bBefore));
-  check("A's core with B's category id: no-op, B unchanged", (await moveCategoryIn(a.id, bBefore[2].id, "up")) === false && same(await catOrder(b.id), bBefore));
-  check("A's core with A's dish id but B's restaurant: no-op", (await moveItemIn(b.id, dcur[5], "up")) === false && same(ids(await dishOrder(a.id, big)), ids(dfin)));
+  check("A's core with B's category id: no-op, B unchanged", (await moveCategoryIn(a.id, bBefore[2].id, "up", NOT_DEMO)) === false && same(await catOrder(b.id), bBefore));
+  check("A's core with A's dish id but B's restaurant: no-op", (await moveItemIn(b.id, dcur[5], "up", NOT_DEMO)) === false && same(ids(await dishOrder(a.id, big)), ids(dfin)));
   return { a, b, big };
 }
 

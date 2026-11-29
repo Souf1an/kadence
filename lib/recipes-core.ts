@@ -15,6 +15,7 @@ import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseQuantity, type DisplayUnit, type QuantityError } from "@/lib/inventory-units";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { gateRestaurant, knownDemo, type CoreOpts } from "@/lib/restaurant-lock";
 
 export const MAX_DISH_LINES = 30;
 export const MAX_CHOICE_LINES = 10;
@@ -67,10 +68,12 @@ async function checkedQuantity(tx: Tx, restaurantId: string, input: LineInput): 
 
 // ---- Dish (base) recipe ----------------------------------------------------------------------
 
-export async function addDishRecipeLine(restaurantId: string, menuItemId: string, input: LineInput): Promise<RecipeResult> {
+export async function addDishRecipeLine(restaurantId: string, menuItemId: string, input: LineInput, opts?: CoreOpts): Promise<RecipeResult> {
   try {
+    const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
     return await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       if (!(await lockDish(tx, restaurantId, menuItemId))) return fail("NOT_FOUND");
       const q = await checkedQuantity(tx, restaurantId, input);
       if (!q.ok) return fail(q.error);
@@ -106,10 +109,12 @@ export async function removeDishRecipeLine(restaurantId: string, lineId: string)
 
 const choiceScope = (restaurantId: string) => ({ group: { menuItem: { restaurantId } } });
 
-export async function addChoiceRecipeLine(restaurantId: string, optionChoiceId: string, input: LineInput): Promise<RecipeResult> {
+export async function addChoiceRecipeLine(restaurantId: string, optionChoiceId: string, input: LineInput, opts?: CoreOpts): Promise<RecipeResult> {
   try {
+    const demo = await knownDemo(restaurantId, opts?.demo); // no extra read when the caller knows
     return await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       if (!(await lockChoice(tx, restaurantId, optionChoiceId))) return fail("NOT_FOUND");
       const q = await checkedQuantity(tx, restaurantId, input);
       if (!q.ok) return fail(q.error);

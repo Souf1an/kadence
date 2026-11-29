@@ -10,15 +10,16 @@ import { prisma } from "@/lib/prisma";
 import { NEXT, canAdvance, CAN_ADVANCE } from "@/lib/order-rules";
 import { consumeForOrder } from "@/lib/stock-consumption";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { demoResettingCode, gateRestaurant, knownDemo } from "@/lib/restaurant-lock";
 import { transactionLimitDetail } from "@/lib/tx-options";
 
-export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "SERVER_ERROR";
+export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "DEMO_RESETTING" | "SERVER_ERROR";
 export type AdvanceResult = { ok: true } | { ok: false; error: AdvanceError };
 
 type From = keyof typeof NEXT;
 type Staff =
   | { status: "anonymous" | "forbidden" }
-  | { status: "ok"; role: string; restaurant: { id: string }; user: { id: string } };
+  | { status: "ok"; role: string; restaurant: { id: string; isDemo?: boolean }; user: { id: string } };
 
 // Same generous limits as inventory (a burst of starts shares the pool with the board).
 const TX = { maxWait: 10_000, timeout: 10_000 } as const;
@@ -36,8 +37,10 @@ export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unkno
   try {
     let moved: boolean;
     if (from === "PENDING") {
+      const demo = await knownDemo(restaurantId, staff.restaurant.isDemo); // the real context carries it
       moved = await prisma.$transaction(async (tx) => {
         await boundIdleInTransaction(tx); // lib/tx-idle.ts
+        await gateRestaurant(tx, restaurantId, "share", demo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
         const r = await tx.order.updateMany({ where, data });
         if (r.count !== 1) return false; // someone else moved it: deduct nothing
         await consumeForOrder(tx, restaurantId, orderId, staff.user.id);
@@ -48,6 +51,9 @@ export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unkno
     }
     return moved ? { ok: true } : { ok: false, error: "ALREADY_MOVED" };
   } catch (error) {
+    // A demo reset holds the restaurant: nothing was written; the tap is safe to repeat in a minute.
+    const resetting = await demoResettingCode(error, restaurantId);
+    if (resetting) return { ok: false, error: resetting };
     // Name and code only. The whole transaction rolled back: the tap is safe to repeat.
     const e = error as { name?: string; code?: string };
     console.error("advanceOrder failed", { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });

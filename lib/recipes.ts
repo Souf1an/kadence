@@ -29,8 +29,8 @@ const LABEL = "recipe action";
 const field = (formData: FormData, name: string) => formData.get(name) ?? "";
 
 export async function addDishRecipeLineAction(slug: string, menuItemId: string, _prev: RecipeState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    addDishRecipeLine(restaurantId, menuItemId, { ingredientId: field(formData, "ingredientId"), quantity: field(formData, "quantity") }),
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    addDishRecipeLine(restaurantId, menuItemId, { ingredientId: field(formData, "ingredientId"), quantity: field(formData, "quantity") }, { demo: isDemo }),
   refresh, LABEL);
 }
 
@@ -45,8 +45,8 @@ export async function removeDishRecipeLineAction(slug: string, lineId: string) {
 }
 
 export async function addChoiceRecipeLineAction(slug: string, optionChoiceId: string, _prev: RecipeState, formData: FormData) {
-  return runAsOwner(await getOwnerContext(slug), ({ restaurantId }) =>
-    addChoiceRecipeLine(restaurantId, optionChoiceId, { ingredientId: field(formData, "ingredientId"), quantity: field(formData, "quantity") }),
+  return runAsOwner(await getOwnerContext(slug), ({ restaurantId, isDemo }) =>
+    addChoiceRecipeLine(restaurantId, optionChoiceId, { ingredientId: field(formData, "ingredientId"), quantity: field(formData, "quantity") }, { demo: isDemo }),
   refresh, LABEL);
 }
 

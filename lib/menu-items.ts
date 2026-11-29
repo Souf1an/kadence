@@ -8,6 +8,7 @@ import { parsePrice } from "@/lib/price";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveItemIn } from "@/lib/menu-reorder";
+import { demoResettingCode, gateRestaurant } from "@/lib/restaurant-lock";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -20,6 +21,7 @@ export type DishError =
   | "CATEGORY_INVALID"
   | "TRANSLATION_NAME_REQUIRED"
   | "RECIPE_TOO_LONG"
+  | "DEMO_RESETTING"
   | "SERVER_ERROR";
 
 export type DishState = { ok: true } | { ok: false; error: DishError } | null;
@@ -103,6 +105,7 @@ export async function saveDish(
 
     await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
       const data = {
         name,
         price,
@@ -142,6 +145,10 @@ export async function saveDish(
     refresh();
     return { ok: true };
   } catch (error) {
+    const resetting = await demoResettingCode(error, restaurantId); // a demo reset is running
+    if (resetting) return fail(resetting);
+    // An EDIT of a record deleted meanwhile (Prisma P2025, "record to update not found"): NOT_FOUND, not a server error.
+    if (itemId && (error as { code?: string })?.code === "P2025") return fail("NOT_FOUND");
     // Name and code only (plus, for P2028, the limit line): Prisma/pg messages can contain the submitted
     // dish text (recipe notes included).
     const e = error as { name?: string; code?: string };
@@ -172,15 +179,30 @@ export async function moveItem(
   const staff = await getOwnerContext(slug);
   if (!staff) return;
   // Constant cost whatever the list length (lib/menu-reorder.ts); within the dish's own category.
-  if (await moveItemIn(staff.restaurant.id, itemId, direction)) refresh();
+  try {
+    if (await moveItemIn(staff.restaurant.id, itemId, direction, { demo: staff.restaurant.isDemo })) refresh();
+  } catch (error) {
+    if (await demoResettingCode(error, staff.restaurant.id)) return; // a demo reset is running
+    throw error;
+  }
 }
 
 export async function deleteItem(slug: string, itemId: string): Promise<void> {
   const staff = await getOwnerContext(slug);
   if (!staff) return;
-  // Order lines keep their copied name and price; their link to the dish is cleared.
-  await prisma.menuItem.deleteMany({
-    where: { id: itemId, restaurantId: staff.restaurant.id },
-  });
+  // Order lines keep their copied name and price; their link to the dish is cleared. A transaction
+  // only for the gate: that cascade touches order lines a running demo reset may already hold, while
+  // the reset still needs this dish (lib/restaurant-lock.ts).
+  const restaurantId = staff.restaurant.id;
+  try {
+    await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx); // lib/tx-idle.ts
+      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
+      await tx.menuItem.deleteMany({ where: { id: itemId, restaurantId } });
+    }, STAFF_TX_OPTIONS);
+  } catch (error) {
+    if (await demoResettingCode(error, restaurantId)) return; // a demo reset is running
+    throw error;
+  }
   refresh();
 }

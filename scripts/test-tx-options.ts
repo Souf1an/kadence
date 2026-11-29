@@ -3,6 +3,7 @@
 // 1) Inspect: a TypeScript AST scan of lib/ and app/ finds every prisma.$transaction(async (tx) => ...)
 //    and requires an explicit options argument: STAFF_TX_OPTIONS for the owner/staff actions that used
 //    Prisma's defaults, the modules' own TX constants (values unchanged) elsewhere.
+// 1c) Every write reachable from a server action (scripts/demo-write-scan.ts) is gated or allow-listed.
 // 2) Spy: addTables (lib/tables-core.ts) is called with prisma.$transaction replaced by a spy; the spy
 //    records the options and throws, so nothing reaches the database.
 // 3) transactionLimitDetail: real P2028 errors (a transaction past its timeout, a pool with no free
@@ -19,6 +20,7 @@ import { prisma } from "../lib/prisma";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "../lib/tx-options";
 import { addTables } from "../lib/tables-core";
 import { runAsOwner } from "../lib/inventory-run";
+import { scanDemoWrites, type WriteKind } from "./demo-write-scan";
 
 let checks = 0;
 let failures = 0;
@@ -71,9 +73,9 @@ async function main() {
     JSON.stringify(STAFF_TX_OPTIONS) === JSON.stringify({ maxWait: 10_000, timeout: 10_000 }));
   const sites = transactionSites();
   const interactive = sites.filter((s) => s.interactive);
-  check(`interactive transactions found: ${interactive.length} (19 at the time of writing)`, interactive.length >= 19, String(interactive.length));
+  check(`interactive transactions found: ${interactive.length} (22 at the time of writing)`, interactive.length >= 22, String(interactive.length));
   for (const s of interactive) check(`${s.file}:${s.line} ${s.fn}: explicit options (${s.options ?? "NONE"})`, s.options !== null);
-  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/tables-core.ts", "addTables"], ["lib/menu-reorder.ts", "moveCategoryIn"], ["lib/menu-reorder.ts", "moveItemIn"]];
+  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/menu-items.ts", "deleteItem"], ["lib/place-order.ts", "placeOrder"], ["lib/tables-core.ts", "addTables"], ["lib/menu-reorder.ts", "moveCategoryIn"], ["lib/menu-reorder.ts", "moveItemIn"]];
   for (const [file, fn] of mustUseStaff) {
     const s = interactive.find((x) => x.file === file && x.fn === fn);
     check(`${file} ${fn}: uses STAFF_TX_OPTIONS`, s?.options === "STAFF_TX_OPTIONS", s?.options ?? "not found");
@@ -102,6 +104,66 @@ async function main() {
       const src = readFileSync(join(ROOT, s.file), "utf8").split("\n").slice(s.line - 1, s.line + 2).join("\n");
       return /boundIdleInTransaction\(tx/.test(src);
     }));
+  // The restaurant gate (lib/restaurant-lock.ts): the FIRST row lock of every interactive transaction,
+  // i.e. the first query after boundIdleInTransaction. Only the demo reset is exempt: it takes the
+  // Restaurant row FOR UPDATE itself, right after its advisory lock.
+  console.log("\n== 1b. The restaurant gate comes first");
+  for (const s of interactive) {
+    const lines = readFileSync(join(ROOT, s.file), "utf8").split("\n").slice(s.line - 1, s.line + 12);
+    const idle = lines.findIndex((l) => /boundIdleInTransaction\(tx/.test(l));
+    const next = lines.slice(idle + 1).find((l) => /\bawait\b|\btx\./.test(l) && !/^\s*\/\//.test(l)) ?? "";
+    if (s.file === "lib/demo-seed.ts") {
+      check(`${s.file}:${s.line} ${s.fn}: exempt (the reset locks the Restaurant row FOR UPDATE after its advisory lock)`, /pg_try_advisory_xact_lock/.test(next), next.trim());
+      continue;
+    }
+    check(`${s.file}:${s.line} ${s.fn}: first query after the idle bound is gateRestaurant(tx, ...)`, /await gateRestaurant\(tx, /.test(next), next.trim());
+  }
+
+  // 1c. Every write a server action can reach (scripts/demo-write-scan.ts, TypeScript type checker) is
+  // GATED, or on this allow-list with its expected kind and a reason. A new ungated write fails here; an
+  // allow-listed write that disappears or changes kind fails too (keep the list exact). The UNGATED-SINGLE
+  // writes that run in a demo are proven at runtime by family (ix) of scripts/test-reset-concurrency.ts
+  // (one write statement, no other lock, completes only after a reset commits, never DEMO_RESETTING).
+  console.log("\n== 1c. Every write reachable from a server action is gated or allow-listed");
+  const IN_DEMO = "runs in a demo: one statement, no other lock; waits for a running reset to commit (family ix)";
+  const ALLOW: Record<string, { kind: WriteKind; why: string }> = {
+    "lib/tables-core.ts addTable diningTable.create": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/recipes-core.ts setAutoHideOutOfStock restaurant.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/inventory-core.ts addIngredient ingredient.create": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/inventory-core.ts updateIngredient ingredient.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/inventory-core.ts unarchiveIngredient ingredient.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/menu-items.ts setAvailability menuItem.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/menu-categories.ts deleteCategory category.deleteMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/menu-options-core.ts setChoiceAvailability optionChoice.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/recipes-core.ts updateDishRecipeLine recipeLine.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/recipes-core.ts removeDishRecipeLine recipeLine.deleteMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/recipes-core.ts updateChoiceRecipeLine choiceRecipeLine.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/recipes-core.ts removeChoiceRecipeLine choiceRecipeLine.deleteMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
+    "lib/advance-order-core.ts advanceOrderAs order.updateMany": { kind: "UNGATED-SINGLE", why: `the non-start moves (PREPARING onwards) ${IN_DEMO}; the start (PENDING) is gated` },
+    "lib/tables-core.ts deleteTable diningTable.deleteMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED in a demo before the write (isDemoRestaurant)" },
+    "lib/tables-core.ts regenerateCode diningTable.updateMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED in a demo before the write (isDemoRestaurant)" },
+    "lib/accept-invite.ts acceptInvite invitation.updateMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
+    "lib/accept-invite.ts acceptInvite membership.upsert": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
+    "lib/accept-invite.ts joinInvite invitation.updateMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
+    "lib/accept-invite.ts joinInvite membership.upsert": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
+    "lib/invitations-core.ts createInvitation invitation.create": { kind: "UNGATED-TX", why: "array transaction; refused with DEMO_RESTRICTED in a demo before it (restaurant.isDemo)" },
+    "lib/invitations-core.ts createInvitation invitation.deleteMany": { kind: "UNGATED-TX", why: "array transaction; refused with DEMO_RESTRICTED in a demo before it (restaurant.isDemo)" },
+    "lib/invitations.ts revokeInvite invitation.deleteMany": { kind: "UNGATED-SINGLE", why: "a demo restaurant has no invitations (creation refused): the delete matches no row and waits on nothing" },
+    "lib/place-order.ts placeOrder order.create": { kind: "UNGATED-HELPER", why: "placeWith(prisma) only when !restaurant.isDemo; a demo runs placeWith(tx) behind the gate" },
+  };
+  const scan = scanDemoWrites(ROOT);
+  check(`scan: ${scan.entries.length} server actions, ${scan.reached} reachable functions, ${scan.sites.length} writes (72 at the time of writing)`, scan.entries.length >= 40 && scan.sites.length >= 72, `${scan.entries.length} / ${scan.sites.length}`);
+  const counts = new Map<string, number>();
+  for (const s of scan.sites) counts.set(s.kind, (counts.get(s.kind) ?? 0) + 1);
+  console.log(`      by kind: ${[...counts].map(([k, v]) => `${k} ${v}`).join(", ")}`);
+  const allowSeen = new Set<string>();
+  for (const s of scan.sites) {
+    if (s.kind === "GATED" || s.kind === "GATE") continue;
+    const a = ALLOW[s.key];
+    allowSeen.add(s.key);
+    check(`${s.file}:${s.line} ${s.fn} ${s.what}: ${s.kind}${a ? ` (allow-listed: ${a.why})` : ""}`, !!a && a.kind === s.kind, a ? `allow-list expects ${a.kind}` : `NOT gated and NOT allow-listed (${s.why})`);
+  }
+  for (const k of Object.keys(ALLOW)) if (!allowSeen.has(k)) check(`allow-list entry still matches an ungated write: ${k}`, false, "stale entry: remove it or fix the scan");
 
   console.log("\n== 2. Spy: addTables passes STAFF_TX_OPTIONS to prisma.$transaction");
   const real = prisma.$transaction;
