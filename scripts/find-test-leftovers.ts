@@ -21,6 +21,7 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^authz-test-(a|b|d)-${H}$`), // test-authz-matrix (restaurants A, B and the demo one)
   new RegExp(`^probe-test-${H}$`), // probe-http
   new RegExp(`^menu-test-(a|b)-${H}$`), // test-menu-crud (test-invitations uses inv-test-*, matched above)
+  new RegExp(`^guard-test-${H}$`), // test-prisma-guard
 ];
 export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^(cost|inv|opt|rec|stats)-(owner|kitchen|waiter)-${H}@example\\.invalid$`),

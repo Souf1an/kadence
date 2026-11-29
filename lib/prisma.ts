@@ -3,6 +3,7 @@ import { attachDatabasePool } from "@vercel/functions/db-connections";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../app/generated/prisma/client";
 import { requireInProduction } from "./env";
+import { guardAdapter, guardClient } from "./prisma-guard";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -17,7 +18,8 @@ function createClient() {
   attachDatabasePool(pool);
   // disposeExternalPool: $disconnect() ends this pool, as it did when PrismaPg owned it (scripts exit
   // promptly instead of waiting for idle clients). Option from @prisma/adapter-pg's own source (7.10.1).
-  return new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
+  // lib/prisma-guard.ts: no statement may run after its transaction has ended (a Prisma 7.10.1 leak).
+  return guardClient(new PrismaClient({ adapter: guardAdapter(new PrismaPg(pool, { disposeExternalPool: true })) }));
 }
 
 export const prisma = globalForPrisma.prisma ?? createClient();
