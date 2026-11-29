@@ -21,7 +21,7 @@ import { Client } from "pg";
 import { prisma } from "../lib/prisma";
 import { resetDemo, type ResetResult } from "../lib/demo-seed";
 import { demoPassword, withOverrides } from "../lib/demo-config";
-import { demoResettingCode } from "../lib/restaurant-lock";
+import { demoResettingCode, GATE_STATEMENT_TIMEOUT_MS } from "../lib/restaurant-lock";
 import { isDeadlockError, withDeadlockRetry } from "../lib/deadlock-retry";
 import { advanceOrderAs } from "../lib/advance-order-core";
 import { placeOrder } from "../lib/place-order";
@@ -296,16 +296,17 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   // Concurrent-round checks (owner's decision Nov 29, 2026): ACCOUNTING, not latency predictions. A fixed
   // total-time bound predicted from the idle round trip cannot hold under pool saturation, so per write:
   //  (a) ok / declared refusal / DEMO_RESETTING; a DEMO_RESETTING committed no data statement;
-  //  (b) gate lock wait <= 2 x 3000 ms + 3 RTT (DEMO_RESETTING also >= 2.9 s). PostgreSQL, lock_timeout:
-  //      "The time limit applies separately to each lock acquisition attempt." A queued row-lock waiter
-  //      can wait for the tuple lock and then for the holder's transaction, each up to 3 s;
+  //  (b) gate lock wait <= 3500 ms + 3 RTT (DEMO_RESETTING also >= 2.9 s): the gate's statement_timeout
+  //      (lib/restaurant-lock.ts). lock_timeout alone allowed about 2 x 3 s (PostgreSQL: "The time limit
+  //      applies separately to each lock acquisition attempt": a queued row-lock waiter can wait for the
+  //      tuple lock and then for the holder's transaction);
   //  (c) no unexplained time: |total - (connection wait + gate + other statements)| <= 1000 ms;
   //  (d) per checkout: within its own new-connection time + 1000 ms, or waited while the pool was
   //      saturated by this round (checkoutVerdict); no checkout waits over 15 s;
   //  (e) ceiling: no gated write over 15 s; every DEMO_RESETTING answers well (>= 5 s) before the reset
   //      ends. Ungated writes (op.ungated) wait for the reset by design (family ix proves their shape).
   // (c) and (d) need the in-process trace: HTTP writes get (a) through the server log, (b) and (e).
-  const gateMax = 2 * GATE_MS + 3 * rttMs;
+  const gateMax = GATE_STATEMENT_TIMEOUT_MS + 3 * rttMs;
   const problems: string[] = [];
   const timingOnly: string[] = []; // (b) and (e): the timing checks the downgrade rule may relax
   const accounting: string[] = []; // (c) and (d): a failure here is a real defect
@@ -930,16 +931,18 @@ async function main() {
     }
     if (!only || only.includes("(ix)")) await ungatedSection();
     if (!only || only.includes("(probe)")) await probeSection();
-    if (!only) {
-      console.log("\n== 2. Trial A again (a reset started 150 ms after 10 order starts), 5 times");
+    // RC_TRIAL_A=<n>: trial A n times also with a family filter (default: 5 times in the full run only).
+    const trialRuns = process.env.RC_TRIAL_A ? Number(process.env.RC_TRIAL_A) : only ? 0 : 5;
+    if (trialRuns > 0) {
+      console.log(`\n== 2. Trial A again (a reset started 150 ms after 10 order starts), ${trialRuns} times`);
       startStep("trial A");
       const cfg = newConfig();
       const rid = await seed(cfg);
       let total = 0;
       // Trial A keeps its original timing (the reset 150 ms AFTER the order starts: the shape that
       // deadlocked 3 of 3 before the gate); it is not an overlap round, so no overlap minimum.
-      for (let n = 1; n <= 5; n++) total += (await round("trial A", n, cfg, rid, await FAMILIES["(i) order starts"](cfg, rid), -150)).deadlocks;
-      check(`trial A, 5 runs: ${total} deadlocks in total (it deadlocked 3 of 3 before the gate)`, total === 0);
+      for (let n = 1; n <= trialRuns; n++) total += (await round("trial A", n, cfg, rid, await FAMILIES["(i) order starts"](cfg, rid), -150)).deadlocks;
+      check(`trial A, ${trialRuns} runs: ${total} deadlocks in total (it deadlocked 3 of 3 before the gate)`, total === 0);
     }
     // The connection-wait versus lock-wait split of every round, for the report (median RTT over the rounds).
     const rtts = roundLog.map((x) => x.rtt).sort((a, b) => a - b);

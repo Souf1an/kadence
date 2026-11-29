@@ -77,6 +77,35 @@ poolProto.connect = function (this: PgPool, ...args: unknown[]) {
   return (origPoolConnect.apply(this, args) as Promise<unknown>).then((c) => { granted(c); return c; }, (e) => { granted(null); throw e; });
 };
 
+/**
+ * Opt-in statement recorder (scripts/test-growth-caps.ts; test-reset-concurrency has its own, with extra
+ * timing hooks): every statement issued inside a trace is recorded (start, duration, failed,
+ * data-changing), promise and callback forms. Call once, before the first traced statement.
+ */
+let recording = false;
+export function recordStatements() {
+  if (recording) return;
+  recording = true;
+  const DML = /\bINSERT\s+INTO\b|\bUPDATE\s+"|\bDELETE\s+FROM\b/i;
+  const orig = Client.prototype.query as unknown as (...a: unknown[]) => unknown;
+  (Client.prototype as unknown as { query: (...a: unknown[]) => unknown }).query = function (this: unknown, ...args: unknown[]) {
+    const tr = als.getStore();
+    if (!tr || tr.done) return orig.apply(this, args);
+    const c = args[0] as string | { text?: string };
+    const full = String(typeof c === "string" ? c : c?.text ?? "").replace(/\s+/g, " ");
+    const t0 = performance.now();
+    const rec = (err: boolean) => { if (!tr.done) tr.stmts.push({ sql: full.slice(0, 120), at: t0 - tr.t0, ms: performance.now() - t0, err, dml: DML.test(full) }); };
+    const last = args[args.length - 1];
+    if (typeof last === "function") {
+      args[args.length - 1] = (e: unknown, r: unknown) => { rec(!!e); (last as (a: unknown, b: unknown) => void)(e, r); };
+      return orig.apply(this, args);
+    }
+    const r = orig.apply(this, args);
+    if (r && typeof (r as Promise<unknown>).then === "function") (r as Promise<unknown>).then(() => rec(false), () => rec(true));
+    return r;
+  };
+}
+
 const clientProto = Client.prototype as unknown as { connect: (...a: unknown[]) => unknown };
 const origClientConnect = clientProto.connect;
 clientProto.connect = function (this: unknown, ...args: unknown[]) {

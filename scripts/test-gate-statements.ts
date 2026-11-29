@@ -115,15 +115,16 @@ async function main() {
         const begin = rows.find((q) => /^BEGIN/i.test(q.sql));
         const tx: string[] = [];
         if (begin) for (const q of rows.filter((x) => x.c === begin.c && x.w >= begin.w)) { tx.push(q.sql); if (/^(COMMIT|ROLLBACK)/i.test(q.sql)) break; }
-        // The preload replaces string literals with '?', so the lock_timeout set_config looks like the idle
-        // bound's: count the three gate statements by shape (one FOR KEY SHARE, one set_config with a
-        // parameter beyond the idle bound's own, one restore through pg_settings).
+        // The preload replaces string literals with '?' (the setting names too), so count the three gate
+        // statements by shape: the lock (FOR KEY SHARE / NO KEY UPDATE), the set (the MATERIALIZED CTE that
+        // reads the previous values and sets lock_timeout + statement_timeout) and the restore (two
+        // set_config calls in one statement; the idle bound has one).
         const share = tx.filter((x) => /FOR KEY SHARE|FOR NO KEY UPDATE/.test(x)).length;
-        const setConfigs = tx.filter((x) => /set_config\(/.test(x) && !/pg_settings/.test(x)).length; // idle bound (+ lock_timeout set)
-        const restores = tx.filter((x) => /pg_settings/.test(x)).length;
-        const gate = share + (setConfigs - 1) + restores;
+        const sets = tx.filter((x) => /WITH prev AS MATERIALIZED/.test(x)).length;
+        const restores = tx.filter((x) => /set_config\([^)]*\), set_config\(/.test(x)).length;
+        const gate = share + sets + restores;
         const want = BASELINE.saveDishTransaction + (isDemo ? 3 : 0);
-        check(`saveDish edit, ${isDemo ? "DEMO" : "real"} restaurant: its transaction has ${tx.length} statements (expected ${want}), ${gate} gate statements (lock ${share}, lock_timeout set ${setConfigs - 1}, restore ${restores})`,
+        check(`saveDish edit, ${isDemo ? "DEMO" : "real"} restaurant: its transaction has ${tx.length} statements (expected ${want}), ${gate} gate statements (lock ${share}, timeouts set ${sets}, restore ${restores})`,
           /"ok":true/.test(res.text) && tx.length === want && gate === (isDemo ? 3 : 0) && share === (isDemo ? 1 : 0), tx.join(" | "));
       }
     } else {

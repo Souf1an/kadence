@@ -19,12 +19,19 @@
 //             lock upgrade: two upgraders cannot deadlock, because NO KEY UPDATE does not conflict with
 //             the other transaction's KEY SHARE (the second upgrader just waits for the first to finish).
 //
-// lock_timeout is scoped to the gate statement only: three statements (set 3000 ms; lock; restore the
-// session's own value from pg_settings.reset_val), all transaction-local (set_config(..., true)). Every
-// later lock wait in the transaction keeps the normal behavior. A gate that waits more than 3 s raises
-// SQLSTATE 55P03: in a demo restaurant that means a reset is running (the caller returns DEMO_RESETTING
-// and writes nothing: the whole transaction rolls back); elsewhere a gate wait should never happen and is
-// treated as a generic error.
+// The gate's wait is bounded, in DEMO restaurants only, by two timeouts scoped to the gate statement:
+// lock_timeout 3000 ms and statement_timeout 3500 ms. lock_timeout alone is not enough: PostgreSQL applies
+// it "separately to each lock acquisition attempt", and a row lock with queued waiters can take two
+// attempts (the tuple lock, then the holder's transaction), so one gate could wait about 2 x 3 s;
+// statement_timeout caps the whole statement at 3.5 s. Three statements, all transaction-local
+// (set_config(..., true)): (1) read the CURRENT values of both settings and set the gate's values, in ONE
+// statement (a MATERIALIZED CTE reads them before anything is set; never a hardcoded default, since
+// Supabase can set role-level timeouts); (2) the lock; (3) restore both previous values. Every later
+// statement and lock wait in the transaction keeps its normal limits. A gate that times out raises
+// SQLSTATE 55P03 (lock_timeout) or 57014 (statement_timeout): ONLY when the lock statement itself raises
+// it, the gate throws RestaurantBusy (the caller returns DEMO_RESETTING and writes nothing: the whole
+// transaction rolls back). A 57014 from any other statement stays a generic error. A real restaurant's
+// gate never sets a timeout, so it never times out.
 import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -32,8 +39,9 @@ export type GateMode = "share" | "cap";
 /** Optional last argument of the gated cores: the caller's isDemo (from the staff context), so a real restaurant pays nothing. */
 export type CoreOpts = { demo?: boolean };
 export const GATE_LOCK_TIMEOUT_MS = 3_000;
+export const GATE_STATEMENT_TIMEOUT_MS = 3_500;
 
-/** The gate could not get the Restaurant row within GATE_LOCK_TIMEOUT_MS (SQLSTATE 55P03). */
+/** The gate could not get the Restaurant row in time (SQLSTATE 55P03 or 57014 from the gate statement). */
 export class RestaurantBusy extends Error {
   constructor() {
     super("restaurant row busy");
@@ -41,22 +49,33 @@ export class RestaurantBusy extends Error {
   }
 }
 
-function isLockTimeout(e: unknown): boolean {
-  const err = e as { code?: string; message?: string; meta?: { driverAdapterError?: { cause?: { originalCode?: string; code?: string } } } } | null;
+/** The SQLSTATE of a database error (Prisma's driver-adapter error or a raw pg error), if any. */
+function sqlState(e: unknown): string | undefined {
+  const err = e as { code?: string; meta?: { driverAdapterError?: { cause?: { originalCode?: string; code?: string } } } } | null;
   const cause = err?.meta?.driverAdapterError?.cause;
-  return cause?.originalCode === "55P03" || cause?.code === "55P03" || err?.code === "55P03" || /lock timeout/i.test(String(err?.message ?? ""));
+  return cause?.originalCode ?? cause?.code ?? err?.code;
+}
+
+/**
+ * True when an error raised BY THE GATE'S LOCK STATEMENT is one of its two timeouts: 55P03 (lock_timeout)
+ * or 57014 (statement_timeout, query_canceled). Only gateRestaurant calls it, around that one statement:
+ * a 57014 anywhere else never reaches it and stays a generic error. Exported for the unit tests.
+ */
+export function isGateTimeout(e: unknown): boolean {
+  const code = sqlState(e);
+  return code === "55P03" || code === "57014" || /lock timeout|canceling statement due to statement timeout/i.test(String((e as { message?: string } | null)?.message ?? ""));
 }
 
 /**
  * The gate. `isDemo` is what the caller already knows WITHOUT a lock (the staff context, or a column
  * joined to a read it does anyway). Only demo restaurants can meet a reset, so:
  *   - mode "share", not a demo: NOTHING happens (no statement, no lock); returns { isDemo: false };
- *   - mode "share", a demo: FOR KEY SHARE with the scoped 3 s lock_timeout (3 statements);
- *   - mode "cap", not a demo: FOR NO KEY UPDATE, no lock_timeout statements (1 statement);
- *   - mode "cap", a demo: FOR NO KEY UPDATE with the scoped lock_timeout (3 statements).
+ *   - mode "share", a demo: FOR KEY SHARE with the scoped timeouts (3 s lock, 3.5 s statement; 3 statements);
+ *   - mode "cap", not a demo: FOR NO KEY UPDATE, no timeout statements (1 statement);
+ *   - mode "cap", a demo: FOR NO KEY UPDATE with the scoped timeouts (3 statements).
  * When it locks, it returns { isDemo } RE-READ from the locked row (null if the restaurant does not
  * exist). It MUST be the first row lock of the transaction (rule above). Throws RestaurantBusy when the
- * lock is not granted within GATE_LOCK_TIMEOUT_MS.
+ * lock statement times out (at most GATE_STATEMENT_TIMEOUT_MS).
  */
 export async function gateRestaurant(tx: Prisma.TransactionClient, restaurantId: string, mode: GateMode, isDemo: boolean): Promise<{ isDemo: boolean } | null> {
   if (!isDemo && mode === "share") return { isDemo: false };
@@ -64,15 +83,23 @@ export async function gateRestaurant(tx: Prisma.TransactionClient, restaurantId:
     ? tx.$queryRaw<{ isDemo: boolean }[]>`SELECT "isDemo" FROM "Restaurant" WHERE "id" = ${restaurantId} FOR NO KEY UPDATE`
     : tx.$queryRaw<{ isDemo: boolean }[]>`SELECT "isDemo" FROM "Restaurant" WHERE "id" = ${restaurantId} FOR KEY SHARE`);
   if (!isDemo) return (await lock())[0] ?? null;
-  await tx.$queryRaw`SELECT set_config('lock_timeout', ${`${GATE_LOCK_TIMEOUT_MS}ms`}, true)`;
+  // (1) previous values, read BEFORE anything is set (MATERIALIZED), and the gate's two timeouts.
+  const [prev] = await tx.$queryRaw<{ lt: string; st: string }[]>`
+    WITH prev AS MATERIALIZED (SELECT current_setting('lock_timeout') AS lt, current_setting('statement_timeout') AS st)
+    SELECT prev.lt, prev.st,
+           set_config('lock_timeout', ${`${GATE_LOCK_TIMEOUT_MS}ms`}, true) AS l,
+           set_config('statement_timeout', ${`${GATE_STATEMENT_TIMEOUT_MS}ms`}, true) AS s
+    FROM prev`;
+  // (2) the lock: its timeouts, and only its, become RestaurantBusy.
   let rows: { isDemo: boolean }[];
   try {
     rows = await lock();
   } catch (e) {
-    if (isLockTimeout(e)) throw new RestaurantBusy();
+    if (isGateTimeout(e)) throw new RestaurantBusy();
     throw e;
   }
-  await tx.$queryRaw`SELECT set_config('lock_timeout', (SELECT reset_val FROM pg_settings WHERE name = 'lock_timeout'), true)`;
+  // (3) restore both previous values.
+  await tx.$queryRaw`SELECT set_config('lock_timeout', ${prev.lt}, true), set_config('statement_timeout', ${prev.st}, true)`;
   return rows[0] ?? null;
 }
 
