@@ -51,6 +51,10 @@ next-env.d.ts
 
 # private working notes
 /HANDOFF.md
+/HANDOFF-archive.md
+
+# per-step output of `npm run verify`
+/verify-logs/
 
 # installer binaries (never part of the repo)
 *.exe
