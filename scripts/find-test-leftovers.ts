@@ -15,7 +15,7 @@ const H = "[0-9a-f]{8}";
 export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^(cost|inv|opt|rec|stats)-test-[a-z0-9]+-${H}$`), // test-costs, -inventory, -options, -recipes, -stats
   new RegExp(`^tt-test-(a|b|big)-${H}$`), // test-tables
-  new RegExp(`^rl-test-other-${H}$`), // test-order-limits
+  new RegExp(`^rl-test-((other|demo)-)?${H}$`), // test-order-limits
   new RegExp(`^demo-[tgnb]-${H}$`), // test-demo (throwaway demo, guard, normal, bootstrap)
   new RegExp(`^(p2028-test|demo-proof)-${H}$`), // one-off investigation scripts (Nov 27, 2026)
   new RegExp(`^authz-test-(a|b|d)-${H}$`), // test-authz-matrix (restaurants A, B and the demo one)

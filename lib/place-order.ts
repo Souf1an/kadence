@@ -13,6 +13,7 @@ import {
 import { isValidTableCode } from "@/lib/table-code";
 import { normalizeNote } from "@/lib/order-note";
 import { orderIsShort } from "@/lib/stock-availability";
+import { isRemovedItemError } from "@/lib/order-fk";
 import { gateRestaurant, RestaurantBusy } from "@/lib/restaurant-lock";
 import { demoResetRunning } from "@/lib/demo-write-gate";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
@@ -251,6 +252,8 @@ export async function placeOrder(input: Input): Promise<Result> {
     }, STAFF_TX_OPTIONS);
   } catch (error) {
     if (error instanceof RestaurantBusy) return { ok: false, error: "DEMO_RESETTING" }; // only demos are gated
+    // A dish or choice deleted after it was read: the same answer as one already gone, with no details.
+    if (isRemovedItemError(error)) return { ok: false, error: "ITEMS_UNAVAILABLE" };
     // Name and code only: an error object can carry the submitted data (notes included).
     const e = error as { name?: string; code?: string };
     console.error("placeOrder failed", { name: e?.name, code: e?.code });
