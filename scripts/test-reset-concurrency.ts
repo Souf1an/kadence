@@ -60,7 +60,7 @@ console.error = (...a: unknown[]) => { logged.push(a.map((x) => (typeof x === "s
 
 // `allow`: domain refusals this op may legitimately return besides ok and DEMO_RESETTING (for example a
 // table number taken by a concurrent add). Anything else (a thrown or generic error) fails the round.
-type Op = { label: string; run: () => Promise<unknown>; wrote?: () => Promise<boolean>; http?: boolean; ms?: number; allow?: string[]; ungated?: boolean };
+type Op = { label: string; run: () => Promise<unknown>; wrote?: () => Promise<boolean>; http?: boolean; ms?: number; allow?: string[]; ungated?: boolean; precheck?: boolean };
 type Outcome = { label: string; code: string; ms: number; late: boolean; wrote?: boolean; http?: boolean; ungated?: boolean; t0: number; t1: number; trace?: Trace };
 
 // Per-write trace: scripts/pool-trace.ts (imported FIRST, see there). The accounting of a write's time:
@@ -153,9 +153,12 @@ function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number,
 // uses). Direct core calls: the gate statement waits >= 2.9 s and <= 3 s + 3 RTT; the whole call returns
 // DEMO_RESETTING within 3 s + 10 RTT and never after 6 s. HTTP actions: within 3 s + 40 RTT + 2 s, never
 // after 15 s (they also run the session, membership and pre-check queries and render the response).
+// placeOrder (an action, not a core) runs the reset pre-check before its gate (lib/demo-write-gate.ts): it
+// may be refused there instead, with no gate statement, within 5 RTT + 500 ms.
 const GATE_MS = 3_000;
 const coreBound = (rtt: number) => Math.min(GATE_MS + 10 * rtt, 6_000);
 const httpBound = (rtt: number) => Math.min(GATE_MS + 40 * rtt + 2_000, 15_000);
+const precheckBound = (rtt: number) => 5 * rtt + 500;
 async function rtt(): Promise<number> {
   const t: number[] = [];
   for (let i = 0; i < 5; i++) { const s0 = performance.now(); await prisma.$queryRaw`SELECT 1`; t.push(performance.now() - s0); }
@@ -659,7 +662,7 @@ async function timingSection() {
     { label: "addGroup", run: () => addGroup(rid, dish, { name: `T ${tag}`, required: false, firstChoice: { name: "A", priceDelta: "" } }, DEMO), wrote: async () => (await prisma.optionGroup.count({ where: { name: `T ${tag}` } })) > 0 },
     { label: "addTables", run: () => addTables(rid, 1, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid } })) !== 8 },
     { label: "archiveIngredient", run: () => archiveIngredient(rid, (unused as { id?: string }).id ?? "", DEMO), wrote: async () => (await prisma.ingredient.count({ where: { id: (unused as { id?: string }).id ?? "", archivedAt: { not: null } } })) > 0 },
-    { label: "placeOrder (customer)", run: () => placeOrder({ slug: cfg.slug, tableCode: table.code, items: [{ id: dish, quantity: 1 }] }), wrote: async () => (await prisma.order.count({ where: { restaurantId: rid } })) !== ordersBefore },
+    { label: "placeOrder (customer)", precheck: true, run: () => placeOrder({ slug: cfg.slug, tableCode: table.code, items: [{ id: dish, quantity: 1 }] }), wrote: async () => (await prisma.order.count({ where: { restaurantId: rid } })) !== ordersBefore },
   ];
   // Hold the reset open (after its delete phase, still holding the Restaurant row FOR UPDATE).
   let release!: () => void;
@@ -674,16 +677,26 @@ async function timingSection() {
     const rttMs = await rtt();
     timed.length = 0;
     timing = true;
+    const trace = newTrace(`w:${op.label}`); // this call's own statements
     const t0 = Date.now();
-    const code = await codeOf(op, rid);
+    const code = await als.run(trace, () => codeOf(op, rid));
     const total = Date.now() - t0;
     timing = false;
     await new Promise((x) => setTimeout(x, 30));
+    trace.done = true;
     const gate = timed.find((x) => /FOR KEY SHARE|FOR NO KEY UPDATE/.test(x.sql));
     const gateMs = Math.round(gate?.ms ?? -1);
     const wrote = op.wrote ? await op.wrote() : false;
-    check(`${op.label}: ${code}; gate statement ${gateMs} ms (>= 2900, <= ${GATE_MS + 3 * rttMs}); total ${total} ms (<= ${coreBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`,
-      code === "DEMO_RESETTING" && gateMs >= 2_900 && gateMs <= GATE_MS + 3 * rttMs && total <= coreBound(rttMs) && !wrote, `wrote ${wrote}`);
+    // Only an op with a pre-check may be refused without reaching the gate, and only with that statement
+    // in its own trace; any gate statement means the gate path, with the gate's bounds.
+    if (op.precheck && !gate) {
+      const seen = trace.stmts.filter((x) => PRECHECK.test(x.sql) && !x.err).length;
+      check(`${op.label}: ${code}; path: PRE-CHECK (${seen} pre-check statement(s) of this call, no gate statement); total ${total} ms (<= ${precheckBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`,
+        code === "DEMO_RESETTING" && seen > 0 && total <= precheckBound(rttMs) && !wrote, `wrote ${wrote}`);
+    } else {
+      check(`${op.label}: ${code}; ${op.precheck ? "path: GATE; " : ""}gate statement ${gateMs} ms (>= 2900, <= ${GATE_MS + 3 * rttMs}); total ${total} ms (<= ${coreBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`,
+        code === "DEMO_RESETTING" && gateMs >= 2_900 && gateMs <= GATE_MS + 3 * rttMs && total <= coreBound(rttMs) && !wrote, `wrote ${wrote}`);
+    }
   }
   if (BASE && catAct && dishAct && dishRow) {
     const reply = (t: string) => (/"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?");
@@ -914,17 +927,16 @@ async function probeSection() {
 
 async function main() {
   // `--families iv,vi [--rounds 3]`: only those families' rounds (no retry tests, timing section or trial A).
-  // The same through RC_FAMILIES / RC_ROUNDS (scripts/with-server.ts passes no extra arguments).
+  // The same through RC_FAMILIES / RC_ROUNDS (scripts/with-server.ts passes no extra arguments). "1b"
+  // selects the timing section against a held reset.
   const fi = process.argv.indexOf("--families");
   const famArg = fi > 0 ? process.argv[fi + 1] : process.env.RC_FAMILIES;
   const only = famArg ? famArg.split(",").map((x) => `(${x.trim()})`) : null;
   const ri = process.argv.indexOf("--rounds");
   const rounds = ri > 0 ? Number(process.argv[ri + 1]) : Number(process.env.RC_ROUNDS ?? 3);
   try {
-    if (!only) {
-      await retryTests();
-      await timingSection();
-    }
+    if (!only) await retryTests();
+    if (!only || only.includes("(1b)")) await timingSection();
     console.log(`\n== 1. A reset against each family of demo writes, ${rounds} rounds each${only ? ` (only ${only.join(" ")})` : ""}`);
     for (const [family, build] of Object.entries(FAMILIES)) {
       if (only && !only.some((p) => family.startsWith(`${p} `))) continue;
