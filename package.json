@@ -19,7 +19,8 @@
     "demo:seed": "tsx scripts/seed-demo.ts",
     "check:demo": "tsx scripts/check-demo.ts",
     "check:contrast": "tsx scripts/check-contrast.ts",
-    "check:styles": "tsx scripts/check-styles.ts"
+    "check:styles": "tsx scripts/check-styles.ts",
+    "check:db-size": "tsx scripts/check-db-size.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

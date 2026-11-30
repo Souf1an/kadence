@@ -446,6 +446,7 @@ Vercel's current docs (CLI firewall reference, checked 28 Nov 2026) list the hea
    $s = Read-Host "Production DATABASE_URL" -AsSecureString; $env:DATABASE_URL = [System.Net.NetworkCredential]::new("", $s).Password
    npm run check:tz            # must exit 0 (database offsets correct); a Node tz WARNING here concerns only your local Node
    npm run check:inventory     # must exit 0: every ingredient's stock equals the sum of its movements
+   npm run check:db-size       # must exit 0: database size under the fail threshold (read-only; see section 10b)
    Remove-Item Env:DATABASE_URL, Env:DOTENV_CONFIG_PATH
    ```
 
@@ -517,7 +518,36 @@ npm run check:tz      # dev database + local Node; for production, see section 9
 npm run check:inventory   # stock ledger integrity (dev); for production, see section 9 step 2b
 ```
 
+**Weekly:** `npm run check:db-size` against PRODUCTION (the section 9 step 2b pattern; read-only, section 10b). It prints the database size, the sum over all databases of the project (the query Supabase's docs use) and the 10 largest tables; it warns at 250 MB and fails at 400 MB of the current database (`CHECK_DB_SIZE_WARN_MB` / `CHECK_DB_SIZE_FAIL_MB` override them). The demo is bounded by the size caps; real restaurants and Supabase's own tables (for example the realtime messages) are not.
+
 Plus: Supabase **Security Advisor** clean, Dependabot alerts reviewed, and after every Prisma upgrade: `npm ls effect` (remove the `effect` override in `package.json` once Prisma's own dependency is 3.22.1 or later).
+
+---
+
+## 10b. Database size and read-only mode: runbook [Dashboard + Local]
+
+**What Supabase's current docs say (read Nov 30, 2026; the pages show no date of their own; quotes from [Database size](https://supabase.com/docs/guides/platform/database-size) unless noted).** Two different limits, easy to confuse:
+
+- **The 500 MB is a billing quota, not the read-only trigger.** "The 500 MB *database size* quota does not trigger it" (read-only mode); "The database size quota is a billing quota for your organization": exceeding it is a Fair Use matter (requests can be restricted with HTTP 402), and "it is based on the average daily database size over the billing period, not the live size".
+- **The pages word the 500 MB differently.** The database-size page evaluates the quota per organization, summing all its projects, while the [pricing page](https://supabase.com/pricing) says "500 MB database size per project included" and the [billing page](https://supabase.com/docs/guides/platform/billing-on-supabase) says both "500 MB per project" (table) and "The quota is applied to your entire organization". The [compute page](https://supabase.com/docs/guides/platform/compute-and-disk) calls 500 MB the Nano instance's "Max DB Size (Recommended)". Plan on the strictest reading: 500 MB for the whole organization.
+- **Read-only mode comes from the DISK.** "Free Plan projects have a fixed disk size of 2 GB. The disk does not autoscale." and "When disk usage reaches 95%, Supabase puts your database into read-only mode." (a "best-effort safeguard"); "When disk usage goes below 95%, Supabase turns off read-only mode automatically." The disk also holds WAL and logs: "On a 2 GB disk, WAL can fill the disk even when your database size is small." Only the database-size page describes this 95% behaviour; the pricing page does not mention database read-only mode. A full disk is worse: "If the disk becomes full, Postgres shuts down. It stays down until you upgrade to the Pro Plan." (Pro and higher have autoscaling disks; read-only there only after the autoscaling quota is used up.)
+- **Symptoms:** writes fail with "cannot execute INSERT in a read-only transaction" (SQLSTATE **25006**, `read_only_sql_transaction`); in severe cases SQLSTATE 53100 (`disk_full`). In this app expect SERVER_ERROR answers and `... failed` log lines with code P2010 or a driver error, while reads keep working (expected from the code, never reproduced).
+- **Measuring:** "Disk metrics refer to the storage usage reported by Postgres. These metrics are updated daily." (dashboard). `npm run check:db-size` measures the live database size; it cannot see the disk (WAL, logs).
+
+**What to do (DO NOT run any recovery statement from this repository's scripts; these are manual steps, in this order):**
+
+1. **[Dashboard]** Check the project's disk usage (project → Database → Settings / Reports) and whether the banner says read-only.
+2. **[Local]** `npm run check:db-size` against production (section 9 step 2b pattern) to see which tables grew.
+3. **If still running but read-only: reduce data.** The documented override, in the [Dashboard] SQL Editor (or `psql` over a direct connection), exactly as the docs show it:
+   ```sql
+   set session characteristics as transaction read write;
+   ```
+   ("This allows you to delete data from within the current session"; it "applies only to the current session".) Delete what can go, then reclaim space: `vacuum;` (a table at a time: `vacuum full <table name>;`, which "will lock the table until the operation concludes"). The docs' last step: `set default_transaction_read_only = 'off';`. Deleted rows do not free disk at once: "Postgres does not immediately reclaim the physical space used by dead tuples". Once usage is below 95%, Supabase leaves read-only mode by itself.
+4. **Or upgrade [Dashboard]:** "Upgrade to the Pro Plan" (an 8 GB autoscaling disk), on the organization's billing page.
+5. **If the disk is full and Postgres is down [Dashboard]:** "Upgrade to the Pro Plan", then "On the General settings page, select **Restart project**", then "Wait about 10 minutes for the project to recover."
+6. **Afterwards [Local]:** `npm run check:db-size` and `npm run check:inventory` against production; `npm run check:demo` after the next demo reset.
+
+Dashboard only: reading disk usage, the restart and the plan upgrade. Resizing the disk is a paid-plan step, also in the dashboard ("Disk size can also be manually expanded on the Database Settings page"; "disk expansions can occur only once every four hours"); the Free disk is fixed. The SQL steps can be run in the dashboard's SQL Editor or over a direct connection.
 
 ---
 
