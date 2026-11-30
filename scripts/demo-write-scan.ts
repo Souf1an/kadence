@@ -87,6 +87,7 @@ export function scanDemoWrites(root = process.cwd()) {
     }
   }
   const reached = new Set<Fn>();
+  const edges = new Map<Fn, Set<Fn>>(); // function -> the lib functions it references
   const callSites = new Map<Fn, ts.CallExpression[]>(); // helper -> the calls that invoke it
   const queue = [...entries];
   while (queue.length) {
@@ -98,6 +99,8 @@ export function scanDemoWrites(root = process.cwd()) {
         const target = fnOf(n);
         if (target && target !== f) {
           queue.push(target);
+          if (!edges.has(f)) edges.set(f, new Set());
+          edges.get(f)!.add(target);
           if (ts.isCallExpression(n.parent) && n.parent.expression === n) callSites.set(target, [...(callSites.get(target) ?? []), n.parent]);
         }
       }
@@ -204,5 +207,25 @@ export function scanDemoWrites(root = process.cwd()) {
     };
     visit(sf);
   }
-  return { entries: entries.map((e) => `${rel(e.getSourceFile().fileName)} ${nameOf(e)}`), reached: reached.size, sites, outerFn };
+  // The write hook (scripts/test-demo-throttle.ts): from each server action, which of the named functions
+  // it reaches, walking the call graph WITHOUT entering the `stop` functions (so a plain helper reached
+  // only through a hook does not count as reached directly).
+  const reachFrom = (entry: Fn, stop: Set<string>) => {
+    const seen = new Set<Fn>();
+    const names = new Set<string>();
+    const q = [entry];
+    while (q.length) {
+      const f = q.pop()!;
+      if (seen.has(f)) continue;
+      seen.add(f);
+      for (const t of edges.get(f) ?? []) {
+        const name = `${rel(t.getSourceFile().fileName)} ${nameOf(t)}`;
+        names.add(name);
+        if (!stop.has(name)) q.push(t);
+      }
+    }
+    return names;
+  };
+  const actions = entries.map((e) => ({ key: `${rel(e.getSourceFile().fileName)} ${nameOf(e)}`, reach: (stop: Set<string>) => reachFrom(e, stop) }));
+  return { entries: entries.map((e) => `${rel(e.getSourceFile().fileName)} ${nameOf(e)}`), reached: reached.size, sites, outerFn, actions };
 }

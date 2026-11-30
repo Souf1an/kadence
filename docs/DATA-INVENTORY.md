@@ -15,7 +15,7 @@ What personal data Kadence stores, where, for how long, and how it can be delete
 | `account` | One credential row per user with a password **hash** (never the password); no third-party sign-in tokens | Staff |
 | `session` | Session token, client IP address, browser user-agent, expiry | Staff who signed in |
 | `rateLimit` | Sign-in rate-limit counter keyed by client IP address and path (Better Auth) | Anyone who calls the sign-in endpoints |
-| `ThrottleBucket` | Demo sign-in counter keyed by a keyed hash (HMAC-SHA256) of the client IP address, never the address itself | Visitors using the one-click demo |
+| `ThrottleBucket` | Demo sign-in and demo write counters (keys `demo-login:ip:<hash>`, `demo-write:ip:<hash>`, the shared `…:unknown` buckets for clients without one trustworthy address, and the `…:global` totals), keyed by a keyed hash (HMAC-SHA256) of the client IP address, never the address itself; a count and the start of its one-minute window only | Visitors using the one-click demo (sign-in, and every change they make in the demo restaurant) |
 | `Invitation` | Invitee email address, role, hash of the invitation token, who invited, dates | Invited staff |
 | `Membership` | Which user belongs to which restaurant, with which role | Staff |
 | `OrderItem.note` | Free text a customer may type for a dish | Whatever the customer writes |
@@ -43,7 +43,7 @@ No sessionStorage, IndexedDB, analytics or third-party cookies are used. The cus
 |---|---|
 | Sessions | Valid for 7 days. Deleted at sign-out; rows expired more than 30 days ago are deleted by the daily maintenance job (`/api/keep-alive`, `lib/session-cleanup.ts`). |
 | `rateLimit` rows | Deleted by Better Auth when a later sign-in request starts a new counting window, and in any case by the daily maintenance job once their last request is more than one day old (`lib/rate-limit-cleanup.ts`). |
-| `ThrottleBucket` rows | Deleted by the daily maintenance job once older than one day. |
+| `ThrottleBucket` rows | Deleted by the daily maintenance job once older than one day (sign-in and demo write buckets alike). |
 | Users, memberships, invitations, orders (with notes), stock movements | Kept with no time limit. |
 | Demo restaurant data, including the demo accounts' sessions | Replaced every day by the demo reset. |
 

@@ -1,18 +1,20 @@
-// The permission wrapper for owner-only server actions (inventory, dish options). Plain module
+// The permission wrapper for owner-only server actions (inventory, recipes, dish options). Plain module
 // (testable without a request): the "use server" files pass it the result of
-// getOwnerContext(slug), which is null for anonymous users, non-members, KITCHEN and WAITER
-// (lib/owner.ts ownerFrom).
+// getOwnerContextForWrite(slug) (lib/staff.ts), which is null for anonymous users, non-members, KITCHEN
+// and WAITER (lib/owner.ts ownerFrom), or a refusal of the demo write hook (DEMO_RESTRICTED,
+// RATE_LIMITED, DEMO_RESETTING): the action then returns that code and runs nothing.
 import type { InventoryError } from "@/lib/inventory-core";
 import { transactionLimitDetail } from "@/lib/tx-options";
 import { demoResettingCode } from "@/lib/restaurant-lock";
+import type { WriteRefusal } from "@/lib/demo-write-gate";
 
 type CoreResult<E extends string> = { ok: true; id?: string } | { ok: false; error: E };
 export type OwnerState<E extends string> =
   | { ok: true }
-  | { ok: false; error: E | "NOT_ALLOWED" | "SERVER_ERROR" | "DEMO_RESETTING" }
+  | { ok: false; error: E | "NOT_ALLOWED" | "SERVER_ERROR" | WriteRefusal }
   | null;
 export type InventoryState = OwnerState<InventoryError>;
-type Owner = { restaurant: { id: string; isDemo?: boolean }; user: { id: string } } | null;
+type Owner = { restaurant: { id: string; isDemo?: boolean }; user: { id: string } } | { status: "refused"; error: WriteRefusal } | null;
 
 export async function runAsOwner<E extends string>(
   owner: Owner,
@@ -21,6 +23,8 @@ export async function runAsOwner<E extends string>(
   label = "owner action",
 ): Promise<OwnerState<E>> {
   if (!owner) return { ok: false, error: "NOT_ALLOWED" };
+  if ("status" in owner && owner.status === "refused") return { ok: false, error: owner.error };
+  if (!("restaurant" in owner)) return { ok: false, error: "NOT_ALLOWED" };
   try {
     const result = await action({ restaurantId: owner.restaurant.id, userId: owner.user.id, isDemo: owner.restaurant.isDemo });
     if (result.ok) refresh();

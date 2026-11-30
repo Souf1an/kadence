@@ -11,6 +11,11 @@
 //   -> Category (translations cascade) -> DiningTable -> Invitation, Membership -> Restaurant
 //   -> User (Session, Account, Membership, Invitation cascade)
 import type { PrismaClient } from "../app/generated/prisma/client";
+import { hashClientIp } from "../lib/throttle";
+import { usedTestIps } from "./test-ips";
+
+// The demo write throttle rows of the test clients of THIS process (scripts/test-ips.ts): hashed keys only.
+const testThrottleKeys = () => [...usedTestIps].map((ip) => `demo-write:ip:${hashClientIp(ip)}`);
 
 export type Purge = { restaurantIds: string[]; userIds?: string[]; userEmails?: string[] };
 export type Left = Record<string, number>;
@@ -36,6 +41,7 @@ async function onePass(prisma: PrismaClient, ids: string[], users: string[]) {
   await prisma.membership.deleteMany({ where: { OR: [{ restaurantId: { in: ids } }, { userId: { in: users } }] } });
   await prisma.restaurant.deleteMany({ where: { id: { in: ids } } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });
+  if (usedTestIps.size) await prisma.throttleBucket.deleteMany({ where: { key: { in: testThrottleKeys() } } });
 }
 
 export async function countLeft(prisma: PrismaClient, ids: string[], users: string[]): Promise<Left> {
@@ -48,6 +54,7 @@ export async function countLeft(prisma: PrismaClient, ids: string[], users: stri
     tables: await prisma.diningTable.count({ where: { restaurantId: { in: ids } } }),
     users: await prisma.user.count({ where: { id: { in: users } } }),
     sessions: await prisma.session.count({ where: { userId: { in: users } } }),
+    throttleRows: usedTestIps.size ? await prisma.throttleBucket.count({ where: { key: { in: testThrottleKeys() } } }) : 0,
   };
 }
 

@@ -12,7 +12,7 @@
 //   - each statement (start, duration, failed, data-changing), recorded by the test's query wrapper.
 // While `poolTimeline.on` is set, the pool's state is also sampled every 25 ms and at every request,
 // grant and release, with the OWNER of every connection held at that moment (from the traces).
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { Client, Pool } from "pg";
 
 export type Stmt = { sql: string; at: number; ms: number; err: boolean; dml: boolean };
@@ -71,7 +71,10 @@ poolProto.connect = function (this: PgPool, ...args: unknown[]) {
   };
   const cb = args[0];
   if (typeof cb === "function") {
-    args[0] = (err: unknown, client: unknown, ...rest: unknown[]) => { granted(err ? null : client); (cb as (...x: unknown[]) => void)(err, client, ...rest); };
+    // Bound to the REQUESTER's async context: pg-pool runs a queued checkout's callback from the
+    // releaser's, so the statements issued inside it would be recorded in another unit's trace, or in
+    // none (scripts/test-pool-trace.ts).
+    args[0] = AsyncResource.bind((err: unknown, client: unknown, ...rest: unknown[]) => { granted(err ? null : client); (cb as (...x: unknown[]) => void)(err, client, ...rest); });
     return origPoolConnect.apply(this, args);
   }
   return (origPoolConnect.apply(this, args) as Promise<unknown>).then((c) => { granted(c); return c; }, (e) => { granted(null); throw e; });

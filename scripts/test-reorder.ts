@@ -190,12 +190,12 @@ async function http(base: string, a: { id: string; slug: string }, b: { id: stri
   const path = `/en/kitchen/${a.slug}/menu`;
   const acts = renderedActions((await getPage(base, path, c.owner)).html);
   const order = ids(await catOrder(a.id));
-  const down = acts.find((x) => x.bound.length === 3 && x.bound[1] === order[3] && x.bound[2] === "down");
-  check("the menu page renders the move-down form of category #4 (bound [slug, id, 'down'])", Boolean(down), JSON.stringify(acts.slice(0, 3).map((x) => x.bound)));
+  const down = acts.find((x) => x.bound.length === 4 && x.bound[1] === order[3] && x.bound[2] === "down" && x.bound[3] === null);
+  check("the menu page renders the move-down form of category #4 (bound [slug, id, 'down', previous state])", Boolean(down), JSON.stringify(acts.slice(0, 3).map((x) => x.bound)));
   if (!down) return;
   for (const [label, ck, bound] of [
     ["WAITER of A", c.waiter, down.bound], ["KITCHEN of A", c.kitchen, down.bound], ["non-member", c.nonMember, down.bound],
-    ["owner of B (A's slug)", c.ownerb, down.bound], ["owner of B with B's slug and A's category", c.ownerb, [b.slug, order[3], "down"]], ["anonymous", undefined, down.bound],
+    ["owner of B (A's slug)", c.ownerb, down.bound], ["owner of B with B's slug and A's category", c.ownerb, [b.slug, order[3], "down", null]], ["anonymous", undefined, down.bound],
   ] as [string, string | undefined, unknown[]][]) {
     await callAction({ base, path, cookie: ck, id: down.id, bound });
     check(`moveCategory by ${label}: refused, A's order unchanged`, same(ids(await catOrder(a.id)), order));

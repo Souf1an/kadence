@@ -13,7 +13,7 @@ import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { demoResettingCode, gateRestaurant, knownDemo } from "@/lib/restaurant-lock";
 import { transactionLimitDetail } from "@/lib/tx-options";
 
-export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "DEMO_RESETTING" | "SERVER_ERROR";
+export type AdvanceError = "NOT_ALLOWED" | "ALREADY_MOVED" | "DEMO_RESETTING" | "RATE_LIMITED" | "SERVER_ERROR";
 export type AdvanceResult = { ok: true } | { ok: false; error: AdvanceError };
 
 type From = keyof typeof NEXT;

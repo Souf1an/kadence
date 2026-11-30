@@ -273,11 +273,11 @@ async function testRecipeCrud(a: R, b: R, owner: { id: string }) {
   check("setting still OFF after the refused calls", (await prisma.restaurant.findUniqueOrThrow({ where: { id: a.id } })).autoHideOutOfStock === false);
   const src = readFileSync("lib/recipes.ts", "utf8");
   const actions = [...src.matchAll(/export async function (\w+)\([^)]*\)\s*\{([\s\S]*?)\n\}/g)];
-  check(`lib/recipes.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContext(slug), ...)`,
-    src.startsWith('"use server";') && actions.length === 7 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContext(slug)")), actions.map((m) => m[1]).join(","));
+  check(`lib/recipes.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContextForWrite(slug), ...)`,
+    src.startsWith('"use server";') && actions.length === 7 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContextForWrite(slug)")), actions.map((m) => m[1]).join(","));
   const adv = readFileSync("lib/advance-order.ts", "utf8");
-  check("lib/advance-order.ts passes getStaffContext(slug) to advanceOrderAs and revalidates route patterns",
-    adv.includes("advanceOrderAs(await getStaffContext(slug), orderId, from)") && adv.includes('revalidatePath("/[locale]/kitchen/[slug]", "page")') &&
+  check("lib/advance-order.ts passes the write hook's context (getStaffContextForWrite) to advanceOrderAs and revalidates route patterns",
+    adv.includes("const staff = await getStaffContextForWrite(slug);") && adv.includes("advanceOrderAs(staff, orderId, from)") && adv.includes('revalidatePath("/[locale]/kitchen/[slug]", "page")') &&
     adv.includes('revalidatePath("/[locale]/kitchen/[slug]/inventory", "page")') && !/revalidatePath\(`/.test(adv));
 }
 

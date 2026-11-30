@@ -90,7 +90,8 @@ function topLevelFunctions(src: string) {
     .filter((f): f is NonNullable<typeof f> => f !== null);
 }
 
-const GATE = /\b(getOwnerContext|getStaffContext)\(/;
+// The write hook variants (lib/staff.ts) are the gate of every mutating action (scripts/test-demo-throttle.ts).
+const GATE = /\b(getOwnerContext|getStaffContext)(ForWrite)?\(/;
 // Public entry points and the check each one must contain instead of the membership gate.
 const PUBLIC_ACTIONS: Record<string, [string, RegExp]> = {
   "lib/place-order.ts:placeOrder": ["table code of that restaurant", /isValidTableCode\(input\.tableCode\)[\s\S]*code: input\.tableCode, restaurantId: restaurant\.id/],
@@ -125,7 +126,7 @@ function testSource() {
         check(`${key}: public by design, checks the ${why}`, marker.test(f.body));
         continue;
       }
-      check(`${key}: reaches getOwnerContext/getStaffContext`, gated.has(f.name));
+      check(`${key}: reaches getOwnerContext/getStaffContext (or their write hook variants)`, gated.has(f.name));
       check(`${key}: no restaurantId/userId/role parameter from the browser`, !/\b(restaurantId|userId|role)\b/.test(f.params), f.params);
       check(`${key}: first parameter is the slug`, /^\s*slug\s*:/.test(f.params), f.params);
     }

@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { auth } from "../lib/auth";
 import { prisma } from "../lib/prisma";
-import { reportFailure, startStep } from "./test-report";
+import { noteServerLog, reportFailure, reportSuiteError, startStep, suiteExitCode } from "./test-report";
 import { placeOrder } from "../lib/place-order";
 import { generateTableCode } from "../lib/table-code";
 import { deleteTable, regenerateCode } from "../lib/tables-core";
@@ -34,6 +34,7 @@ function check(label: string, ok: boolean, detail = "") {
   checks++;
   if (!ok) failures++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}`);
+  noteServerLog(label);
 }
 const sfx = randomBytes(4).toString("hex");
 const ROOT = process.cwd();
@@ -395,7 +396,8 @@ async function testRestrictions(rid: string, normal: { id: string; slug: string 
     joinBody.indexOf("invitationRefusal(") > 0 && joinBody.indexOf("userEmail: session.user.email") > 0 && joinBody.indexOf("invitationRefusal(") < joinBody.indexOf("invitation.updateMany"));
   const tables = readFileSync("lib/tables.ts", "utf8");
   check("table wrappers refuse demo restaurants too (regenerate and delete pass demoRestricted)",
-    tables.includes("if (demoRestricted && staff.restaurant.isDemo) return DEMO_RESTRICTED;") &&
+    tables.includes("await getOwnerContextForWrite(slug, { demoRestricted })") &&
+    readFileSync("lib/demo-write-gate.ts", "utf8").includes('if (opts.demoRestricted) return "DEMO_RESTRICTED";') &&
     /regenerateCode\(restaurantId, tableId\), true\)/.test(tables) && /deleteTable\(restaurantId, tableId\), true\)/.test(tables));
   const logFiles = ["lib/tables.ts", "lib/invitations.ts", "lib/accept-invite.ts", "app/api/demo-reset/route.ts"];
   const badLogs = logFiles.filter((f) => /console\.error\([^)]*,\s*(error|e)\s*\)/.test(readFileSync(f, "utf8")));
@@ -539,9 +541,8 @@ async function main() {
     const after = await foreignCounts();
     check("no rows were written to any restaurant or user outside the test and demo ones", JSON.stringify(after) === JSON.stringify(before), `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
   } catch (error) {
-    failures++;
     const e = error as { name?: string; message?: string; stack?: string };
-    reportFailure("unexpected error", error);
+    if (reportSuiteError(error)) failures++;
     console.error(String(e?.stack ?? "").split("\n").filter((l) => l.includes("kadence")).slice(0, 5).join("\n"));
   } finally {
     try {
@@ -553,7 +554,7 @@ async function main() {
     await prisma.$disconnect();
   }
   console.log(failures === 0 ? `\nAll ${checks} demo checks passed.` : `\n${failures} of ${checks} check(s) failed.`);
-  process.exitCode = failures === 0 ? 0 : 1;
+  process.exitCode = suiteExitCode(failures);
 }
 
 main();

@@ -11,6 +11,7 @@ import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
 import { DishForm } from "@/components/dish-form";
 import { DishOptions } from "@/components/dish-options";
+import { MenuActionButton } from "@/components/menu-action-button";
 import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/recipe-editor";
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 import { loadStockDetails } from "@/lib/stock-availability";
@@ -132,24 +133,16 @@ async function MenuEditor({ params }: { params: Params }) {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <form action={moveCategory.bind(null, slug, c.id, "up")}>
-                    <button aria-label={t("moveUp")} disabled={index === 0} className={button}>
-                      ↑
-                    </button>
-                  </form>
-                  <form action={moveCategory.bind(null, slug, c.id, "down")}>
-                    <button
-                      aria-label={t("moveDown")}
-                      disabled={index === categories.length - 1}
-                      className={button}
-                    >
-                      ↓
-                    </button>
-                  </form>
+                  <MenuActionButton action={moveCategory.bind(null, slug, c.id, "up")} label={t("moveUp")} disabled={index === 0} className={button}>
+                    ↑
+                  </MenuActionButton>
+                  <MenuActionButton action={moveCategory.bind(null, slug, c.id, "down")} label={t("moveDown")} disabled={index === categories.length - 1} className={button}>
+                    ↓
+                  </MenuActionButton>
                   {c.items.length === 0 && (
-                    <form action={deleteCategory.bind(null, slug, c.id)}>
-                      <button className={button}>{t("delete")}</button>
-                    </form>
+                    <MenuActionButton action={deleteCategory.bind(null, slug, c.id)} className={button}>
+                      {t("delete")}
+                    </MenuActionButton>
                   )}
                 </div>
               </div>
@@ -195,28 +188,18 @@ async function MenuEditor({ params }: { params: Params }) {
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <form action={setAvailability.bind(null, slug, item.id, !item.isAvailable)}>
-                            <button className={button}>
-                              {item.isAvailable ? t("markSoldOut") : t("markAvailable")}
-                            </button>
-                          </form>
-                          <form action={moveItem.bind(null, slug, item.id, "up")}>
-                            <button aria-label={t("moveUp")} disabled={i === 0} className={button}>
-                              ↑
-                            </button>
-                          </form>
-                          <form action={moveItem.bind(null, slug, item.id, "down")}>
-                            <button
-                              aria-label={t("moveDown")}
-                              disabled={i === c.items.length - 1}
-                              className={button}
-                            >
-                              ↓
-                            </button>
-                          </form>
-                          <form action={deleteItem.bind(null, slug, item.id)}>
-                            <button className={button}>{t("delete")}</button>
-                          </form>
+                          <MenuActionButton action={setAvailability.bind(null, slug, item.id, !item.isAvailable)} className={button}>
+                            {item.isAvailable ? t("markSoldOut") : t("markAvailable")}
+                          </MenuActionButton>
+                          <MenuActionButton action={moveItem.bind(null, slug, item.id, "up")} label={t("moveUp")} disabled={i === 0} className={button}>
+                            ↑
+                          </MenuActionButton>
+                          <MenuActionButton action={moveItem.bind(null, slug, item.id, "down")} label={t("moveDown")} disabled={i === c.items.length - 1} className={button}>
+                            ↓
+                          </MenuActionButton>
+                          <MenuActionButton action={deleteItem.bind(null, slug, item.id)} className={button}>
+                            {t("delete")}
+                          </MenuActionButton>
                         </div>
                       </div>
 

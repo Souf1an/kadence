@@ -22,7 +22,8 @@ import { purgeTestData } from "./test-cleanup";
 import { callAction, getPage, renderedActions, signIn } from "./action-form";
 import { reportFailure } from "./test-report";
 
-const BASELINE = { advanceOrderAs: 12, restock: 8, addDishRecipeLine: 8, saveDishTransaction: 7 };
+// placeOrder: 13 for a real restaurant, measured Nov 29, 2026 on commit c970f2b (before the reset pre-check).
+const BASELINE = { advanceOrderAs: 12, restock: 8, addDishRecipeLine: 8, placeOrder: 13, saveDishTransaction: 7 };
 const GATE_SQL = /FOR KEY SHARE|FOR NO KEY UPDATE|lock_timeout/;
 
 let checks = 0;
@@ -61,7 +62,7 @@ async function setup(isDemo: boolean) {
   await addDishRecipeLine(r.id, dish.id, { ingredientId: ing.id, quantity: "10" }, { demo: isDemo });
   await placeOrder({ slug: r.slug, tableCode: table.code, items: [{ id: dish.id, quantity: 1 }] });
   const order = await prisma.order.findFirstOrThrow({ where: { restaurantId: r.id }, select: { id: true } });
-  return { r, userId: user.user.id, ing, ing2, dish, order, isDemo };
+  return { r, userId: user.user.id, ing, ing2, dish, order, isDemo, tableCode: table.code };
 }
 
 async function measureCores(s: Awaited<ReturnType<typeof setup>>) {
@@ -72,12 +73,13 @@ async function measureCores(s: Awaited<ReturnType<typeof setup>>) {
     advanceOrderAs: await counted(() => advanceOrderAs(staff, s.order.id, "PENDING")),
     restock: await counted(() => restock(s.r.id, s.ing.id, { quantity: "5", cost: "", note: "", idempotencyKey: randomBytes(16).toString("hex"), userId: s.userId })),
     addDishRecipeLine: await counted(() => addDishRecipeLine(s.r.id, s.dish.id, { ingredientId: s.ing2.id, quantity: "2" }, { demo: s.isDemo })), // the wrapper passes the owner's isDemo
+    placeOrder: await counted(() => placeOrder({ slug: s.r.slug, tableCode: s.tableCode, items: [{ id: s.dish.id, quantity: 1 }] })),
   };
 }
 
 async function main() {
   try {
-    console.log("== Core calls in a REAL restaurant (counts before the gate: 12 / 8 / 8)");
+    console.log("== Core calls in a REAL restaurant (counts before the gate: 12 / 8 / 8; placeOrder 13 before the pre-check)");
     const real = await measureCores(await setup(false));
     for (const [name, m] of Object.entries(real) as [keyof typeof real, { result: unknown; stmts: string[] }][]) {
       const gate = m.stmts.filter((x) => GATE_SQL.test(x));
@@ -89,12 +91,15 @@ async function main() {
     // Since the caps commit a DEMO restock takes the gate in mode "cap" (FOR NO KEY UPDATE: the demo
     // manual-movement cap is hard) and counts the cap under it: + 2 statements (the idempotency lookup and
     // the count). The other two stay "share".
-    const extra: Record<string, { lock: RegExp; cap: number }> = { restock: { lock: /FOR NO KEY UPDATE/, cap: 2 } };
+    // placeOrder in a demo: the idle bound of its gated transaction (+1; a real restaurant's nested create
+    // already runs in Prisma's own BEGIN/COMMIT, so those are in the 13) and, since the throttle commit,
+    // the reset pre-check on pg_locks before it (+1). Measured: 17 before the pre-check, 18 with it.
+    const extra: Record<string, { lock: RegExp; cap: number }> = { restock: { lock: /FOR NO KEY UPDATE/, cap: 2 }, placeOrder: { lock: /FOR KEY SHARE/, cap: 2 } };
     for (const [name, m] of Object.entries(demo) as [keyof typeof demo, { result: unknown; stmts: string[] }][]) {
       const e = extra[name] ?? { lock: /FOR KEY SHARE/, cap: 0 };
       const locks = m.stmts.filter((x) => e.lock.test(x)).length;
       const timeouts = m.stmts.filter((x) => /lock_timeout/.test(x)).length;
-      check(`${name} (demo): ${m.stmts.length} statements = ${BASELINE[name]} + 3${e.cap ? ` + ${e.cap} cap statements` : ""} (one ${e.lock.source}: ${locks}, two lock_timeout set/restore: ${timeouts})`,
+      check(`${name} (demo): ${m.stmts.length} statements = ${BASELINE[name]} + 3${e.cap ? ` + ${e.cap} extra statements (cap counts; for placeOrder its transaction and the pre-check)` : ""} (one ${e.lock.source}: ${locks}, two lock_timeout set/restore: ${timeouts})`,
         m.stmts.length === BASELINE[name] + 3 + e.cap && locks === 1 && timeouts === 2 && (m.result as { ok?: boolean }).ok === true);
     }
 

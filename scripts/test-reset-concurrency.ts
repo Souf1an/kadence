@@ -32,8 +32,8 @@ import { addTable, addTables, deleteTable } from "../lib/tables-core";
 import { moveCategoryIn, moveItemIn } from "../lib/menu-reorder";
 import { verifyInventory } from "../lib/inventory-integrity";
 import { purgeTestData } from "./test-cleanup";
-import { callAction, getPage, renderedActions, signIn } from "./action-form";
-import { describeError, reportFailure, startStep } from "./test-report";
+import { actionName, callAction, getPage, renderedActions, signIn } from "./action-form";
+import { noteServerLog, describeError, noteEnvironment, reportFailure, reportSuiteError, startStep, suiteExitCode } from "./test-report";
 
 let checks = 0;
 let failures = 0;
@@ -41,6 +41,7 @@ function check(label: string, ok: boolean, detail = "") {
   checks++;
   if (!ok) failures++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}`);
+  noteServerLog(label);
 }
 const hex = () => randomBytes(4).toString("hex");
 const key = () => randomBytes(16).toString("hex");
@@ -70,6 +71,7 @@ type Outcome = { label: string; code: string; ms: number; late: boolean; wrote?:
 //   unexplained     = total - (connection wait + gate + other): the client's own work between statements.
 // HTTP writes run in the server: they are traced by scripts/sql-counter-preload.cjs (serverGateMatches).
 const GATE_STMT = /FROM "Restaurant" WHERE "id" = \$1 FOR (KEY SHARE|NO KEY UPDATE)/;
+const PRECHECK = /FROM pg_locks\b/; // the reset pre-check (lib/demo-write-gate.ts demoResetRunning)
 // A data-changing statement anywhere in its text (also `WITH ... UPDATE "X"`), never FOR [NO KEY] UPDATE.
 const DML = /\bINSERT\s+INTO\b|\bUPDATE\s+"|\bDELETE\s+FROM\b/i;
 type Split = { connMs: number; checkouts: number; newConnMs: number; newConns: number; gateMs: number; gates: number; gateErr: boolean; restMs: number; unexplainedMs: number; longestOther: number; longestSql: string; committedWrites: number };
@@ -106,7 +108,10 @@ const r0f = (n: number) => Math.round(n);
 // in the allowed range and contained no INSERT/UPDATE/DELETE. Each HTTP DEMO_RESETTING must be matched
 // one-to-one by such a transaction inside its own time window.
 type ServerStmt = { c: number; w: number; d?: number; e?: boolean; sql: string };
-function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number, maxMs: number): { matched: number; gates: number[] } | null {
+// Since the throttle commit an HTTP DEMO_RESETTING may also come from the write hook's reset pre-check
+// (lib/demo-write-gate.ts demoResetRunning): one pg_locks statement OUTSIDE any transaction, no gate. A
+// window no failed-gate transaction matches is matched one-to-one by such a statement (`prechecks`).
+function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number, maxMs: number): { matched: number; gates: number[]; prechecks: number } | null {
   const out = process.env.SQL_COUNTER_OUT;
   if (!out) return null;
   let rows: ServerStmt[] = [];
@@ -115,11 +120,12 @@ function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number,
   const byConn = new Map<number, ServerStmt[]>();
   for (const r of rows.filter((x) => x.w >= lo - 50 && x.w <= hi + 50).sort((a, b) => a.w - b.w)) byConn.set(r.c, [...(byConn.get(r.c) ?? []), r]);
   const txs: { start: number; end: number; gate: number }[] = [];
+  const checks: number[] = []; // start times of pre-check statements outside any transaction
   for (const stmts of byConn.values()) {
     let cur: ServerStmt[] | null = null;
     for (const s of stmts) {
       if (/^BEGIN/i.test(s.sql)) { cur = [s]; continue; }
-      if (!cur) continue;
+      if (!cur) { if (PRECHECK.test(s.sql) && !s.e) checks.push(s.w); continue; }
       cur.push(s);
       if (/^(COMMIT|ROLLBACK)/i.test(s.sql)) {
         const gate = cur.find((x) => /FROM "Restaurant" WHERE "id" = \$\? FOR (KEY SHARE|NO KEY UPDATE)/.test(x.sql));
@@ -129,13 +135,17 @@ function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number,
     }
   }
   const used = new Set<number>();
+  const usedChecks = new Set<number>();
   const gates: number[] = [];
   let matched = 0;
+  let prechecks = 0;
   for (const w of [...windows].sort((a, b) => a.t1 - b.t1)) {
     const i = txs.findIndex((t, k) => !used.has(k) && t.start >= w.t0 - 50 && t.end <= w.t1 + 50);
-    if (i >= 0) { used.add(i); matched++; gates.push(r0f(txs[i].gate)); }
+    if (i >= 0) { used.add(i); matched++; gates.push(r0f(txs[i].gate)); continue; }
+    const j = checks.findIndex((w0, k) => !usedChecks.has(k) && w0 >= w.t0 - 50 && w0 <= w.t1 + 50);
+    if (j >= 0) { usedChecks.add(j); matched++; prechecks++; }
   }
-  return { matched, gates };
+  return { matched, gates, prechecks };
 }
 
 // Timing bounds (owner's rule, Nov 28, 2026). RTT = median of 5 `SELECT 1` right before the check (the
@@ -267,7 +277,7 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   const startReset = () => {
     r0 = Date.now();
     sampler?.start();
-    return als.run(newTrace("reset"), () => resetDemo({ config: cfg })).then((r) => ({ r: r as unknown, ms: Date.now() - r0 }), (e) => ({ r: e as unknown, ms: Date.now() - r0 }));
+    return als.run(newTrace("reset"), () => resetDemo({ config: cfg })).then((r) => ({ r: r as unknown, ms: Date.now() - r0 }), (e) => { noteEnvironment(e); return { r: e as unknown, ms: Date.now() - r0 }; });
   };
   let first: Promise<void>[];
   let reset: Promise<{ r: unknown; ms: number }>;
@@ -312,12 +322,17 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   const accounting: string[] = []; // (c) and (d): a failure here is a real defect
   const wroteSomething: string[] = [];
   const checkoutLines: string[] = [];
+  let precheckRefusals = 0;
   for (const o of outcomes) {
     const s = o.trace ? splitOf(o) : null;
     if (o.code === "DEMO_RESETTING" && o.wrote === true) wroteSomething.push(`${o.label}: row found`);
     if (s && o.code === "DEMO_RESETTING" && s.committedWrites > 0) wroteSomething.push(`${o.label}: ${s.committedWrites} committed data statements`);
     if (s && s.gates > 0 && s.gateMs > gateMax) timingOnly.push(`(b) ${o.label} gate ${r0f(s.gateMs)} > ${gateMax}`);
-    if (s && o.code === "DEMO_RESETTING" && !(s.gateErr && s.gateMs >= 2_900)) problems.push(`${o.label}: DEMO_RESETTING without a failed gate >= 2.9 s (${r0f(s.gateMs)} ms)`);
+    // A DEMO_RESETTING comes from a failed gate (>= 2.9 s) or, since the throttle commit, from the reset
+    // pre-check: no gate, no transaction, the pg_locks statement in its trace.
+    const byPrecheck = !!s && !!o.trace && s.gates === 0 && o.trace.stmts.some((x) => PRECHECK.test(x.sql)) && !o.trace.stmts.some((x) => /^BEGIN/i.test(x.sql));
+    if (s && o.code === "DEMO_RESETTING" && byPrecheck) precheckRefusals++;
+    if (s && o.code === "DEMO_RESETTING" && !byPrecheck && !(s.gateErr && s.gateMs >= 2_900)) problems.push(`${o.label}: DEMO_RESETTING without a failed gate >= 2.9 s and not from the pre-check (${r0f(s.gateMs)} ms)`);
     if (s && Math.abs(s.unexplainedMs) > 1_000) accounting.push(`(c) ${o.label}: ${r0f(s.unexplainedMs)} ms unexplained`);
     if (o.trace) for (const [k, c] of o.trace.list.entries()) {
       const v = checkoutVerdict(c);
@@ -333,8 +348,8 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   if (httpResetting.length > 0) {
     const m = serverGateMatches(httpResetting, 2_900, gateMax);
     if (!m) problems.push(`${httpResetting.length} HTTP DEMO_RESETTING without the server statement log (SQL_COUNTER_OUT): not verifiable`);
-    else if (m.matched < httpResetting.length) problems.push(`HTTP: only ${m.matched} of ${httpResetting.length} DEMO_RESETTING matched a rolled-back server transaction with a failed gate in range and no data statements`);
-    else httpNote = `; HTTP DEMO_RESETTING ${httpResetting.length} matched server gates ${m.gates.join("/")} ms`;
+    else if (m.matched < httpResetting.length) problems.push(`HTTP: only ${m.matched} of ${httpResetting.length} DEMO_RESETTING matched a rolled-back server transaction with a failed gate in range and no data statements, or a pre-check outside any transaction`);
+    else httpNote = `; HTTP DEMO_RESETTING ${httpResetting.length}: ${m.gates.length} matched server gates ${m.gates.join("/") || "-"} ms, ${m.prechecks} matched a server pre-check`;
   }
   // Writes that actually MET the reset: DEMO_RESETTING, a gate wait >= 2.9 s, or (ungated) a write
   // statement that waited >= 2.9 s.
@@ -357,7 +372,7 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   const downgraded = base && accounting.length === 0 && timingOnly.length > 0;
   const ok = base && accounting.length === 0 && (timingOnly.length === 0 || downgraded);
   const lead = leadMs <= 0 ? `writes first by ${-leadMs} ms` : `reset first by ${leadMs} ms`;
-  check(`${family} round ${n}${attempt > 1 ? ` attempt ${attempt}` : ""} (${lead}): ${ops.length} writes + reset (${ms} ms, retries ${retries}) -> deadlocks ${deadlocks.length}; ${[...codes].map(([k, v]) => `${k} x${v}`).join(", ")}; RTT ${rttMs} ms, median statement ${medLat} ms; met the reset ${met}; DEMO_RESETTING ${resetting.length} (gate waits ${resetting.filter((o) => !o.http).map((o) => r0f(splitOf(o)!.gateMs)).join("/") || "-"} ms, allowed 2900..${gateMax}${httpNote}); wrote nothing: ${wroteSomething.length === 0 ? "yes" : "NO"}; accounting (c)(d) ${accounting.length === 0 ? "ok" : "FAILED"}; timing (b)(e) ${timingOnly.length === 0 ? "ok" : `DOWNGRADED: ${timingOnly.join("; ")}`}; ledger ${rep.problems.length === 0 ? "ok" : "BAD"}; pinned ${stuck}`,
+  check(`${family} round ${n}${attempt > 1 ? ` attempt ${attempt}` : ""} (${lead}): ${ops.length} writes + reset (${ms} ms, retries ${retries}) -> deadlocks ${deadlocks.length}; ${[...codes].map(([k, v]) => `${k} x${v}`).join(", ")}; RTT ${rttMs} ms, median statement ${medLat} ms; met the reset ${met}; DEMO_RESETTING ${resetting.length} (in-process from the pre-check ${precheckRefusals}; gate waits ${resetting.filter((o) => !o.http && splitOf(o)!.gates > 0).map((o) => r0f(splitOf(o)!.gateMs)).join("/") || "-"} ms, allowed 2900..${gateMax}${httpNote}); wrote nothing: ${wroteSomething.length === 0 ? "yes" : "NO"}; accounting (c)(d) ${accounting.length === 0 ? "ok" : "FAILED"}; timing (b)(e) ${timingOnly.length === 0 ? "ok" : `DOWNGRADED: ${timingOnly.join("; ")}`}; ledger ${rep.problems.length === 0 ? "ok" : "BAD"}; pinned ${stuck}`,
     ok, [...deadlocks, ...unexpected.map((o) => `${o.label}: ${o.code}`), ...rep.problems.slice(0, 2), ...problems, ...accounting, ...timingOnly, ...wroteSomething, ...(resetOk ? [] : [describeError(r)])].join(" | "));
   if (accounting.length > 0) accountingDefects.push(`${family} round ${n} attempt ${attempt}: ${accounting.join("; ")}`);
   if (downgraded) downgrades.push(`${family} round ${n} attempt ${attempt}: ${timingOnly.join("; ")}`);
@@ -539,7 +554,7 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
     const catAct = acts.find((x) => x.fields.includes("tr_en") && !x.fields.includes("price"))!;
     const dishAct = acts.find((x) => x.fields.includes("price"))!;
     // The dish to delete is NOT one of the four edited in the same round (an edit of a deleted dish is P2025).
-    const del = acts.find((x) => x.bound.length === 2 && dishes.slice(4).some((d) => d.id === x.bound[1]) && x.label !== "");
+    const del = acts.find((x) => x.bound.length === 3 && x.bound[2] === null && x.fields.length === 0 && dishes.slice(4).some((d) => d.id === x.bound[1]) && x.label !== ""); // deleteItem: [slug, id, previous state]
     const reply = (t: string) => (/"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?");
     const tag = hex();
     const http: Op[] = [
@@ -746,13 +761,13 @@ const UNGATED_BATCHES: UngatedPath[][] = [[
   { label: "updateChoiceRecipeLine", prep: async (_c, rid) => { const id = await choiceLine(rid, 0); return () => updateChoiceRecipeLine(rid, id, { quantity: "2" }); } },
   { label: "removeChoiceRecipeLine", prep: async (_c, rid) => { const id = await choiceLine(rid, 1); return () => removeChoiceRecipeLine(rid, id); } },
   { label: "setAvailability (HTTP)", http: /^UPDATE "public"\."MenuItem"/, prep: async (cfg, _rid, ctx) => {
-    const a = ctx.acts.find((x) => x.bound.length === 3 && typeof x.bound[2] === "boolean")!;
-    return async () => (await callAction({ base: BASE!, path: `/en/kitchen/${cfg.slug}/menu`, cookie: ctx.cookie, id: a.id, bound: a.bound })).status;
+    const a = ctx.acts.find((x) => actionName(x.id) === "setAvailability")!; // by NAME: option buttons share the shape
+    return async () => { const r = await callAction({ base: BASE!, path: `/en/kitchen/${cfg.slug}/menu`, cookie: ctx.cookie, id: a.id, bound: a.bound }); return (/"error":"([A-Z_]+)"/.exec(r.text)?.[1] ?? (/"ok":true/.test(r.text) ? "ok" : `http ${r.status}`)); };
   } },
   { label: "deleteCategory (HTTP)", http: /^DELETE FROM "public"\."Category"/, prep: async (cfg, rid, ctx) => {
     const empty = await prisma.category.findFirstOrThrow({ where: { restaurantId: rid, name: { startsWith: "Empty " } }, select: { id: true } });
-    const a = ctx.acts.find((x) => x.bound.length === 2 && x.bound[1] === empty.id)!;
-    return async () => (await callAction({ base: BASE!, path: `/en/kitchen/${cfg.slug}/menu`, cookie: ctx.cookie, id: a.id, bound: a.bound })).status;
+    const a = ctx.acts.find((x) => x.bound.length === 3 && x.bound[1] === empty.id && x.bound[2] === null && x.fields.length === 0)!; // [slug, id, previous state] (useActionState); the rename form has fields
+    return async () => { const r = await callAction({ base: BASE!, path: `/en/kitchen/${cfg.slug}/menu`, cookie: ctx.cookie, id: a.id, bound: a.bound }); return (/"error":"([A-Z_]+)"/.exec(r.text)?.[1] ?? (/"ok":true/.test(r.text) ? "ok" : `http ${r.status}`)); };
   } },
 ]];
 // The n-th choice recipe line of the demo (created when the seed has fewer).
@@ -791,7 +806,7 @@ async function ungatedSection() {
     let holding!: () => void;
     const isHolding = new Promise<void>((x) => { holding = x; });
     const reset = resetDemo({ config: cfg, onPhase: async (phase) => { if (phase === "deleted") { holding(); await released; } } })
-      .then((r) => ({ r: r as unknown }), (e) => ({ r: e as unknown }));
+      .then((r) => ({ r: r as unknown }), (e) => { noteEnvironment(e); return { r: e as unknown }; });
     await isHolding;
     const holdStart = Date.now();
     logged.length = 0;
@@ -829,10 +844,13 @@ async function ungatedSection() {
           codeOk && dml.length === 1 && lockish.length === 0 && issued > 0 && issued < releaseAt && done > commitSentAt, `${o.code} | ${stmts.map((s) => s.sql.slice(0, 50)).join(" | ")}`);
       } else {
         if (!serverRows) { check(`(ix) ${o.p.label}: server statement log available (SQL_COUNTER_OUT and the preload)`, false, "run through with-server with the preload, see the header"); continue; }
+        // Since the throttle commit these actions pass the write hook (lib/staff.ts): its reset pre-check
+        // answers DEMO_RESETTING at once while the reset holds its lock, so the single statement is never
+        // issued (outside a reset the action completes as before; the core-level cases above keep the
+        // "waits for the commit" proof of the statement itself).
         const mine = serverRows.filter((x) => o.p.http!.test(x.sql) && x.w >= o.t0 - 50 && x.w <= o.t1 + 50);
-        const w = mine[0];
-        check(`(ix) ${o.p.label}: HTTP ${o.code}; ${mine.length} matching data statement in the server log; issued ${w ? releaseAt - w.w : "?"} ms before the release, waited ${w?.d ?? "?"} ms, completed ${w && w.d !== undefined ? w.w + w.d - commitSentAt : "?"} ms after the reset's COMMIT was sent`,
-          /^2\d\d$/.test(o.code) && mine.length === 1 && !!w && w.w < releaseAt && w.d !== undefined && w.w + w.d > commitSentAt);
+        check(`(ix) ${o.p.label}: ${o.code} in ${o.t1 - o.t0} ms during the held reset (the pre-check), ${mine.length} data statements in the server log`,
+          o.code === "DEMO_RESETTING" && mine.length === 0 && o.t1 < releaseAt);
       }
     }
     if (serverRows) {
@@ -842,8 +860,9 @@ async function ungatedSection() {
     await new Promise((x) => setTimeout(x, 300));
     const dl = logged.filter((l) => /40P01|P2034/.test(l));
     const rep = await verifyInventory(prisma, { restaurantId: rid });
-    check(`(ix) hold ${bi + 1}: deadlocks ${dl.length}; never DEMO_RESETTING (${outs.filter((o) => o.code === "DEMO_RESETTING").length}); ledger ${rep.problems.length === 0 ? "ok" : "BAD"}; pinned afterwards ${await pinned()}`,
-      dl.length === 0 && outs.every((o) => o.code !== "DEMO_RESETTING") && rep.problems.length === 0 && (await pinned()) === 0, dl.join(" | "));
+    const coreOuts = outs.filter((o) => o.tr); // the cores bypass the hook: no gate, so never DEMO_RESETTING
+    check(`(ix) hold ${bi + 1}: deadlocks ${dl.length}; the core-level ungated writes never DEMO_RESETTING (${coreOuts.filter((o) => o.code === "DEMO_RESETTING").length}); ledger ${rep.problems.length === 0 ? "ok" : "BAD"}; pinned afterwards ${await pinned()}`,
+      dl.length === 0 && coreOuts.every((o) => o.code !== "DEMO_RESETTING") && rep.problems.length === 0 && (await pinned()) === 0, dl.join(" | "));
   }
 }
 
@@ -943,8 +962,7 @@ async function main() {
     console.log(`== Downgraded rounds (failed only on timing (b)/(e), accounting held): ${downgrades.length ? `\n  ${downgrades.join("\n  ")}` : "none"}`);
     console.log(`== Accounting defects (c)/(d): ${accountingDefects.length ? `\n  ${accountingDefects.join("\n  ")}` : "none"}`);
   } catch (error) {
-    failures++;
-    reportFailure("unexpected error", error);
+    if (reportSuiteError(error)) failures++;
   } finally {
     try {
       await purgeTestData(prisma, { restaurantIds, userEmails });
@@ -957,7 +975,8 @@ async function main() {
     await prisma.$disconnect();
   }
   console.log(`\n${checks - failures} of ${checks} checks passed.`);
-  if (failures > 0) process.exit(1);
+  const code = suiteExitCode(failures);
+  if (code) process.exit(code);
 }
 
 main();

@@ -517,8 +517,8 @@ async function testAuthorization(a: { id: string }, dishId: string, owner: { id:
   // Source-text check (intentional, see HANDOFF.md): every action starts with the owner check.
   const src = readFileSync("lib/menu-options.ts", "utf8");
   const actions = [...src.matchAll(/export async function (\w+)\([^)]*\)\s*\{([\s\S]*?)\n\}/g)];
-  check(`lib/menu-options.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContext(slug), ...)`,
-    src.startsWith('"use server";') && actions.length === 9 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContext(slug)")),
+  check(`lib/menu-options.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContextForWrite(slug), ...)`,
+    src.startsWith('"use server";') && actions.length === 9 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContextForWrite(slug)")),
     actions.map((m) => m[1]).join(","));
   const core = readFileSync("lib/menu-options-core.ts", "utf8");
   check("lib/menu-options-core.ts is not a server-action module (no directive line)", !/^\s*["']use server["'];?\s*$/m.test(core));

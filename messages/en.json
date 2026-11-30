@@ -149,6 +149,7 @@
     "INGREDIENT_IN_RECIPES": "This ingredient is used in a recipe. Remove it from every recipe first.",
     "ALREADY_MOVED": "Someone else already moved this order.",
     "DEMO_RESTRICTED": "This action is disabled in the demo.",
+    "RATE_LIMITED": "Too many changes in a short time. Wait a minute and try again.",
     "DEMO_RESETTING": "The demo is being reset. Try again in a minute."
   },
   "MenuEditor": {

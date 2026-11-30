@@ -14,6 +14,7 @@ import { isValidTableCode } from "@/lib/table-code";
 import { normalizeNote } from "@/lib/order-note";
 import { orderIsShort } from "@/lib/stock-availability";
 import { gateRestaurant, RestaurantBusy } from "@/lib/restaurant-lock";
+import { demoResetRunning } from "@/lib/demo-write-gate";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 
@@ -239,6 +240,10 @@ export async function placeOrder(input: Input): Promise<Result> {
       return { ok: true, orderId: order.id };
     };
     if (!restaurant.isDemo) return await placeWith(prisma);
+    // DEMO only: the reset check (lib/demo-write-gate.ts, one read-only statement on pg_locks) before the
+    // gate. While a reset runs, the customer gets DEMO_RESETTING at once and no connection waits on the
+    // gate; the gate stays as the backstop for a reset that starts right after this check.
+    if (await demoResetRunning(input.slug)) return { ok: false, error: "DEMO_RESETTING" }; // the slug it was found by
     return await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
       await gateRestaurant(tx, restaurant.id, "share", true); // FIRST row lock (lib/restaurant-lock.ts)

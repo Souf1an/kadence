@@ -34,6 +34,15 @@ export const DEMO_CONFIG: DemoConfig = {
 
 export const DEMO_NAMES = { owner: "Demo Owner", kitchen: "Demo Kitchen", waiter: "Demo Waiter" } as const;
 
+/**
+ * The demo reset's advisory-lock key (lib/demo-seed.ts takes pg_try_advisory_xact_lock(hashtext(key))).
+ * The demo-write pre-check (lib/demo-write-gate.ts) READS pg_locks for the same key: one function, so the
+ * two can never drift apart.
+ */
+export function demoResetLockKey(slug: string): string {
+  return `kadence:demo-reset:${slug}`;
+}
+
 export function isDemoEmail(email: string | null | undefined): boolean {
   return typeof email === "string" && email.trim().toLowerCase().endsWith(DEMO_EMAIL_DOMAIN);
 }

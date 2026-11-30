@@ -147,6 +147,7 @@ async function main() {
     "lib/invitations-core.ts createInvitation invitation.deleteMany": { kind: "UNGATED-TX", why: "array transaction; refused with DEMO_RESTRICTED in a demo before it (restaurant.isDemo)" },
     "lib/invitations.ts revokeInvite invitation.deleteMany": { kind: "UNGATED-SINGLE", why: "a demo restaurant has no invitations (creation refused): the delete matches no row and waits on nothing" },
     "lib/place-order.ts placeOrder order.create": { kind: "UNGATED-HELPER", why: "placeWith(prisma) only when !restaurant.isDemo; a demo runs placeWith(tx) behind the gate" },
+    "lib/throttle.ts takeToken $queryRaw INSERT INTO \"ThrottleBucket\"": { kind: "UNGATED-SINGLE", why: "the demo write throttle (lib/demo-write-gate.ts): one autocommit upsert on its own ThrottleBucket row, never a restaurant row; the reset never locks ThrottleBucket" },
   };
   const scan = scanDemoWrites(ROOT);
   check(`scan: ${scan.entries.length} server actions, ${scan.reached} reachable functions, ${scan.sites.length} writes (72 at the time of writing)`, scan.entries.length >= 40 && scan.sites.length >= 72, `${scan.entries.length} / ${scan.sites.length}`);

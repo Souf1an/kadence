@@ -33,7 +33,7 @@ import { generateTableCode } from "@/lib/table-code";
 import { parseQuantity, UNIT_KIND_OF, type DisplayUnit } from "@/lib/inventory-units";
 import { restockAverage, snapshotValue } from "@/lib/cost-math";
 import { verifyInventory } from "@/lib/inventory-integrity";
-import { DEMO_NAMES, demoPassword, withOverrides, type DemoConfig } from "@/lib/demo-config";
+import { DEMO_NAMES, demoPassword, demoResetLockKey, withOverrides, type DemoConfig } from "@/lib/demo-config";
 import { INGREDIENTS, MENU, NOTES, type DemoChoice, type Tr } from "@/lib/demo-content";
 import { boundIdleInTransaction, DEMO_RESET_IDLE_SECONDS } from "@/lib/tx-idle";
 import { withDeadlockRetry } from "@/lib/deadlock-retry";
@@ -181,7 +181,7 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
   return prisma.$transaction(async (tx) => {
     await boundIdleInTransaction(tx, DEMO_RESET_IDLE_SECONDS); // lib/tx-idle.ts
     const t0 = Date.now();
-    const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${`kadence:demo-reset:${config.slug}`})) AS ok`;
+    const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${demoResetLockKey(config.slug)})) AS ok`;
     if (!lock.ok) return { status: "already-running" as const, retries: 0 };
     if (attempt < (options.simulateDeadlocks ?? 0)) throw Object.assign(new Error("simulated deadlock (test)"), { code: "P2034" });
     await tx.$queryRaw`SELECT set_config('kadence.skip_order_ping', 'on', true)`;

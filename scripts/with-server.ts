@@ -9,12 +9,16 @@
 // - Refuses to start if port 3000 (a dev server: ask before touching anything) or 3100 is in use.
 // - Starts `next start -p 3100` as a direct child (no npx/shell layer), waits until it answers.
 // - Runs the test with BASE_URL=http://localhost:3100 and --env-file=.env.
+// - The server's output (stdout and stderr) goes to a temporary file, named to the test in SERVER_LOG
+//   (scripts/test-report.ts reads it for connection-class codes), printed to stderr after the run and
+//   deleted.
 // - In `finally`, kills the server's whole process TREE (Windows: taskkill /T /F; elsewhere: the
 //   process group), then verifies port 3100 is free again. Exit code: the test's, or 1 if the
 //   server could not be started or the port is still in use afterwards.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
 import { connect } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const PORT = 3100;
@@ -114,12 +118,17 @@ async function main() {
   if (overrideNames.length > 0) console.log(`server-only environment overrides: ${overrideNames.join(", ")} (values not shown)`);
 
   const next = join(ROOT, "node_modules", "next", "dist", "bin", "next");
+  // A file, not a pipe: the server's writes are there as soon as it answers, with no relay in between.
+  const logDir = mkdtempSync(join(tmpdir(), "kadence-server-log-"));
+  const serverLog = join(logDir, "server.log");
+  const logFd = openSync(serverLog, "a");
   const server = spawn(process.execPath, [next, "start", "-p", String(PORT)], {
     cwd: ROOT,
     env: { ...process.env, ...serverEnv },
-    stdio: ["ignore", "ignore", "inherit"],
+    stdio: ["ignore", logFd, logFd],
     detached: process.platform !== "win32", // own process group, so the group can be killed
   });
+  closeSync(logFd); // the child holds its own copy
   const stop = () => killTree(server);
   process.once("SIGINT", () => { stop(); process.exit(130); });
   process.once("SIGTERM", () => { stop(); process.exit(143); });
@@ -144,6 +153,7 @@ async function main() {
       ...process.env,
       BASE_URL,
       WITH_SERVER_ENV_NAMES: overrideNames.join(","),
+      SERVER_LOG: serverLog,
     });
   } finally {
     stop();
@@ -154,6 +164,11 @@ async function main() {
       console.error(`FAIL  port ${PORT} is still in use after stopping the server`);
       code = 1;
     }
+    try {
+      const logged = readFileSync(serverLog, "utf8").trimEnd();
+      if (logged) process.stderr.write(`\n== server output\n${logged}\n`);
+      rmSync(logDir, { recursive: true, force: true });
+    } catch { /* the log is diagnostic only */ }
   }
   return code;
 }

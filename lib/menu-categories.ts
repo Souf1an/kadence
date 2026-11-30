@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { routing } from "@/i18n/routing";
-import { getOwnerContext } from "@/lib/staff";
+import { getOwnerContextForWrite } from "@/lib/staff";
+import type { WriteRefusal } from "@/lib/demo-write-gate";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
 import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveCategoryIn } from "@/lib/menu-reorder";
@@ -18,11 +19,19 @@ export type CategoryError =
   | "NOT_FOUND"
   | "DEMO_RESETTING"
   | "CATEGORY_LIMIT"
+  | WriteRefusal
   | "SERVER_ERROR";
 
 export type CategoryState =
   | { ok: true }
   | { ok: false; error: CategoryError }
+  | null;
+
+// The small menu buttons (move a category or a dish, delete, availability): one form each, through
+// useActionState (components/menu-action-button.tsx), so every refusal shows next to its button.
+export type MenuActionState =
+  | { ok: true }
+  | { ok: false; error: "NOT_ALLOWED" | "NOT_FOUND" | "SERVER_ERROR" | WriteRefusal }
   | null;
 
 const MAX_NAME = 80;
@@ -36,8 +45,9 @@ export async function saveCategory(
   _prev: CategoryState,
   formData: FormData,
 ): Promise<CategoryState> {
-  const staff = await getOwnerContext(slug);
+  const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
   if (!staff) return fail("NOT_ALLOWED");
+  if (staff.status === "refused") return fail(staff.error);
 
   const name = clean(formData.get("name"));
   if (!name) return fail("NAME_EMPTY");
@@ -117,29 +127,46 @@ export async function saveCategory(
   }
 }
 
+const logged = (label: string, error: unknown): MenuActionState => {
+  // Name and code only (plus, for P2028, the limit line): Prisma/pg messages can contain query details.
+  const e = error as { name?: string; code?: string };
+  console.error(`${label} failed`, { name: e?.name, code: e?.code, ...transactionLimitDetail(e) });
+  return { ok: false, error: "SERVER_ERROR" };
+};
+
 export async function moveCategory(
   slug: string,
   categoryId: string,
   direction: "up" | "down",
-): Promise<void> {
-  const staff = await getOwnerContext(slug);
-  if (!staff) return;
+): Promise<MenuActionState> {
+  const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
+  if (!staff) return { ok: false, error: "NOT_ALLOWED" };
+  if (staff.status === "refused") return { ok: false, error: staff.error };
   // Constant cost whatever the list length (lib/menu-reorder.ts). A running demo reset: nothing moves.
   try {
     if (await moveCategoryIn(staff.restaurant.id, categoryId, direction, { demo: staff.restaurant.isDemo })) refresh();
+    return { ok: true };
   } catch (error) {
-    if (await demoResettingCode(error, staff.restaurant.id)) return;
-    throw error;
+    const resetting = await demoResettingCode(error, staff.restaurant.id);
+    if (resetting) return { ok: false, error: resetting };
+    return logged("moveCategory", error);
   }
 }
 
-export async function deleteCategory(slug: string, categoryId: string): Promise<void> {
-  const staff = await getOwnerContext(slug);
-  if (!staff) return;
-
-  // Only empty categories can be deleted. Translations go with it (cascade).
-  await prisma.category.deleteMany({
-    where: { id: categoryId, restaurantId: staff.restaurant.id, items: { none: {} } },
-  });
-  refresh();
+export async function deleteCategory(slug: string, categoryId: string): Promise<MenuActionState> {
+  const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
+  if (!staff) return { ok: false, error: "NOT_ALLOWED" };
+  if (staff.status === "refused") return { ok: false, error: staff.error };
+  try {
+    // Only empty categories can be deleted. Translations go with it (cascade). Nothing deleted: the
+    // category is gone, or it has dishes again (the page offers delete only for empty ones).
+    const { count } = await prisma.category.deleteMany({
+      where: { id: categoryId, restaurantId: staff.restaurant.id, items: { none: {} } },
+    });
+    if (count === 0) return { ok: false, error: "NOT_FOUND" };
+    refresh();
+    return { ok: true };
+  } catch (error) {
+    return logged("deleteCategory", error);
+  }
 }

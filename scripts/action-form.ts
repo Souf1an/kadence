@@ -11,9 +11,23 @@
 // Only for tests against a local production server (scripts/with-server.ts). Never prints cookies.
 // Every request has a 60-second timeout, so a hanging request fails the test clearly instead of waiting
 // for the runtime's 5-minute default.
+import { readFileSync } from "node:fs";
+import { testIp } from "./test-ips";
+
 const TIMEOUT_MS = 60_000;
 
 export type RenderedAction = { id: string; bound: unknown[]; label: string; fields: string[]; hasKey: boolean };
+
+let manifest: Record<string, { exportedName: string }> | undefined;
+/**
+ * The exported name of a rendered action, from the build's server reference manifest. Pick forms by NAME:
+ * different actions share a bound-argument shape, and the page streams, so the order of forms in the HTML is
+ * not the order on screen.
+ */
+export function actionName(id: string): string | undefined {
+  manifest ??= (JSON.parse(readFileSync(".next/server/server-reference-manifest.json", "utf8")) as { node: Record<string, { exportedName: string }> }).node;
+  return manifest[id]?.exportedName;
+}
 
 const decode = (v: string) =>
   v.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -114,15 +128,18 @@ export async function postRaw(base: string, path: string, hidden: Record<string,
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { encodeReply } = require("next/dist/compiled/react-server-dom-turbopack/client.node") as { encodeReply: (v: unknown) => Promise<FormData | string> };
 
+// `ip`: the client address presented in x-forwarded-for (scripts/test-ips.ts; default: the process's
+// fixed test address; null: no header, the throttle's shared "unknown" bucket).
 export async function callAction(opts: {
   base: string; path: string; cookie?: string; id: string; bound: unknown[];
-  fields?: Record<string, string>;
+  fields?: Record<string, string>; ip?: string | null;
 }) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(opts.fields ?? {})) fd.set(k, v);
   const body = await encodeReply([...opts.bound, fd]);
   const headers: Record<string, string> = { origin: new URL(opts.base).origin, "next-action": opts.id, accept: "text/x-component" };
   if (opts.cookie) headers.cookie = opts.cookie;
+  if (opts.ip !== null) headers["x-forwarded-for"] = testIp(opts.ip);
   const r = await fetch(`${opts.base}${opts.path}`, { method: "POST", redirect: "manual", headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
   return { status: r.status, text: await r.text(), actionRedirect: r.headers.get("x-action-redirect") };
 }

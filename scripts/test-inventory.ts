@@ -369,8 +369,8 @@ async function testAuthorization(a: { id: string }, flour: string, owner: { id: 
   // Every exported server action must start with the owner check.
   const src = readFileSync("lib/inventory.ts", "utf8");
   const actions = [...src.matchAll(/export async function (\w+)\([^)]*\)\s*\{([\s\S]*?)\n\}/g)];
-  check(`lib/inventory.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContext(slug), ...)`,
-    src.startsWith('"use server";') && actions.length === 7 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContext(slug)")),
+  check(`lib/inventory.ts is "use server" and all ${actions.length} actions go through runAsOwner(await getOwnerContextForWrite(slug), ...)`,
+    src.startsWith('"use server";') && actions.length === 7 && actions.every((m) => m[2].includes("runAsOwner(await getOwnerContextForWrite(slug)")),
     actions.map((m) => m[1]).join(","));
 }
 

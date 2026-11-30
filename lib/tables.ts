@@ -3,7 +3,8 @@
 // Table management server actions: owner check, then the database layer in
 // lib/tables-core.ts with the owner's own restaurantId. Errors are codes.
 import { revalidatePath } from "next/cache";
-import { getOwnerContext } from "@/lib/staff";
+import { getOwnerContextForWrite } from "@/lib/staff";
+import type { WriteRefusal } from "@/lib/demo-write-gate";
 import {
   addTable,
   addTables,
@@ -14,7 +15,7 @@ import {
 import { transactionLimitDetail } from "@/lib/tx-options";
 import { demoResettingCode } from "@/lib/restaurant-lock";
 
-export type TableState = { ok: true } | { ok: false; error: TableError | "NOT_ALLOWED" } | null;
+export type TableState = { ok: true } | { ok: false; error: TableError | "NOT_ALLOWED" | WriteRefusal } | null;
 
 const NOT_ALLOWED: TableState = { ok: false, error: "NOT_ALLOWED" };
 const DEMO_RESTRICTED: TableState = { ok: false, error: "DEMO_RESTRICTED" };
@@ -31,10 +32,11 @@ function parseSmallInt(value: FormDataEntryValue | null): number | null {
 }
 
 async function run(slug: string, action: (restaurantId: string, isDemo: boolean) => Promise<TableState>, demoRestricted = false) {
-  const staff = await getOwnerContext(slug);
+  // The write hook (lib/staff.ts): authorization, then in a demo DEMO_RESTRICTED (for the restricted
+  // actions; the core checks again from the restaurant row), the throttle and the reset check.
+  const staff = await getOwnerContextForWrite(slug, { demoRestricted });
   if (!staff) return NOT_ALLOWED;
-  // Checked here too (the core checks again from the restaurant row).
-  if (demoRestricted && staff.restaurant.isDemo) return DEMO_RESTRICTED;
+  if (staff.status === "refused") return staff.error === "DEMO_RESTRICTED" ? DEMO_RESTRICTED : ({ ok: false, error: staff.error } as const);
   try {
     const result = await action(staff.restaurant.id, staff.restaurant.isDemo);
     if (result?.ok) refresh();

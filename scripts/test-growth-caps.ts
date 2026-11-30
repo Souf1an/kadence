@@ -30,7 +30,7 @@ import { resetDemo } from "../lib/demo-seed";
 import { demoPassword, withOverrides } from "../lib/demo-config";
 import { purgeTestData } from "./test-cleanup";
 import { callAction, getPage, renderedActions, signIn } from "./action-form";
-import { describeError, reportFailure, startStep } from "./test-report";
+import { noteServerLog, describeError, noteEnvironment, reportFailure, reportSuiteError, startStep, suiteExitCode } from "./test-report";
 import { interleave, runInWaves } from "./test-waves";
 
 let checks = 0;
@@ -39,6 +39,7 @@ function check(label: string, ok: boolean, detail = "") {
   checks++;
   if (!ok) failures++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}`);
+  noteServerLog(label);
 }
 const hex = () => randomBytes(4).toString("hex");
 const sfx = hex();
@@ -272,8 +273,10 @@ async function httpCaps(base: string, pw: string) {
   const forms = async (slug: string, ck: string) => renderedActions((await getPage(base, `/en/kitchen/${slug}/menu`, ck)).html);
   const catForm = (acts: Awaited<ReturnType<typeof forms>>) => acts.find((x) => x.fields.includes("tr_en") && !x.fields.includes("price") && x.bound[1] === null)!;
   const reply = (t: string) => /"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?";
-  const saveCat = (slug: string, ck: string | undefined, id: string, name: string) =>
-    callAction({ base, path: `/en/kitchen/${slug}/menu`, cookie: ck, id, bound: [slug, null, null], fields: { name, tr_en: "", tr_fr: "", tr_ar: "" } });
+  // `ip`: a burst presents one test address per request (scripts/test-ips.ts): the bursts test the CAPS,
+  // not the per-client demo write throttle (scripts/test-demo-throttle.ts does).
+  const saveCat = (slug: string, ck: string | undefined, id: string, name: string, ip?: string) =>
+    callAction({ base, path: `/en/kitchen/${slug}/menu`, cookie: ck, id, bound: [slug, null, null], fields: { name, tr_en: "", tr_fr: "", tr_ar: "" }, ip });
 
   startStep("categories");
   await prisma.category.createMany({ data: Array.from({ length: NORMAL_CAPS.categories - 1 }, (_, i) => ({ restaurantId: n.id, name: `C${i}`, sortOrder: i })) });
@@ -287,7 +290,7 @@ async function httpCaps(base: string, pw: string) {
   await prisma.category.createMany({ data: Array.from({ length: DEMO_CAPS.categories - 1 }, (_, i) => ({ restaurantId: d.id, name: `DC${i}`, sortOrder: i })) });
   const dCat = catForm(await forms(d.slug, c.d));
   const cbt0 = Date.now();
-  const cb = await runInWaves(Array.from({ length: 20 }, (_, i) => () => saveCat(d.slug, c.d, dCat.id, `Burst ${i}`)), WAVE);
+  const cb = await runInWaves(Array.from({ length: 20 }, (_, i) => () => saveCat(d.slug, c.d, dCat.id, `Burst ${i}`, `203.0.113.${100 + i}`)), WAVE);
   const cr = cb.values.map((r) => reply(r.text));
   const cq = cr.filter((x) => x === "DEMO_RESETTING").length;
   const cg = cq ? serverQueuedGates(cbt0, Date.now()) : [];
@@ -304,7 +307,7 @@ async function httpCaps(base: string, pw: string) {
   await prisma.menuItem.createMany({ data: Array.from({ length: DEMO_CAPS.dishesPerCategory - 1 }, (_, i) => ({ restaurantId: d.id, categoryId: full, name: `F${i}`, price: 1000, sortOrder: i })) });
   const df = dishForm(await forms(d.slug, c.d));
   const dbt0 = Date.now();
-  const db = await runInWaves(Array.from({ length: 20 }, (_, i) => () => callAction({ base, path: `/en/kitchen/${d.slug}/menu`, cookie: c.d, id: df.id, bound: [d.slug, null, null], fields: dishFields(`DB ${i}`, full) })), WAVE);
+  const db = await runInWaves(Array.from({ length: 20 }, (_, i) => () => callAction({ base, path: `/en/kitchen/${d.slug}/menu`, cookie: c.d, id: df.id, bound: [d.slug, null, null], fields: dishFields(`DB ${i}`, full), ip: `203.0.113.${130 + i}` })), WAVE);
   const dr = db.values.map((r) => reply(r.text));
   const dq = dr.filter((x) => x === "DEMO_RESETTING").length;
   const dg = dq ? serverQueuedGates(dbt0, Date.now()) : [];
@@ -428,7 +431,7 @@ async function concurrency(base: string) {
     for (let w = 0; w < ops.length; w += 10) {
       if (w === 20) { // start the reset in the middle of the run, without waiting for it
         const r0 = Date.now();
-        resetPromise = resetDemo({ config: cfg }).then((r) => { resetMs = Date.now() - r0; return r; }, (e) => { resetMs = Date.now() - r0; return e; });
+        resetPromise = resetDemo({ config: cfg }).then((r) => { resetMs = Date.now() - r0; return r; }, (e) => { noteEnvironment(e); resetMs = Date.now() - r0; return e; });
         await new Promise((r) => setTimeout(r, 300));
       }
       all.push(await runInWaves(ops.slice(w, w + 10), 10));
@@ -500,8 +503,7 @@ async function main() {
       await concurrency(process.env.BASE_URL);
     } else console.log("\n(BASE_URL not set: HTTP part and the concurrency proof skipped; run through scripts/with-server.ts)");
   } catch (error) {
-    failures++;
-    reportFailure("unexpected error", error);
+    if (reportSuiteError(error)) failures++;
   } finally {
     try {
       await purgeTestData(prisma, { restaurantIds, userIds, userEmails });
@@ -517,7 +519,8 @@ async function main() {
     await prisma.$disconnect();
   }
   console.log(`\n${checks - failures} of ${checks} checks passed.`);
-  if (failures > 0) process.exit(1);
+  const code = suiteExitCode(failures);
+  if (code) process.exit(code);
 }
 
 main();
