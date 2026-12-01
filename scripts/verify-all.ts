@@ -44,6 +44,7 @@ export type Step = {
   build?: boolean;
   counted?: boolean; // the server logs its statements to SQL_COUNTER_OUT
   judge?: (output: string) => string | null; // a reason to FAIL despite exit 0
+  timeoutMinutes?: number; // this step's own limit instead of STEP_TIMEOUT
 };
 export type Attempt = { code: number; output: string; seconds: number };
 export type Status = "PASS" | "FAIL" | "ENVIRONMENT" | "SKIPPED" | "NOT RUN";
@@ -129,7 +130,8 @@ export const PLAN: Step[] = [
   server("test-demo", { heavy: true, harness: true, env: cron }), // also resets the dev demo restaurant
   server("test-demo-browser", { heavy: true, harness: true }),
   counted("test-demo-throttle", { heavy: true, harness: true }),
-  counted("test-reset-concurrency", { heavy: true, harness: true }),
+  // 75 minutes: full runs took 42 to over 45 minutes (Nov 30 and Dec 1, 2026).
+  counted("test-reset-concurrency", { heavy: true, harness: true, timeoutMinutes: 75 }),
   // After the demo has been reset
   server("test-landing"),
   server("test-landing", { name: "test-landing-unavailable", serverEnv: ["DEMO_PASSWORD=short"] }),
@@ -284,6 +286,7 @@ function exec(step: Step): Promise<Attempt> {
   return new Promise((resolve) => {
     let timedOut = false;
     let settled = false;
+    const limit = step.timeoutMinutes ? step.timeoutMinutes * MINUTE : STEP_TIMEOUT;
     const done = (code: number) => {
       if (settled) return;
       settled = true;
@@ -291,9 +294,9 @@ function exec(step: Step): Promise<Attempt> {
       closeSync(fd);
       child = null;
       const output = readFileSync(logOf(step), "utf8");
-      resolve({ code: timedOut ? 124 : code, output: timedOut ? `${output}\nFAIL  stopped after ${STEP_TIMEOUT / MINUTE} minutes` : output, seconds: Math.round((Date.now() - started) / 1000) });
+      resolve({ code: timedOut ? 124 : code, output: timedOut ? `${output}\nFAIL  stopped after ${limit / MINUTE} minutes` : output, seconds: Math.round((Date.now() - started) / 1000) });
     };
-    const timer = setTimeout(() => { timedOut = true; killChild(); }, STEP_TIMEOUT);
+    const timer = setTimeout(() => { timedOut = true; killChild(); }, limit);
     child = spawn(process.execPath, step.args, { cwd: ROOT, env, stdio: ["ignore", fd, fd] });
     child.once("exit", (code) => done(code ?? 1));
     child.once("error", () => done(1));
