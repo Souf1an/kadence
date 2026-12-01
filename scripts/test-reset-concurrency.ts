@@ -13,9 +13,10 @@
 // ceil(writes / 10) for the 10-connection pool. Per round: 0 deadlocks (40P01 / P2034), the reset
 // succeeds, the ledger verifies, no connection is left pinned. Against a held reset (section 1b) the
 // gate's refusal is checked on state: one row-lock statement, SQLSTATE 55P03, nothing written.
-// Every wait has a hard deadline (WAIT_MS) and every section deletes its own demo, also when it fails.
+// Every wait has a hard deadline (WAIT_MS; RESET_WAIT_MS for a reset) and every section deletes its own
+// demo, also when it fails.
 // pool-trace MUST stay the first import (it patches pg before lib/prisma.ts creates the pool).
-import { als, newTrace, poolMax, poolTimeline, type Checkout, type Trace } from "./pool-trace";
+import { als, newTrace, poolMax, poolTimeline, traceMergedQueries, type Checkout, type Trace } from "./pool-trace";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Client } from "pg";
@@ -51,25 +52,29 @@ const slugs: string[] = [];
 const DEMO = { demo: true };
 const userEmails: string[] = [];
 const sleep = (ms: number) => new Promise<void>((x) => setTimeout(x, ms));
+traceMergedQueries(prisma); // a query Prisma merges is credited to every call that waited on it
 
-// Every wait has a hard deadline (owner, Nov 30, 2026): a hang, or a database too slow to finish, fails
-// after WAIT_MS and says what it was waiting for. The abandoned work is not cancelled: the section's
-// `finally` releases and cleans up, the suite stops, and main() exits the process.
+// Every wait has a hard deadline (owner, Nov 30 and Dec 1, 2026): a hang, or a database too slow to
+// finish, fails and says what it was waiting for. WAIT_MS: a single call, query or cleanup step.
+// RESET_WAIT_MS: a demo reset, the timeout of its transaction (lib/demo-seed.ts). The abandoned work is
+// not cancelled: the section's `finally` releases and cleans up, the suite stops, and main() exits.
 const WAIT_MS = 60_000;
+const RESET_WAIT_MS = 120_000;
 class WaitTimeout extends Error {
-  constructor(what: string) {
-    super(`HARD TIMEOUT after ${WAIT_MS / 1000} s waiting for ${what}`);
+  constructor(what: string, ms: number) {
+    super(`HARD TIMEOUT after ${ms / 1000} s waiting for ${what}`);
     this.name = "WaitTimeout";
   }
 }
-async function wait<T>(what: string | (() => string), work: PromiseLike<T>): Promise<T> {
+async function wait<T>(what: string | (() => string), work: PromiseLike<T>, ms = WAIT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new WaitTimeout(typeof what === "string" ? what : what())), WAIT_MS); })]);
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new WaitTimeout(typeof what === "string" ? what : what(), ms)), ms); })]);
   } finally {
     clearTimeout(timer);
   }
 }
+const waitReset = <T>(what: string, work: PromiseLike<T>) => wait(what, work, RESET_WAIT_MS);
 const BASE = process.env.BASE_URL;
 let ipN = 10;
 const nextIp = () => `203.0.113.${(ipN++ % 200) + 20}`;
@@ -89,14 +94,16 @@ type Outcome = { label: string; code: string; ms: number; late: boolean; wrote?:
 //   gate lock wait  = its gate statement (the last one, when a write retried its transaction);
 //   other           = the summed durations of its other statements (a long one is a lock wait OUTSIDE
 //                     the gate);
-//   unexplained     = total - (connection wait + gate + other): the client's own work between statements.
+//   merged query    = the time of a query Prisma merged with another call's and recorded in that call's
+//                     trace (pool-trace traceMergedQueries);
+//   unexplained     = total - (connection wait + gate + other + merged query): the client's own work.
 // HTTP writes run in the server: they are traced by scripts/sql-counter-preload.cjs (serverGateMatches).
 const GATE_STMT = /FROM "Restaurant" WHERE "id" = \$1 FOR (KEY SHARE|NO KEY UPDATE)/;
 const PRECHECK = /FROM pg_locks\b/; // the reset pre-check (lib/demo-write-gate.ts demoResetRunning)
 const ROW_LOCK = /\bFOR\s+(UPDATE|NO KEY UPDATE|SHARE|KEY SHARE)\b/i; // any row-lock clause, anywhere
 // A data-changing statement anywhere in its text (also `WITH ... UPDATE "X"`), never FOR [NO KEY] UPDATE.
 const DML = /\bINSERT\s+INTO\b|\bUPDATE\s+"|\bDELETE\s+FROM\b/i;
-type Split = { connMs: number; checkouts: number; newConnMs: number; newConns: number; gateMs: number; gates: number; gateErr: boolean; restMs: number; unexplainedMs: number; longestOther: number; longestSql: string; committedWrites: number };
+type Split = { connMs: number; checkouts: number; newConnMs: number; newConns: number; gateMs: number; gates: number; gateErr: boolean; restMs: number; mergedMs: number; unexplainedMs: number; longestOther: number; longestSql: string; committedWrites: number };
 function splitOf(o: Outcome): Split | null {
   const tr = o.trace;
   if (!tr) return null;
@@ -118,7 +125,7 @@ function splitOf(o: Outcome): Split | null {
   }
   return {
     connMs: tr.checkoutMs, checkouts: tr.checkouts, newConnMs: tr.newConnMs, newConns: tr.newConns, gateMs, gates: gates.length, gateErr: gate?.err ?? false,
-    restMs, unexplainedMs: o.ms - (tr.checkoutMs + gateMs + restMs), longestOther: Math.max(0, ...others.map((s) => s.ms)),
+    restMs, mergedMs: tr.mergedMs, unexplainedMs: o.ms - (tr.checkoutMs + gateMs + restMs + tr.mergedMs), longestOther: Math.max(0, ...others.map((s) => s.ms)),
     longestSql: [...others].sort((a, b) => b.ms - a.ms)[0]?.sql.slice(0, 40) ?? "", committedWrites: committedWrites + (inTx ? pending : 0),
   };
 }
@@ -228,7 +235,7 @@ function newConfig() {
   return cfg;
 }
 async function seed(cfg: ReturnType<typeof newConfig>) {
-  const r = await wait(`seeding the demo ${cfg.slug}`, resetDemo({ config: cfg }));
+  const r = await waitReset(`seeding the demo ${cfg.slug}`, resetDemo({ config: cfg }));
   if (r.status !== "done") throw new Error("seed failed");
   return r.restaurantId;
 }
@@ -319,8 +326,11 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   }
   await sleep(300);
   const second = ops.slice(half).map((op) => start(op, true));
-  await wait(() => `${family} round ${n}: the writes still pending: ${ops.filter((op) => !outcomes.some((o) => o.label === op.label)).map((op) => op.label).join(", ")}`, Promise.all([...first, ...second]));
-  const { r, ms } = await wait(`${family} round ${n}: the reset to finish`, reset);
+  // The reset is awaited first: writes may wait for it, so their own deadline starts when it has finished.
+  const writes = Promise.all([...first, ...second]);
+  writes.catch(() => {}); // awaited below
+  const { r, ms } = await waitReset(`${family} round ${n}: the reset to finish`, reset);
+  await wait(() => `${family} round ${n}: the writes still pending after the reset: ${ops.filter((op) => !outcomes.some((o) => o.label === op.label)).map((op) => op.label).join(", ")}`, writes);
   await sampler?.stop();
   poolTimeline.stop();
   const res = r as ResetResult | Error;
@@ -337,7 +347,7 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   //      (lib/restaurant-lock.ts). lock_timeout alone allowed about 2 x 3 s (PostgreSQL: "The time limit
   //      applies separately to each lock acquisition attempt": a queued row-lock waiter can wait for the
   //      tuple lock and then for the holder's transaction);
-  //  (c) no unexplained time: |total - (connection wait + gate + other statements)| <= 1000 ms;
+  //  (c) no unexplained time: |total - (connection wait + gate + other statements + merged query)| <= 1000 ms;
   //  (d) per checkout: within its own new-connection time + 1000 ms, or waited while the pool was
   //      saturated by this round (checkoutVerdict); no checkout waits over 15 s;
   //  (e) ceiling: no gated write over 15 s; every DEMO_RESETTING answers well (>= 5 s) before the reset
@@ -407,7 +417,7 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   for (const o of [...outcomes].sort((a, b) => b.ms - a.ms)) {
     const s = o.trace ? splitOf(o) : null;
     const acc = s
-      ? `connection wait ${r0f(s.connMs)} (${s.checkouts} checkout${s.checkouts === 1 ? "" : "s"}, new connection ${s.newConns ? `${r0f(s.newConnMs)} ms` : "none"}) + gate ${r0f(s.gateMs)}${s.gates > 1 ? ` (${s.gates} gates)` : s.gates === 0 ? " (no gate)" : ""} + other ${r0f(s.restMs)} (longest ${r0f(s.longestOther)}: ${s.longestSql}) + unexplained ${r0f(s.unexplainedMs)}`
+      ? `connection wait ${r0f(s.connMs)} (${s.checkouts} checkout${s.checkouts === 1 ? "" : "s"}, new connection ${s.newConns ? `${r0f(s.newConnMs)} ms` : "none"}) + gate ${r0f(s.gateMs)}${s.gates > 1 ? ` (${s.gates} gates)` : s.gates === 0 ? " (no gate)" : ""} + other ${r0f(s.restMs)} (longest ${r0f(s.longestOther)}: ${s.longestSql})${s.mergedMs ? ` + merged query ${r0f(s.mergedMs)}` : ""} + unexplained ${r0f(s.unexplainedMs)}`
       : "HTTP (server-side; checks a, b, e)";
     console.log(`      ${o.label.padEnd(24)} ${o.code.slice(0, 22).padEnd(22)} ${String(o.ms).padStart(6)} ms = ${acc}${o.ungated ? "; ungated" : ""}`);
   }
@@ -637,17 +647,17 @@ async function retryTests() {
   const rid = await seed(cfg);
   let advisoryHeld = false;
   const fast = async () => {};
-  const one = await wait("0: the reset with one simulated deadlock", resetDemo({ config: cfg, simulateDeadlocks: 1, retrySleep: fast, onPhase: async (phase) => {
+  const one = await waitReset("0: the reset with one simulated deadlock", resetDemo({ config: cfg, simulateDeadlocks: 1, retrySleep: fast, onPhase: async (phase) => {
     if (phase !== "deleted") return;
     advisoryHeld = (await wait("0: the advisory lock query", prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted`))[0].n > 0;
   } }));
   check(`resetDemo with one simulated deadlock -> done, retries ${(one as { retries?: number }).retries}, the retry took the advisory lock again`, one.status === "done" && one.retries === 1 && advisoryHeld);
   thrown = null;
-  try { await wait("0: the reset with three simulated deadlocks", resetDemo({ config: cfg, simulateDeadlocks: 3, retrySleep: fast })); } catch (e) { thrown = e; }
+  try { await waitReset("0: the reset with three simulated deadlocks", resetDemo({ config: cfg, simulateDeadlocks: 3, retrySleep: fast })); } catch (e) { thrown = e; }
   check("resetDemo with three simulated deadlocks -> gives up after 2 retries, throws the deadlock", isDeadlockError(thrown), describeError(thrown));
   let phases = 0;
   thrown = null;
-  try { await wait("0: the reset with a forced failure", resetDemo({ config: cfg, failBeforeCommit: true, retrySleep: fast, onPhase: async (p) => { if (p === "deleted") phases++; } })); } catch (e) { thrown = e; }
+  try { await waitReset("0: the reset with a forced failure", resetDemo({ config: cfg, failBeforeCommit: true, retrySleep: fast, onPhase: async (p) => { if (p === "deleted") phases++; } })); } catch (e) { thrown = e; }
   check("resetDemo with a non-deadlock failure -> no retry (one attempt), thrown", phases === 1 && String((thrown as Error)?.message).includes("forced failure"), describeError(thrown));
   const rep = await wait("0: the ledger check", verifyInventory(prisma, { restaurantId: rid }));
   check("...the demo is intact after the failed resets (ledger verifies)", rep.problems.length === 0);
@@ -655,7 +665,7 @@ async function retryTests() {
 
 // ---- A reset HELD open (paused after its delete phase, still holding the Restaurant row FOR UPDATE) ------
 // The release is in `finally`, so a failed or timed-out step never leaves it held; a hold that reaches
-// WAIT_MS releases itself and fails the check.
+// WAIT_MS (the limit for the calls made while it is held) releases itself and fails the check.
 type Held = { r: unknown; r0: number; end: number };
 async function whileHeld(label: string, cfg: ReturnType<typeof newConfig>, body: (hold: { holdStart: number; release: () => void }) => Promise<void>): Promise<Held> {
   let release!: () => void;
@@ -673,12 +683,12 @@ async function whileHeld(label: string, cfg: ReturnType<typeof newConfig>, body:
   } }).then((r) => ({ r: r as unknown, r0, end: Date.now() }), (e) => { noteEnvironment(e); return { r: e as unknown, r0, end: Date.now() }; });
   let done: Held | null = null;
   try {
-    await wait(`${label}: the reset to reach its held phase`, Promise.race([isHolding, finished.then((x) => { throw new Error(`${label}: the reset ended before its held phase: ${describeError(x.r)}`); })]));
+    await waitReset(`${label}: the reset to reach its held phase`, Promise.race([isHolding, finished.then((x) => { throw new Error(`${label}: the reset ended before its held phase: ${describeError(x.r)}`); })]));
     await body({ holdStart: Date.now(), release });
   } finally {
     release();
     // Never hides the body's own error: a reset that does not finish is reported here.
-    done = await wait(`${label}: the released reset to finish`, finished).catch((error) => { failures++; reportFailure("held reset", error); return null; });
+    done = await waitReset(`${label}: the released reset to finish`, finished).catch((error) => { failures++; reportFailure("held reset", error); return null; });
   }
   if (selfReleased) check(`${label}: the hold was released by the test, not by its ${WAIT_MS / 1000} s limit`, false);
   if (!done) throw new Error(`${label}: the released reset did not finish`);
@@ -981,7 +991,7 @@ async function probeSection() {
   try {
     for (let i = 0; i < 5; i++) {
       const t = Date.now();
-      const r = await wait(`item 3 probe: reset ${i + 1} of 5`, resetDemo({ config: cfg }));
+      const r = await waitReset(`item 3 probe: reset ${i + 1} of 5`, resetDemo({ config: cfg }));
       statuses.push(r.status);
       durations.push(Date.now() - t);
       await sleep(300);

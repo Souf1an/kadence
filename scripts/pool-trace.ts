@@ -10,6 +10,7 @@
 //     long that took, and the pool's totalCount / idleCount / waitingCount at request and at grant
 //     (promise and callback forms; pg-pool's own query() uses the callback form outside a transaction);
 //   - each statement (start, duration, failed, data-changing), recorded by the test's query wrapper.
+// A query Prisma merged across calls is credited to every trace that waited on it (traceMergedQueries).
 // While `poolTimeline.on` is set, the pool's state is also sampled every 25 ms and at every request,
 // grant and release, with the OWNER of every connection held at that moment (from the traces).
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
@@ -21,9 +22,10 @@ export type Checkout = { req: number; grant: number; newConn: boolean; newConnMs
 export type Trace = {
   owner: string; t0: number; t0Date: number; checkoutMs: number; checkouts: number; newConnMs: number; newConns: number;
   done: boolean; stmts: Stmt[]; list: Checkout[]; pendingNew: { ms: number } | null;
+  mergedMs: number; // time of merged queries this unit waited on, recorded in another unit's trace
 };
 export const als = new AsyncLocalStorage<Trace>();
-export const newTrace = (owner = "write"): Trace => ({ owner, t0: performance.now(), t0Date: Date.now(), checkoutMs: 0, checkouts: 0, newConnMs: 0, newConns: 0, done: false, stmts: [], list: [], pendingNew: null });
+export const newTrace = (owner = "write"): Trace => ({ owner, t0: performance.now(), t0Date: Date.now(), checkoutMs: 0, checkouts: 0, newConnMs: 0, newConns: 0, done: false, stmts: [], list: [], pendingNew: null, mergedMs: 0 });
 
 type PgPool = { totalCount: number; idleCount: number; waitingCount: number; options: { max?: number }; on: (ev: string, f: (...a: unknown[]) => void) => void };
 let thePool: PgPool | null = null;
@@ -79,6 +81,60 @@ poolProto.connect = function (this: PgPool, ...args: unknown[]) {
   }
   return (origPoolConnect.apply(this, args) as Promise<unknown>).then((c) => { granted(c); return c; }, (e) => { granted(null); throw e; });
 };
+
+// ---- Queries merged by Prisma ----------------------------------------------------------------------
+// Prisma's data loader runs the findUnique calls of one tick that share a model, argument and selection
+// SHAPE as ONE query, and dispatches every queued query from the async context of the tick's FIRST request.
+// Untreated, the merged statement and its checkout land in one trace and every other caller's wait looks
+// like time spent nowhere; a query of another shape can land in a foreign trace too.
+type Loader = {
+  request: (p: object) => Promise<unknown>;
+  options: { singleLoader: (p: object) => Promise<unknown>; batchLoader: (ps: object[]) => Promise<unknown> };
+};
+const spent = (t: Trace) => t.checkoutMs + t.stmts.reduce((a, s) => a + s.ms, 0);
+/** Moves what `from` recorded into `into`. */
+function adopt(into: Trace, from: Trace) {
+  into.stmts.push(...from.stmts.map((s) => ({ ...s, at: s.at + from.t0 - into.t0 })));
+  into.list.push(...from.list);
+  into.checkoutMs += from.checkoutMs;
+  into.checkouts += from.checkouts;
+  into.newConnMs += from.newConnMs;
+  into.newConns += from.newConns;
+}
+/**
+ * Opt-in, once per client: a merged query is recorded in the trace of its first traced caller, and its time
+ * (checkouts + statements) is credited to every other trace that waited on it (`mergedMs`); a query that was
+ * not merged is recorded in its own caller's trace. Uses Prisma internals (7.10.1:
+ * client._requestHandler.dataloader) and throws when they are gone.
+ */
+export function traceMergedQueries(client: object) {
+  const loader = (client as { _requestHandler?: { dataloader?: Loader } })._requestHandler?.dataloader;
+  if (!loader?.request || !loader.options?.singleLoader || !loader.options.batchLoader) throw new Error("pool-trace: Prisma's data loader not found (changed by an upgrade?)");
+  const callers = new WeakMap<object, Trace>();
+  const { request } = loader;
+  const { singleLoader, batchLoader } = loader.options;
+  loader.request = (p) => {
+    const tr = als.getStore();
+    if (tr && !tr.done) callers.set(p, tr);
+    return request.call(loader, p);
+  };
+  loader.options.singleLoader = (p) => {
+    const tr = callers.get(p);
+    return tr ? als.run(tr, () => singleLoader(p)) : als.exit(() => singleLoader(p));
+  };
+  loader.options.batchLoader = (ps) => {
+    const waiting = ps.map((p) => callers.get(p));
+    const first = waiting.find((t) => t && !t.done);
+    if (!first) return als.exit(() => batchLoader(ps));
+    const shared = newTrace(first.owner);
+    // Settled before the loader answers any caller.
+    return als.run(shared, () => batchLoader(ps)).finally(() => {
+      shared.done = true;
+      adopt(first, shared);
+      for (const t of new Set(waiting)) if (t && t !== first && !t.done) t.mergedMs += spent(shared);
+    });
+  };
+}
 
 /**
  * Opt-in statement recorder (scripts/test-growth-caps.ts; test-reset-concurrency has its own, with extra
