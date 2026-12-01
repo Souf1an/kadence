@@ -1,6 +1,19 @@
 # Deploying Kadence
 
-A step-by-step runbook for the first production deployment: Vercel (Next.js 16) + Supabase Postgres (production project in **eu-west-1, Ireland**) + Prisma 7.
+A runbook for deploying Kadence to production: Vercel (Next.js 16) + Supabase Postgres (production project in **eu-west-1, Ireland**) + Prisma 7. The first production deployment was done on **24 Nov 2026** from origin/main. This version (rewritten **1 Dec 2026**) is the checklist for the **update that ships the 48 commits made since** (inventory, costs, demo mode, landing page, throttle, security headers, Vercel pool handling) and the reference for later deploys. Start with "Deploy checklist" below, then use the numbered sections as reference.
+
+**Labels.** **[Dashboard]** and **[Local]** as below. **[Verified]** means checked against the code, a command or a dashboard, on the date given. **[Unverified]** means taken from docs, memory or reasoning and never observed in this setup: treat it as a hypothesis and check it where a step says so.
+
+**Production as of 1 Dec 2026** (read-only look by the owner in the dashboards; **[Verified]** unless marked):
+- Vercel project `kadence`, team `soufiane-aitali`, **Hobby**. Production domain `kadence-sandy.vercel.app`, **no custom domain**. Live deployment READY, built about 24 Nov from origin/main. Throughout this runbook, `your-domain` means `kadence-sandy.vercel.app` until a custom domain exists.
+- Database: Supabase Free, **eu-west-1 (Ireland)**. The live deployment's functions run in `fra1` (Frankfurt), so every query crosses Europe; this update moves them to `dub1`.
+- The dashboard's Node.js setting is **26.x**; `package.json` pins `24.x`. Set the dashboard to 24.x (checklist step C5).
+- Deployment protection is ON ("all deployments except custom domains"); in a private window the production domain shows the site (section 8c).
+- Production variables present: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Missing: `DEMO_PASSWORD` and the optional `NEXT_PUBLIC_CONTACT_*` values (section 7).
+- Firewall: rule "ordering flood guard" exists and is active in **Log** mode (POST, path contains `/r/`, 60 per 600 s per IP); Vercel's managed rule sets are on in log mode; no rule for a missing `next-action` header yet.
+- No real customer data. The owner account and the restaurant probably exist (the first deploy was verified with a QR order); not confirmed.
+- Not known yet (the rehearsal and checklist step C3 find out): Postgres version, database size, whether the Supabase CLI is installed, whether any backup was taken since 27 Nov (probably none), which migrations production has applied.
+- Plan: stay on Hobby (non-commercial) for now, move to Pro before any paying customer. The demo stays in the production project for now. The GitHub repository is **private**.
 
 Each step is marked:
 
@@ -20,11 +33,121 @@ Plan limits and dashboard wording below were checked against the official docs o
 
 ---
 
+## Deploy checklist: the update of December 2026 (in order)
+
+Each step says what it does, who does it, the exact command or setting, how to verify, and how to undo. **POINT OF NO RETURN** marks the one step that cannot be undone without the backup. Production commands follow the golden rules above. **PRE** below means this preamble (production `DIRECT_URL`, typed hidden, with the dev `.env` disabled):
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+$s = Read-Host "Production DIRECT_URL (session pooler, 5432)" -AsSecureString
+$env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
+([uri]$env:DIRECT_URL).UserInfo.Split(":")[0]       # must print postgres.<PRODUCTION ref>
+# ... the command of the step ...
+Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
+```
+
+**C1. Rehearsal on a local copy** (section R). *Does:* runs the whole production sequence on a local copy of production and records timings. *Who:* command, on your machine. *Verify:* every rehearsal step passes, the timings table is filled, the failure drill is done. *Undo:* nothing to undo; production was only read (one dump). **Gate: do not go on until this is done.**
+
+**C2. Pre-flight and secret scan** (section 1). *Does:* proves the code is sound and the history, which this push publishes in full, holds no secrets. *Who:* command. *Verify:* everything exits 0; the scan prints nothing except the documented placeholders. *Undo:* nothing changes.
+
+**C3. Read production's state.** *Does:* records where production is, and the rollback target. *Who:* you + command, read-only. *Do:* [Dashboard] Vercel → Deployments: write down the URL of the current production deployment (the Instant Rollback target). [Local] PRE with `npx prisma migrate status`. [Dashboard] Supabase SQL Editor: the Postgres version query of section 4. [Local] `npm run check:db-size` (section 9 step 2b pattern). *Verify:* the nine migrations of section 4 are listed as pending (that list dates from 27 Nov; the real output wins), `add_value_in_transaction_ok` is `true`. If the pending list differs, STOP and correct section 4 first. *Undo:* nothing changes.
+
+**C4. Backup.** *Does:* saves production so that C7 can be undone (Free has no automatic backups). *Who:* command. *Do:* the dump command of section R2, taken now, written outside the repository. *Verify:* the file is not empty and `pg_restore --list <file>` shows the tables. *Undo:* nothing changes. The dump command is **[Unverified]** until the rehearsal has run it.
+
+**C5. Vercel variables and Node version.** *Does:* gives the new code the settings it needs; nothing deploys. *Who:* you, [Dashboard]. *Do:* Settings → Environment Variables, scope Production: add `DEMO_PASSWORD` (at least 16 characters, its own random value, kept in the password manager: the same value is needed for C10); add any optional `NEXT_PUBLIC_*` values you want (section 7); check that `BETTER_AUTH_URL` is exactly `https://kadence-sandy.vercel.app` (no trailing slash; its value was not seen). Settings → Build and Deployment → Node.js Version → **24.x**. Do not add `DIRECT_URL` or `NODE_ENV`. *Verify:* the variable names are listed; `npm run check:env` with the production values typed hidden (section 9 step 1) passes. *Undo:* delete or restore the variable; the live deployment is unaffected until the next deploy.
+
+**C6. Deploy only `main` (a code change, its own commit, made BEFORE the push).** *Does:* stops pushes of other branches from building (they would fail: Preview has no variables, on purpose). *Who:* command, with your OK. *Do:* add `"git": { "deploymentEnabled": { "*": false, "main": true } }` to `vercel.json` (section 7 step 4) and commit it alone. *Verify:* `git diff` shows only that block and the file is valid JSON. *Undo:* revert the commit before pushing. This exact combination is inferred from Vercel's docs **[Unverified]**; if it is wrong, `main` would not build either, which shows at C11.
+
+**C7. Apply the migrations. POINT OF NO RETURN for the database.** *Does:* creates the new tables and columns and replaces the realtime trigger function on production. *Who:* command. *Do:* PRE with `npx prisma migrate deploy`, then `npx prisma migrate status`. *Verify:* "Database schema is up to date!". *Undo:* restore the C4 dump (this loses everything written since), or write a new migration that reverses the change; Prisma has no "down". If a migration fails midway, do not retry blindly: follow section R5 (what it leaves behind, `prisma migrate resolve`). The old code keeps running against the new schema because the migrations are additive (section 4 text; to be shown by the rehearsal).
+
+**C8. Database checks.** *Does:* confirms RLS, grants, constraints and the trigger. *Who:* you, Supabase SQL Editor. *Do:* section 5 (items 1 to 4 and 7 to 13; items 5 and 6 are dashboard checks). *Verify:* every query returns what its text says. *Undo:* the queries are read-only; item 1 (`ENABLE ROW LEVEL SECURITY` on `_prisma_migrations`) is undone with `DISABLE ROW LEVEL SECURITY`, which you should not need.
+
+**C9. Cost backfill.** *Does:* sets each ingredient's average cost from its existing costed restocks. *Who:* command. *Do:* the block in section 4 (`--dry-run`, then the real run, then `npm run check:inventory`). *Verify:* the printed masked ref is production, a second run says "changed: 0", `check:inventory` exits 0. *Undo:* restore the C4 dump.
+
+**C10. Demo seed.** *Does:* creates "Café Atlas" and its three public demo accounts. *Who:* command. *Do:* the block in section 4 (`npm run demo:seed -- --dry-run`, `npm run demo:seed`, `npm run check:demo`, `npm run check:inventory`), with the `DEMO_PASSWORD` of C5. *Verify:* both checks pass. *Undo:* no script exists; it touches only the `demo` slug and the daily reset rebuilds it. Until C11 the old code is still live and does not restrict the demo accounts; their password is known to nobody else, so this window is accepted.
+
+**C11. Push (only on your explicit go).** *Does:* sends the 48 commits to GitHub; Vercel builds and promotes `main`. *Who:* command. *Do:* `git push origin main`. *Verify:* a build starts (if none starts, the C6 inference is wrong: revert C6 or use the Ignored Build Step alternative of section 7 step 4); the build log shows no missing-variable error and Node 24.x; the deployment is READY and assigned to `kadence-sandy.vercel.app`; Settings → Functions shows **Dublin (`dub1`)**; Settings → Cron Jobs lists `/api/keep-alive` and `/api/demo-reset`. *Undo:* Vercel → Deployments → Instant Rollback to the deployment written down in C3 (code only; Hobby can go back only to the immediately previous deployment; afterwards re-enable automatic promotion). The database is not rolled back.
+
+**C12. Deployment protection** (section 8c). *Does:* makes sure visitors get the site, not a Vercel login. *Who:* you. *Verify:* a private window on `https://kadence-sandy.vercel.app/en` shows the site. *Undo:* put the setting back.
+
+**C13. Post-deploy verification.** *Does:* checks the deployment end to end. *Who:* you + commands. *Do:* section 9, steps 1 to 7 (step 7 is the table of things never verified on Vercel); trigger both crons by hand (step 5). *Verify:* each item as written there. *Undo:* roll back as in C11.
+
+**C14. Test branch.** *Does:* confirms that other branches do not build (C6). *Who:* command. *Do:* push a throwaway branch (`git push origin HEAD:refs/heads/deploy-test`), look at Vercel → Deployments, then delete it (`git push origin --delete deploy-test`). *Verify:* no deployment starts for it, and `main` still deploys. *Undo:* delete the branch.
+
+**C15. Firewall and the first week** (section 8). *Does:* turns the existing log-only rule into a real guard. *Who:* you, [Dashboard]. *Do:* after a few days of real traffic, switch the existing "ordering flood guard" rule from Log to Rate Limit (429), Review Changes → Publish; optionally add the `next-action` Deny rule (section 8b), first in Log. Day 1 to 7: both crons show status 200 in the logs; `npm run check:db-size` and `npm run check:inventory` against production; after a week no Supabase "will be paused" email. *Undo:* switch the rule back to Log.
+
+**Duration (estimate, not measured).** The rehearsal: 1 to 2 hours the first time. The real deploy: about 3 to 4 hours of active work (C2 to C4 about 1 hour, C5 to C10 about 1 hour, C11 about 5 minutes of build, C12 to C14 about 1 hour with a phone), then the first-week checks. The rehearsal's timings replace these guesses.
+
+**Riskiest step: C7, `migrate deploy` on production.** It cannot be undone except from the dump, and it runs from a home connection that is sometimes unstable. The rehearsal (timings, failure drill) exists to shrink that risk. The next riskiest is the first live demo reset and pool behavior on Vercel, never measured there (section 9 step 7).
+
+**Still [Unverified] when this was written:** that Prisma 7.10.1 runs each migration as one transaction (section R6); the dump and restore commands; `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
+
+---
+
+## R. Rehearsal on a local copy (before the real deploy)
+
+**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 1 Dec 2026: nothing here has been run.** No local PostgreSQL exists yet (a separate task sets it up), so every command in this section is **[Unverified]** until that task has run it; change this text to what actually worked.
+
+**R0. Prerequisites** (to settle in the setup task):
+- A local PostgreSQL of the **same major version as production** (read it in C3; dev runs 17.11 **[Verified]**), with matching `pg_dump`, `pg_restore` and `psql`.
+- A scratch folder **outside the repository** for dumps (production data; never committed), for example `C:\Users\soufi\Desktop\kadence-handoff\rehearsal`.
+- Local database URLs for BOTH `DATABASE_URL` and `DIRECT_URL`, in a shell that never holds production values (except in R2). Whether the guards of `prisma.config.ts`, `backfill-costs.ts` and `seed-demo.ts` ("same Supabase project") accept local URLs is **not known**; find out first, and if one refuses, say so instead of switching the guard off silently.
+- Supabase-only objects, created locally BEFORE the restore: the roles `anon`, `authenticated` and `service_role` (without them the two privilege migrations take their "role missing" branch and do nothing, so the rehearsal would not exercise them), and a stub for the function the order trigger calls: `CREATE SCHEMA IF NOT EXISTS realtime; CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE sql AS 'SELECT';` (the demo reset skips the call through its flag, but any other order insert would fail without the stub).
+
+**R1. Rules.** Production is touched only in R2, read-only. Use a fresh PowerShell window for R2 and close it afterwards. Before every later command, print the masked ref or host and check it is the local one.
+
+**R2. Dump production (read-only).** `pg_dump` reads through one snapshot transaction and writes nothing. It also serves as the C4 backup. **[Unverified] command:**
+
+```powershell
+$env:DOTENV_CONFIG_PATH = ".env.does-not-exist"
+$s = Read-Host "Production DIRECT_URL (session pooler, 5432)" -AsSecureString
+$u = [uri][System.Net.NetworkCredential]::new("", $s).Password
+$ui = $u.UserInfo.Split(":", 2)
+$env:PGHOST = $u.Host; $env:PGPORT = "$($u.Port)"; $env:PGUSER = $ui[0]
+$env:PGPASSWORD = [uri]::UnescapeDataString($ui[1]); $env:PGDATABASE = $u.AbsolutePath.TrimStart("/"); $env:PGSSLMODE = "require"
+$env:PGUSER                                         # must print postgres.<PRODUCTION ref>
+New-Item -ItemType Directory -Force "C:\Users\soufi\Desktop\kadence-handoff\rehearsal" | Out-Null
+pg_dump --format=custom --schema=public --no-owner --file "C:\Users\soufi\Desktop\kadence-handoff\rehearsal\prod-$(Get-Date -Format yyyyMMdd-HHmm).dump"
+Remove-Item Env:PGHOST, Env:PGPORT, Env:PGUSER, Env:PGPASSWORD, Env:PGDATABASE, Env:PGSSLMODE, Env:DOTENV_CONFIG_PATH
+```
+
+The environment variables keep the password out of the process's command line. `--schema=public` includes `_prisma_migrations`, the enums, `notify_orders_changed()` and the trigger. Record the dump's size and duration. A rehearsal dump is only a copy: C4 takes a fresh one right before C7.
+
+**R3. Restore** into an empty local database (`pg_restore --no-owner --dbname <local db> <dump>`), then run `npx prisma migrate status` against it and record which migrations production had applied (this is also the answer to "which migrations does production have").
+
+**R4. The sequence, on the copy, in this order, with timings:**
+
+| Step | Command | Pass | Time |
+|---|---|---|---|
+| migrate status | `npx prisma migrate status` | lists the pending migrations | |
+| migrate deploy | `npx prisma migrate deploy` | no error | |
+| migrate status | `npx prisma migrate status` | "up to date" | |
+| SQL checks | section 5 items 2 to 4, 7 to 10, 12, 13 (item 11 needs the roles) | as written there | |
+| backfill, dry run | `npx tsx scripts/backfill-costs.ts --dry-run` | prints counts | |
+| backfill | `npx tsx scripts/backfill-costs.ts`, then again | second run "changed: 0" | |
+| check:inventory | `npm run check:inventory` | exit 0 | |
+| demo seed, dry run | `npm run demo:seed -- --dry-run` | prints counts | |
+| demo seed | `npm run demo:seed` | prints counts and timings | |
+| check:demo | `npm run check:demo` | exit 0 | |
+| check:inventory | `npm run check:inventory` | exit 0 | |
+
+Local timings are a floor: production adds network latency (about 90 to 100 ms per round trip from the home connection **[Verified]**). Note the ratio for the seed (about 25 s from home **[Verified]**).
+
+**R5. Failure drill, on a second restore.** Make one pending migration fail on purpose (for example create, by hand, an object that it creates), run `npx prisma migrate deploy`, and write down: which migration failed, which earlier ones stayed applied, what the failed one left behind (tables, columns, enum value), and what `_prisma_migrations` says about it. Then recover with the documented path **[Unverified for 7.10.1; confirm in `npx prisma migrate resolve --help` and the Prisma docs]**: remove the cause, `npx prisma migrate resolve --rolled-back <migration name>`, then `npx prisma migrate deploy` again; and `--applied <name>` only when you completed that migration by hand. Also restore the dump once into a new empty database, to prove the backup works. Replace this paragraph with what the drill showed.
+
+**R6. Are the migrations transactional? (read on 1 Dec 2026)**
+- **[Verified by reading the SQL]** None of the 10 migrations contains `BEGIN`, `COMMIT` or `START TRANSACTION` as transaction control. The `BEGIN` keywords in `order_ping_skip_flag`, `revoke_order_ping_execute` and `revoke_default_function_sequence_privileges` are PL/pgSQL block delimiters inside a function body or a `DO` block. None uses `CREATE INDEX CONCURRENTLY` or `VACUUM`, which cannot run inside a transaction.
+- **[Unverified]** Prisma sends a migration file as one multi-statement call, so on PostgreSQL each file should commit completely or roll back completely, and a failure should leave the earlier migrations applied, the failing one absent, and its `_prisma_migrations` row marked as failed (no `finished_at`), which makes later `migrate deploy` runs refuse until it is resolved. R5 must confirm this on 7.10.1 before C7.
+- The only statement with a transaction condition is `ALTER TYPE "StockMovementType" ADD VALUE 'CONSUMPTION'` in `add_recipes` (allowed inside a transaction on PostgreSQL 12+, and the migration never uses the value). C3 checks the version.
+- All 10 applied cleanly to the dev Supabase project, the same platform (`migrate status` up to date **[Verified]**, HANDOFF). A dropped connection mid-run is the realistic failure; the server then rolls the open transaction back when the session ends **[Unverified]**.
+
+---
+
 ## 0. What this deployment is: a free-tier setup for a product under construction
 
 Kadence is presented as a **JC PROD product under construction** (live demo, subscriptions not open yet). This runbook sets it up on **Vercel Hobby** and **Supabase Free**, with test data only. That shapes the setup:
 
-1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* **The landing page now presents Kadence as a commercial product of JC PROD**, so whether Hobby is allowed for it is a real question: **decide the hosting plan (Hobby, Vercel Pro or another host) BEFORE the site is made public**, and read the current terms yourself (not legal advice; not checked against Vercel since 24 Nov 2026). At the latest, the **first restaurant that pays** requires a paid plan (checklist below).
+1. **Vercel Hobby is for non-commercial use only.** Vercel's [Terms of Service](https://vercel.com/legal/terms), section 4 "Hobby Plan": *"You shall only use the Services under a Hobby plan for your personal or non-commercial use."* **The landing page now presents Kadence as a commercial product of JC PROD**, so whether Hobby is allowed for it is a real question: **decide the hosting plan (Hobby, Vercel Pro or another host) BEFORE the site is made public**, and read the current terms yourself (not legal advice; not checked against Vercel since 24 Nov 2026). At the latest, the **first restaurant that pays** requires a paid plan (checklist below). **Decided 1 Dec 2026: stay on Hobby for now, move to Pro before any paying customer; the demo stays in the production Supabase project for now** (a separate project for it needs a paid organization while dev and production are both active, section 10c).
 2. **Supabase Free projects pause when inactive.** Per Supabase's [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing) page: *"Supabase pauses Free Plan projects that show low activity over a 7-day period"*, with *"A warning email roughly one week before the pause takes effect"*. *"You can restore a paused project for up to 1 year after it was paused"* (from the dashboard; (one image on Supabase's [upgrading](https://supabase.com/docs/guides/platform/upgrading) page still says "90 Days Remaining"; the text on both pages says 1 year)). The daily keep-alive cron (section 7 and section 9 step 5) is there to prevent the pause. Free also has **no automatic backups**.
 3. **One function region.** Hobby allows a single region ([docs](https://vercel.com/docs/functions/configuring-functions/region)). `vercel.json` sets `dub1` (Dublin, AWS eu-west-1), the same region as the production database: that is all this app needs.
 4. **One firewall rate-limit rule** on Hobby (section 8).
@@ -43,11 +166,15 @@ Kadence is presented as a **JC PROD product under construction** (live demo, sub
 
 ## 1. Pre-flight checks [Local]
 
+Start every shell with `eval "$(fnm env --shell bash)"` and check that `node -v` starts with v24; check that ports 3000 and 3100 are free (HANDOFF standing rules).
+
 ```powershell
 npm ci
 npm run check:messages
 npx tsc --noEmit
 npx eslint lib app components scripts
+npm run check:contrast
+npm run check:styles
 npx tsx --env-file=.env scripts/test-tables.ts
 npx tsx --env-file=.env scripts/test-order-limits.ts
 npx tsx --env-file=.env scripts/test-stats.ts
@@ -59,6 +186,10 @@ npm audit signatures
 ```
 
 Everything must pass (`npm audit` should report 0 vulnerabilities). Stop any running dev server before `npm run build`.
+
+**`npm run verify`** runs the full suite in 49 steps (static checks, both npm audits, unit, database, server and heavy suites, landing, smoke, inventory/demo/size checks, leftover finder; about 2.5 hours; `-- --list`, `-- --only a,b`). The owner's run on 5cc920b passed 46 of 49 and the three failures were fixed by 615d26e (cross-spawn) and a7388e4 (test-reorder), checked individually **[Verified]**, so no full rerun is required before this deploy. `verify` does not replace the production-side checks below.
+
+**`npm audit signatures` [Unverified]:** 342 of the 746 entries in `package-lock.json` have no integrity hash **[Verified by count]**; whether that command passes with them has not been checked. If it fails, report it; do not edit the lockfile to make it pass.
 
 **Time zone (`check:tz`).** Morocco moved to permanent UTC+0 on 2026-09-20 (IANA tz data **2026c**). The app does **not** rely on Node's tz data for displayed times: `formatTime`/`formatDate` use offsets computed by Postgres (`lib/local-time.ts`). `check:tz` compares, at fixed instants, Morocco's legal offset with the database's and with this Node's Intl:
 - **FAIL (non-zero exit) only when the database offsets are wrong.** That is serious (displayed times would be wrong): stop and investigate;
@@ -80,17 +211,11 @@ The second command will show the placeholder examples in the vendored Prisma ski
 
 ---
 
-## 2. GitHub: create a private repository and push
+## 2. GitHub (done): the private repository and pushes
 
-1. **[Dashboard]** On github.com: **New repository** → name `kadence` → **Private** → do NOT add a README, .gitignore or license (the repo already has them) → **Create repository**.
-2. **[Local]** Connect and push (replace `YOUR-USER`):
+The private repository exists and `origin/main` is the code Vercel built on 24 Nov (`d7697ef`). Pushing is `git push origin main`, only on the owner's explicit go (checklist step C11) and only after the secret scan of section 1 is clean: the 48 new commits go out with their whole history. The repository is private now; if it ever becomes public, its whole history becomes public too.
 
-   ```powershell
-   git status                      # must be clean (commit or deliberately leave out HANDOFF.md first)
-   git remote add origin https://github.com/YOUR-USER/kadence.git
-   git push -u origin main
-   ```
-3. **[Dashboard]** Recommended: in the repo's **Settings → Code security**, enable **Dependabot security updates**. When reviewing its pull requests, remember: Prisma must stay on 7.x (Prisma 8 is incompatible with Better Auth's adapter).
+**[Dashboard]** Recommended: in the repo's **Settings → Code security**, enable **Dependabot security updates**. When reviewing its pull requests, remember: Prisma must stay on 7.x (Prisma 8 is incompatible with Better Auth's adapter).
 
 ---
 
@@ -116,7 +241,7 @@ The second command will show the placeholder examples in the vendored Prisma ski
 
 The migrations create every table, the RLS lock-down and the realtime trigger. Apply them **deliberately, once, from your machine**. Vercel never runs migrations.
 
-**Backup first.** On a brand-new project there is nothing to lose. For every later migration: Supabase Free has no automatic backups, so export first (Supabase's docs recommend `supabase db dump` with the Supabase CLI). Write down the time.
+**Backup first.** On a brand-new project there is nothing to lose. For every later migration: Supabase Free has no automatic backups, so export first with the dump of checklist step C4 / section R2 (`pg_dump`; Supabase's docs recommend `supabase db dump`, but whether the Supabase CLI is installed here is unknown). Production has no real customer data (1 Dec 2026), yet the dump is still the only undo for a migration. Write down the time.
 
 ```powershell
 $env:DOTENV_CONFIG_PATH = ".env.does-not-exist"     # never fall back to the dev .env
@@ -135,7 +260,7 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Still dev-only (as of 27 Nov 2026), production needs `migrate deploy` for NINE migrations, applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
+**Expected pending on production: NINE migrations (this list was written on 27 Nov 2026 and has NOT been rechecked; `migrate status`, checklist step C3, is the truth), applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
@@ -185,7 +310,7 @@ SELECT current_setting('server_version') AS version,
 
 The second column must be `true` (dev runs 17.11).
 
-**Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later.
+**Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later. What a half-applied migration leaves behind and how to recover (`prisma migrate resolve`) is section R5/R6; it was not yet rehearsed when this was written.
 
 ---
 
@@ -321,7 +446,7 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
 
 ## 7. Vercel: import and configure [Dashboard]
 
-1. **Add New → Project → Import** the GitHub repository. Framework preset: **Next.js** (auto-detected). Leave the build and install commands at their defaults: `npm install` runs `postinstall` (`prisma generate`), then `npm run build`.
+1. (Done on 24 Nov: project `kadence`, team `soufiane-aitali`; only for a new project.) **Add New → Project → Import** the GitHub repository. Framework preset: **Next.js** (auto-detected). Leave the build and install commands at their defaults: `npm install` runs `postinstall` (`prisma generate`), then `npm run build`.
 2. **Environment variables** (Settings → Environment Variables), scope **Production**:
 
    | Name | Value |
@@ -343,9 +468,11 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
 
    `NEXT_PUBLIC_CONTACT_NAME` is no longer used (the site names only the organization, `lib/brand.ts`): do not add it; if it exists, it is ignored.
 
+   **State on 1 Dec 2026:** production has `DATABASE_URL`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, `BETTER_AUTH_URL`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (set by the owner **[Verified]**). Missing: `DEMO_PASSWORD` and the seven optional values `NEXT_PUBLIC_CONTACT_EMAIL`, `_CONTACT_PHONE`, `_CONTACT_WHATSAPP`, `_PORTFOLIO_URL`, `_REPO_URL`, `_LEGAL_URL`, `_PRIVACY_URL`. A search of the code (`app`, `lib`, `components`, `proxy.ts`, `next.config.ts`, `prisma.config.ts`) on 1 Dec found exactly these names, no other and no mismatch **[Verified]**. `DIRECT_URL` is read only by scripts and the Prisma config and must stay out of Vercel.
+
    - Do **not** add `DIRECT_URL` (only Prisma migrate commands need it, on your machine) and do **not** add `NODE_ENV` (setting it can make the install skip devDependencies and break `prisma generate`).
    - **EVERY `NEXT_PUBLIC_` value (the Supabase pair and the seven contact variables) is PUBLIC and inlined at BUILD time** (and the landing page is prerendered): add them in Vercel BEFORE the build, and redeploy after any change. An invalid or missing value is simply not shown (never a placeholder); `npm run check:env` prints a WARN for invalid ones. They are never committed (`.env.example` has the names only).
-   - **All of these must exist BEFORE the first build.** The build deliberately fails if one is missing: `NEXT_PUBLIC_` values are baked into the browser code at build time, and the server values are checked at startup.
+   - **What fails where [Verified in code, 1 Dec 2026].** The production BUILD fails only when `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` is missing (`next.config.ts`). `DATABASE_URL`, `BETTER_AUTH_URL` and `BETTER_AUTH_SECRET` are checked at runtime (`requireInProduction`): the build can succeed and requests then fail. `DEMO_PASSWORD` is read only when the demo seed, `/api/demo-reset` or `/api/demo-login` runs (missing or under 16 characters is an error there and nowhere else); a missing `CRON_SECRET` makes both crons answer 401. The optional `NEXT_PUBLIC_*` values are never required, but they are inlined at build time, so add them BEFORE the build.
    - **Changing a variable never affects an existing deployment.** Redeploy after every change.
    - Generate the secret locally (prints a 44-character random string; paste it straight into Vercel):
 
@@ -358,17 +485,17 @@ Remove-Item Env:DATABASE_URL, Env:STAFF_NAME, Env:STAFF_EMAIL, Env:RESTAURANT_NA
      ```powershell
      $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString("x2") })
      ```
-3. **Region**: the repo's `vercel.json` sets `"regions": ["dub1"]`. Vercel's [region table](https://vercel.com/docs/regions) lists `dub1` as **eu-west-1, Dublin, Ireland**, the same AWS region as the production Supabase project (Vercel: *"Functions should be executed in the same region as your database, or as close to it as possible"*; the default is Washington, `iad1`). If the Supabase project is ever in another region, change this to the matching Vercel code first. After the first deploy, confirm it under Settings → Functions. Hobby allows a single region.
+3. **Region**: the repo's `vercel.json` sets `"regions": ["dub1"]`. Vercel's [region table](https://vercel.com/docs/regions) lists `dub1` as **eu-west-1, Dublin, Ireland**, the same AWS region as the production Supabase project (Vercel: *"Functions should be executed in the same region as your database, or as close to it as possible"*; the default is Washington, `iad1`). If the Supabase project is ever in another region, change this to the matching Vercel code first. After the first deploy, confirm it under Settings → Functions. Hobby allows a single region. **This update moves the functions from `fra1` (Frankfurt, what the 24 Nov deployment uses; origin/main's `vercel.json` says `fra1`) to `dub1`**, next to the eu-west-1 database, so queries no longer cross Europe **[Verified: the two `vercel.json` files and the database region]**. Check after the deploy (checklist C11, section 9 step 7): Settings → Functions shows Dublin, and runtime logs of a request show the `dub1` region.
 4. **Deploy only `main` (no preview deployments).** By default every push to another branch builds a preview, and those builds **fail** here: the Preview scope has no environment variables (on purpose: previews must never get the production database). The simplest fix is Vercel's documented [`git.deploymentEnabled`](https://vercel.com/docs/project-configuration/git-configuration) setting in `vercel.json`:
 
    ```json
    "git": { "deploymentEnabled": { "*": false, "main": true } }
    ```
 
-   The docs say branch names accept minimatch patterns and that *"If a branch matches multiple rules and at least one rule is `true`, a deployment will occur"*, so `main` deploys and every other branch is skipped. The docs show no main-only example, so this exact combination is inferred from those two rules: **after adding it, push a test branch once and check that no deployment starts, and that `main` still deploys.** It is not in `vercel.json` yet; add it in a normal commit before pushing any other branch. Alternative (dashboard): Settings → **Build and Deployment** → **Ignored Build Step** → "Only build production"; skipped builds then show as **Canceled** (and still count as deployments). Cron jobs run on production deployments only either way.
+   The docs say branch names accept minimatch patterns and that *"If a branch matches multiple rules and at least one rule is `true`, a deployment will occur"*, so `main` deploys and every other branch is skipped. The docs show no main-only example, so this exact combination is inferred from those two rules: **after adding it, push a test branch once and check that no deployment starts, and that `main` still deploys.** **It is added in the deploy checklist (step C6) as its own commit BEFORE the push of `main`.** Failure mode if the inference is wrong: `main` would not build either, which shows at once after the push (no build starts); undo by reverting that commit, or use the dashboard alternative below. The test-branch check is checklist step C14. Alternative (dashboard): Settings → **Build and Deployment** → **Ignored Build Step** → "Only build production"; skipped builds then show as **Canceled** (and still count as deployments). Cron jobs run on production deployments only either way.
 
    If you later want previews: give the Preview scope its own variables pointing at the **development** database, with its own `BETTER_AUTH_SECRET` (sign-in on preview URLs is untested).
-5. **Deploy.** Then **Settings → Domains → Add** your domain, follow the DNS instructions at your registrar, and wait for the certificate. If `BETTER_AUTH_URL` was not already the final domain, set it now and **redeploy**.
+5. **Deploy.** (Done on 24 Nov.) There is no custom domain yet: production is `kadence-sandy.vercel.app`. When one is added: **Settings → Domains → Add**, follow the DNS instructions at your registrar, wait for the certificate, set `BETTER_AUTH_URL` to it and **redeploy**; print no QR code before that.
 
 ---
 
@@ -382,12 +509,13 @@ The app already limits orders per table and per restaurant in the database. The 
 
 Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) and the rule configuration reference):
 
-- Project → **Firewall** → add a custom rule with a **Rate Limit** action.
+- **Status 1 Dec 2026 (owner, dashboard):** this rule already exists as "ordering flood guard", active, in **Log** mode, with the settings below; Vercel's managed rule sets are on in log mode. The step now is only to switch it to Rate Limit after real traffic (checklist C15). What follows describes the rule.
+- Project → **Firewall** → custom rule with a **Rate Limit** action.
 - **Conditions** (both must match):
   - **Request Path** *contains* `/r/` (covers `/r/...` and `/en|fr|ar/r/...`; ordering is a server action, which POSTs to the **page URL**, not to `/api`);
   - **AND Method** *equals* `POST`.
 - **Rate limit settings**: algorithm **Fixed Window**; **Time Window** 600 s (10 min); **Request Limit** 60; **key**: IP.
-- **Action**: start with **Log**. Watch the Firewall **traffic** view for a day or two; if real ordering stays well below the limit, switch the action to **429**.
+- **Action**: it is **Log** now. After the deploy, watch the Firewall **traffic** view for a few days; if real ordering stays well below the limit, switch THIS rule's action to **Rate Limit (429)** (edit the rule, do not add a second one: Hobby allows one).
 - **Changes only take effect after Review Changes → Publish.** Saving a rule without publishing does nothing.
 - Optional extra condition: **Server Action Name**. Documented, not verified for our action names; leave it out unless you check what name Vercel sees for the order action.
 - Hobby limits: **1** rate-limit rule (out of 3 custom rules), so this is the only one; time window 10 s to 10 min; keys **IP** and **JA4**; **counters are per region**, so the limit can be slightly exceeded.
@@ -405,9 +533,25 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
 - **Method** *equals* `POST`
 - AND **Request Path** *matches regex* `^/(en|fr|ar)/(kitchen|invite|r)(/|$)` (staff pages, invitations, customer menus)
 - AND **Request Header** `next-action` **does not exist**.
-Vercel's current docs (CLI firewall reference, checked 28 Nov 2026) list the header operators `ex` (exists) and `nex` (does not exist), with `key` for the header name and an optional `neg`; their own example is "requests without an Authorization header": `{"type":"header","op":"ex","key":"Authorization","neg":true}`. So "absent" IS expressible: `{"type":"header","op":"nex","key":"next-action"}`. Whether the dashboard editor labels it "does not exist" or "is missing" was not checked (the CLI `vercel firewall rules add --condition ...` takes the JSON form). Hobby allows **3 custom rules in total** (1 of them a rate-limit rule, section 8, already used by the ordering guard), so this rule takes the second slot. Start with **Log** for a day, then **Deny**. The in-code guard stays either way.
+Vercel's current docs (CLI firewall reference, checked 28 Nov 2026) list the header operators `ex` (exists) and `nex` (does not exist), with `key` for the header name and an optional `neg`; their own example is "requests without an Authorization header": `{"type":"header","op":"ex","key":"Authorization","neg":true}`. So "absent" IS expressible: `{"type":"header","op":"nex","key":"next-action"}`. Whether the dashboard editor labels it "does not exist" or "is missing" was not checked (the CLI `vercel firewall rules add --condition ...` takes the JSON form). Hobby allows **3 custom rules in total** (1 of them a rate-limit rule, section 8, already used by the ordering guard), so this rule takes the second slot. Start with **Log** for a day, then **Deny**. The in-code guard stays either way. **Status 1 Dec 2026: this rule does not exist yet** (optional).
 
 **When to remove the guard.** Only after a STABLE Next.js release contains PR #100740 ("Render complete HTML documents after MPA Server Actions"; on 28 Nov 2026 it is only in the 16.5 canaries, not in 16.4.6): upgrade in a throwaway copy, remove the guard THERE, build, and run `npx tsx scripts/with-server.ts scripts/probe-action-hang.ts`. It exits 1 while the bug exists. Only if it exits 0 without the guard (and the default scenarios c, d, e show no hang) may the guard be removed from the real app; keep the Firewall rule until then too.
+
+---
+
+## 8c. Deployment protection: the public site must not ask for a Vercel login [Dashboard]
+
+**Observed 1 Dec 2026 (owner, one look):** the project's protection is "all deployments except custom domains", and in a private window `https://kadence-sandy.vercel.app` shows the site, so the production domain is public today **[Verified once]**.
+
+**Why it matters.** The landing page, the public demo and every table QR code open the production domain. A Vercel login wall in front of it would make them all useless, for customers and for you on a phone.
+
+**What should stay protected.** Preview deployments and, by my reading of Vercel's docs **[Unverified]**, the unique per-deployment URLs (`kadence-<hash>-….vercel.app`). So: use only the production domain for smoke tests, QR codes and `BETTER_AUTH_URL`; to test a unique deployment URL from the command line, `vercel curl <path> --deployment <url>` handles protection (Vercel CLI docs).
+
+**Check after every deploy (checklist C12).** In a private window, open `https://kadence-sandy.vercel.app/en`: it must show the site. From PowerShell, `curl.exe -sI https://kadence-sandy.vercel.app/en` must not answer 401 and must not redirect to a vercel.com login.
+
+**If it asks for a login.** Settings → **Deployment Protection** → **Vercel Authentication** → choose the scope that protects previews but excludes the production domain (in Vercel's wording as I know it, "Standard Protection"; the exact label is **[Unverified]**, read what the dashboard says it covers), not the scope that covers all deployments. Save, then repeat the check; whether a redeploy is needed is not known. Do not enable Password Protection (Vercel's docs say it may incur charges).
+
+**Crons.** Vercel calls the production deployment. Whether the crons run normally while protection is on for other URLs is **[Unverified]**: the by-hand trigger and the log check of section 9 step 5 decide it.
 
 ---
 
@@ -500,6 +644,21 @@ Vercel's current docs (CLI firewall reference, checked 28 Nov 2026) list the hea
    - **[Dashboard] Node.js runtime:** Vercel → project → **Settings → Build and Deployment → Node.js Version** must be **24.x** (`engines` in package.json pins it too). To see the exact version once, Vercel's docs say to run `node -v` in the build command (temporarily set it to `node -v && npm run build`, read the build log, then set it back). `npm run check:tz` recommends **24.22.1 or later** (the Morocco time-zone change of 2026-09-20); an older runtime only affects `Intl`, which the app does not use for displayed times (they come from the database's offsets, see 2b), so note the version and the warning status here rather than treating it as a failure.
    - **[By hand] Realtime ping behind the throttle:** with the kitchen board open on one device, place an order from a phone: it must appear within about 3 seconds without reloading (the first ping refreshes at once). Place two orders a second apart: both appear, and the board refreshes at most once every 3 seconds (`lib/refresh-throttle.ts`). Switch to another tab, place an order, come back: the board refreshes once when it becomes visible. If nothing appears within 30 seconds, the realtime ping is not arriving (the 30-second polling fallback still shows it): check section 5, item 6 (Realtime public access).
 
+7. **Things never verified on Vercel (all **[Unverified]** until this step passes).** Local runs cannot show these; each needs the deployed domain:
+
+   | What | Check | Pass |
+   |---|---|---|
+   | **Function region** (`dub1`, new) | Vercel → Settings → Functions; Logs → open one request: its region | Dublin / `dub1`, not `fra1`. Note a page's server time before and after: it should drop |
+   | **Node version** | Build log; Settings → Build and Deployment | 24.x (the dashboard said 26.x on 1 Dec; `engines` should override it, not yet observed) |
+   | **HSTS** | `curl.exe -sI https://kadence-sandy.vercel.app/en` | `strict-transport-security` present. Vercel's docs promise it on custom domains; on `*.vercel.app` it was not checked. If absent here, note it and re-check on the custom domain later |
+   | **`__Secure-` cookie** | Step 6, first bullet. Repeat after a one-click demo sign-in (`/api/demo-login` is a separate path) | `__Secure-better-auth.session_token`, Secure, HttpOnly, SameSite Lax |
+   | **`x-forwarded-for`** | Step 4 (log search and `rateLimit` query). For the demo throttle: sign in once on Wi-Fi and once on mobile data, then `SELECT count(*), count(DISTINCT key) FROM "ThrottleBucket";` | no `could not determine a client IP`; every `shared_bucket` false; 2 distinct keys (one key means a shared bucket) |
+   | **Next.js action guard** | `curl.exe -si -X POST https://kadence-sandy.vercel.app/en`; then place a normal order in a browser | 405, `Allow: GET, HEAD`, body "JavaScript is required for this action."; the browser order works. Do not run `probe-action-hang.ts` against production |
+   | **Pool behavior** (`attachDatabasePool`, 10 connections per instance) | Supabase → Reports → Database connections; logs after 20 parallel read-only GETs of the demo menu and after the first demo reset | no `P2024`, `P2028`, "too many clients" or `demo-reset failed` lines; connections stay well under the plan's limit (read it in Database → Settings; section 10c) |
+   | **Prisma timeout guard** | A timeout cannot be forced safely on production. Search the logs for `P2028` and "transaction had already ended"; run `npm run check:inventory` after day 1 and weekly | none, or only rare `P2028`; inventory exits 0 (it would catch a leaked statement committing) |
+   | **Demo reset on Vercel** | Trigger `/api/demo-reset` by hand (step 5); read its duration in the logs | status 200, well under 120 s (the transaction limit); record the seconds in section 10c |
+   | **Deployment protection** | Section 8c | the production domain is public |
+
 ---
 
 ## 10. When something breaks
@@ -551,10 +710,24 @@ Dashboard only: reading disk usage, the restart and the plan upgrade. Resizing t
 
 ---
 
+## 10c. Free-plan limits that can bite (Vercel Hobby, Supabase Free)
+
+Values below are **[Unverified]** unless marked: none was re-read in the vendors' docs when this was written (1 Dec 2026).
+
+| Limit | What is known | Risk and check |
+|---|---|---|
+| **Function duration** | The comment in `app/api/demo-reset/route.ts` says Hobby with Fluid compute has a default and maximum of 300 s; the route sets `maxDuration = 300` **[Verified in code]**. | A no-JavaScript form post would run until that limit (section 8b), which is why the guard exists. Crons: once a day, any time within the hour, no retry on failure. |
+| **Demo reset runtime** | 25 to 60 s from the home connection, longest 59.8 s in the Dec 1 verify, at about 90 to 100 ms per round trip **[Verified]**. Its transaction limit is 120 s, idle limit 60 s (`lib/demo-seed.ts`, `lib/tx-idle.ts`) **[Verified in code]**. | On Vercel `dub1` to Ireland it was never measured; expected shorter. If it fails, the transaction rolls back, the route answers 500, the log shows `demo-reset failed`, and the demo keeps the previous day's data until the next run. Record the real duration here after C13: ____ s. |
+| **Connections** | `pg` pool of 10 per instance (`lib/prisma.ts`) **[Verified in code]**. Supabase's pooler and Postgres limits for the free compute: about 200 pooler clients and about 60 direct connections, from memory. | Fluid compute shares one instance between concurrent requests, so far fewer instances than requests; many instances at 10 each could still exceed the pooler's own backend pool. Symptoms: `P2024`, `P2028`, "too many clients". Check in the dashboard (Database → Settings and Reports) and with section 9 step 7. |
+| **Database size** | 500 MB billing quota (read it as the whole organization), read-only mode at 95% of the fixed 2 GB disk (section 10b). Dev: 135.2 MB on Dec 1; `StockMovement` 62.4 MB for 4.7 MB of data, probably bloat from daily resets **[Verified, HANDOFF]**. | Watch `StockMovement` in production weekly with `npm run check:db-size`; the demo is capped by the size caps, real restaurants and Supabase's own tables are not. |
+| **Other Hobby and Free limits** | One function region; 3 custom firewall rules, 1 of them rate-limit; crons once a day; Instant Rollback only to the previous deployment; Hobby is non-commercial; Supabase Free pauses after about 7 inactive days and has no backups. A separate Supabase project for the demo hits the "two free projects" limit while dev and production are both active (the account's projects and plan were not checked). | Plan and decisions: section 0. |
+
+---
+
 ## 11. Better Auth rate limiting (how it is set up)
 
 - **Rules (Better Auth defaults, production only):** 100 requests per 10 s per IP and path; **3 per 10 s** for `/sign-in/*` (also sign-up, change-password, change-email, which our allowlist blocks anyway). Off in development. Requests our route allowlist rejects never reach Better Auth and are not counted (the Vercel Firewall rule covers floods); server-side `auth.api` calls are never rate-limited.
 - **Storage: the database** (`rateLimit: { storage: "database", modelName: "rateLimit" }` in `lib/auth.ts`), so counters are shared by every serverless instance and survive cold starts. Table `rateLimit` (`id`, `key` = `<ip>|<path>` unique, `count`, `lastRequest` = epoch ms), created by migration `20261123183304_add_rate_limit` with **RLS enabled** in the same migration. Each sign-in attempt costs one or two small queries.
-- **Cleanup: none needed from us.** Better Auth deletes every row older than its longest window (60 s) each time a counter's window resets (verified locally: after 61 s one request removed all six stale rows). The table therefore holds only the last minute or so of active clients. There is no keep-alive or cron job in this project, and adding one only for this table is not worth it. If the table ever grows (check: `SELECT count(*) FROM "rateLimit";`), this is safe to run by hand: `DELETE FROM "rateLimit" WHERE "lastRequest" < (extract(epoch from now()) * 1000)::bigint - 86400000;` (rows untouched for a day).
+- **Cleanup: mostly Better Auth's own, plus the daily keep-alive.** Better Auth deletes every row older than its longest window (60 s) each time a counter's window resets (verified locally: after 61 s one request removed all six stale rows). The table therefore holds only the last minute or so of active clients. The daily `/api/keep-alive` cron also deletes rows idle for more than a day (`lib/rate-limit-cleanup.ts`; the key holds a raw IP, so this is also a privacy measure), together with old throttle buckets and sessions expired more than 30 days. If the table ever grows (check: `SELECT count(*) FROM "rateLimit";`), this is safe to run by hand: `DELETE FROM "rateLimit" WHERE "lastRequest" < (extract(epoch from now()) * 1000)::bigint - 86400000;` (rows untouched for a day).
 - **Client IP: the default `x-forwarded-for`.** Better Auth uses it only when it holds exactly one address (without `trustedProxies`); otherwise every client shares one counter per path, and it logs *"Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket"* (once per server instance). Vercel's docs say Vercel **overwrites** `x-forwarded-for` with the client's public IP to prevent spoofing, and that `x-real-ip` and `x-vercel-forwarded-for` are "identical" to it. Better Auth's `advanced.ipAddress.ipAddressHeaders` could point at another header, but neither documentation page says that one is safer or that any of them is always a single address. So the default is kept, and section 9 step 4 checks it after the first deploy.
 - **If the warning appears in production:** the header held several addresses. Do not add `trustedProxies` ranges by guesswork (a wide range lets clients choose their own IP). Check what Vercel sends first, then set `advanced.ipAddress.ipAddressHeaders` to one header Vercel overwrites.
