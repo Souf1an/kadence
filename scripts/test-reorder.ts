@@ -46,6 +46,27 @@ async function measured<T>(fn: () => Promise<T>) {
   try { return { result: await fn(), ms: Date.now() - t0, statements: [...statements] }; } finally { counting = false; }
 }
 
+// Timing (owner's rule, Dec 1, 2026). A single move is judged on its STATEMENTS (the constant-cost
+// property: BEGIN, idle bound, scope lock, one UPDATE, COMMIT), not on one latency sample; HANG_MS only
+// cuts off a move that does not return (the call is not cancelled: main() cleans up and exits). Speed is
+// the median of 5 moves, against a limit scaled from a round trip measured at the start.
+const MOVE_STATEMENTS = 5;
+const HANG_MS = 15_000;
+const medianOf5 = (ms: number[]) => [...ms].sort((x, y) => x - y)[2];
+async function roundTrip(): Promise<number> {
+  const t: number[] = [];
+  for (let i = 0; i < 5; i++) { const t0 = Date.now(); await prisma.$queryRaw`SELECT 1`; t.push(Date.now() - t0); }
+  return medianOf5(t);
+}
+async function notHanging<T>(what: string, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`HANG: ${what} did not return within ${HANG_MS} ms`)), HANG_MS); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function makeRestaurant(label: string) {
   const r = await prisma.restaurant.create({ data: { name: `Reorder ${label} ${suffix}`, slug: `menu-test-${label}-${suffix}` }, select: { id: true, slug: true } });
   restaurantIds.push(r.id);
@@ -61,6 +82,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 async function core() {
   console.log("== Core: 60 categories, 150 dishes in one category");
+  startStep("baseline round trip");
+  const baseline = await roundTrip();
+  const medianLimit = Math.max(1_000, 10 * baseline);
+  console.log(`      baseline ${baseline} ms (median of 5 SELECT 1); limits: single moves exactly ${MOVE_STATEMENTS} statements, hang limit ${HANG_MS} ms; median of 5 dish moves < ${medianLimit} ms (max(1000, 10 x baseline))`);
   startStep("setup");
   const a = await makeRestaurant("a");
   const b = await makeRestaurant("b");
@@ -74,12 +99,12 @@ async function core() {
 
   startStep("statement count and time");
   const before = ids(await catOrder(a.id));
-  const m1 = await measured(() => moveCategoryIn(a.id, before[30], "up", NOT_DEMO));
-  check(`move category #31 of 61 up: ${m1.statements.length} statements, ${m1.ms} ms`, m1.result === true && m1.ms < 1000, m1.statements.join(" ; "));
+  const m1 = await notHanging("the category move", measured(() => moveCategoryIn(a.id, before[30], "up", NOT_DEMO)));
+  check(`move category #31 of 61 up: ${m1.statements.length} statements (exactly ${MOVE_STATEMENTS}), ${m1.ms} ms (hang limit ${HANG_MS})`, m1.result === true && m1.statements.length === MOVE_STATEMENTS, m1.statements.join(" ; "));
   check("...display order = before with ONLY that pair swapped", same(ids(await catOrder(a.id)), swapped(before, 30, 29)));
   const dBefore = ids(await dishOrder(a.id, big));
-  const m2 = await measured(() => moveItemIn(a.id, dBefore[100], "down", NOT_DEMO));
-  check(`move dish #101 of 150 down: ${m2.statements.length} statements, ${m2.ms} ms`, m2.result === true && m2.ms < 1000, m2.statements.join(" ; "));
+  const m2 = await notHanging("the dish move", measured(() => moveItemIn(a.id, dBefore[100], "down", NOT_DEMO)));
+  check(`move dish #101 of 150 down: ${m2.statements.length} statements (exactly ${MOVE_STATEMENTS}), ${m2.ms} ms (hang limit ${HANG_MS})`, m2.result === true && m2.statements.length === MOVE_STATEMENTS, m2.statements.join(" ; "));
   check("...display order = before with ONLY that pair swapped", same(ids(await dishOrder(a.id, big)), swapped(dBefore, 100, 101)));
   const sBefore = ids(await dishOrder(a.id, small.id));
   const m3 = await measured(() => moveItemIn(a.id, sBefore[1], "up", NOT_DEMO));
@@ -89,8 +114,8 @@ async function core() {
   check(`...inside the transaction: ${inside} statements (idle bound, scope lock, one UPDATE; a REAL restaurant takes no gate)`, inside === 3, m1.statements.join(" ; "));
   const times: number[] = [];
   for (let i = 0; i < 5; i++) times.push((await measured(() => moveItemIn(a.id, dBefore[60], i % 2 ? "up" : "down", NOT_DEMO))).ms);
-  const median = [...times].sort((x, y) => x - y)[2];
-  check(`5 more dish moves in a 150-dish category: ${times.join(", ")} ms (median ${median} ms, well under 1 s; 5 round trips each)`, median < 1000);
+  const median = medianOf5(times);
+  check(`5 more dish moves in a 150-dish category: ${times.join(", ")} ms (median ${median} ms < ${medianLimit}, margin ${medianLimit - median}; baseline ${baseline}; ${MOVE_STATEMENTS} round trips each)`, median < medianLimit);
 
   startStep("no-ops");
   const edge = await catOrder(a.id);
