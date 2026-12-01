@@ -15,7 +15,7 @@
 import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import { Client, Pool } from "pg";
 
-export type Stmt = { sql: string; at: number; ms: number; err: boolean; dml: boolean };
+export type Stmt = { sql: string; at: number; ms: number; err: boolean; dml: boolean; lock?: boolean; code?: string };
 export type PoolStat = { total: number; idle: number; waiting: number };
 export type Checkout = { req: number; grant: number; newConn: boolean; newConnMs: number; atReq: PoolStat; atGrant: PoolStat };
 export type Trace = {

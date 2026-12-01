@@ -11,8 +11,9 @@
 // a DEMO_RESETTING's gate statement waited 2.9 s .. 3 s + 3 RTT, issued no INSERT/UPDATE/DELETE and
 // rolled back; every write's total is within waves x (3 s + 10 RTT) (+ 40 RTT + 2 s over HTTP), waves =
 // ceil(writes / 10) for the 10-connection pool. Per round: 0 deadlocks (40P01 / P2034), the reset
-// succeeds, the ledger verifies, no connection is left pinned. The single-call bounds against a held
-// reset (section 1b) stay strict: 3 s + 10 RTT, never over 6 s.
+// succeeds, the ledger verifies, no connection is left pinned. Against a held reset (section 1b) the
+// gate's refusal is checked on state: one row-lock statement, SQLSTATE 55P03, nothing written.
+// Every wait has a hard deadline (WAIT_MS) and every section deletes its own demo, also when it fails.
 // pool-trace MUST stay the first import (it patches pg before lib/prisma.ts creates the pool).
 import { als, newTrace, poolMax, poolTimeline, type Checkout, type Trace } from "./pool-trace";
 import { randomBytes } from "node:crypto";
@@ -21,7 +22,7 @@ import { Client } from "pg";
 import { prisma } from "../lib/prisma";
 import { resetDemo, type ResetResult } from "../lib/demo-seed";
 import { demoPassword, withOverrides } from "../lib/demo-config";
-import { demoResettingCode, GATE_STATEMENT_TIMEOUT_MS } from "../lib/restaurant-lock";
+import { demoResettingCode, GATE_LOCK_TIMEOUT_MS, GATE_STATEMENT_TIMEOUT_MS } from "../lib/restaurant-lock";
 import { isDeadlockError, withDeadlockRetry } from "../lib/deadlock-retry";
 import { advanceOrderAs } from "../lib/advance-order-core";
 import { placeOrder } from "../lib/place-order";
@@ -45,10 +46,30 @@ function check(label: string, ok: boolean, detail = "") {
 }
 const hex = () => randomBytes(4).toString("hex");
 const key = () => randomBytes(16).toString("hex");
-const restaurantIds: string[] = [];
+const slugs: string[] = [];
 // The owner wrappers pass the owner's isDemo to the cores (lib/inventory-run.ts runAsOwner): these are demos.
 const DEMO = { demo: true };
 const userEmails: string[] = [];
+const sleep = (ms: number) => new Promise<void>((x) => setTimeout(x, ms));
+
+// Every wait has a hard deadline (owner, Nov 30, 2026): a hang, or a database too slow to finish, fails
+// after WAIT_MS and says what it was waiting for. The abandoned work is not cancelled: the section's
+// `finally` releases and cleans up, the suite stops, and main() exits the process.
+const WAIT_MS = 60_000;
+class WaitTimeout extends Error {
+  constructor(what: string) {
+    super(`HARD TIMEOUT after ${WAIT_MS / 1000} s waiting for ${what}`);
+    this.name = "WaitTimeout";
+  }
+}
+async function wait<T>(what: string | (() => string), work: PromiseLike<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new WaitTimeout(typeof what === "string" ? what : what())), WAIT_MS); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const BASE = process.env.BASE_URL;
 let ipN = 10;
 const nextIp = () => `203.0.113.${(ipN++ % 200) + 20}`;
@@ -72,6 +93,7 @@ type Outcome = { label: string; code: string; ms: number; late: boolean; wrote?:
 // HTTP writes run in the server: they are traced by scripts/sql-counter-preload.cjs (serverGateMatches).
 const GATE_STMT = /FROM "Restaurant" WHERE "id" = \$1 FOR (KEY SHARE|NO KEY UPDATE)/;
 const PRECHECK = /FROM pg_locks\b/; // the reset pre-check (lib/demo-write-gate.ts demoResetRunning)
+const ROW_LOCK = /\bFOR\s+(UPDATE|NO KEY UPDATE|SHARE|KEY SHARE)\b/i; // any row-lock clause, anywhere
 // A data-changing statement anywhere in its text (also `WITH ... UPDATE "X"`), never FOR [NO KEY] UPDATE.
 const DML = /\bINSERT\s+INTO\b|\bUPDATE\s+"|\bDELETE\s+FROM\b/i;
 type Split = { connMs: number; checkouts: number; newConnMs: number; newConns: number; gateMs: number; gates: number; gateErr: boolean; restMs: number; unexplainedMs: number; longestOther: number; longestSql: string; committedWrites: number };
@@ -148,25 +170,30 @@ function serverGateMatches(windows: { t0: number; t1: number }[], minMs: number,
   return { matched, gates, prechecks };
 }
 
-// Timing bounds (owner's rule, Nov 28, 2026). RTT = median of 5 `SELECT 1` right before the check (the
-// pool hands the most recently released connection back, so these run on the connection the next call
-// uses). Direct core calls: the gate statement waits >= 2.9 s and <= 3 s + 3 RTT; the whole call returns
-// DEMO_RESETTING within 3 s + 10 RTT and never after 6 s. HTTP actions: within 3 s + 40 RTT + 2 s, never
-// after 15 s (they also run the session, membership and pre-check queries and render the response).
-// placeOrder (an action, not a core) runs the reset pre-check before its gate (lib/demo-write-gate.ts): it
-// may be refused there instead, with no gate statement, within 5 RTT + 500 ms.
-const GATE_MS = 3_000;
-const coreBound = (rtt: number) => Math.min(GATE_MS + 10 * rtt, 6_000);
-const httpBound = (rtt: number) => Math.min(GATE_MS + 40 * rtt + 2_000, 15_000);
-const precheckBound = (rtt: number) => 5 * rtt + 500;
+// Section 1b (owner's decisions, Nov 28 and 30, 2026). The gate is proven by STATE, because no time limit
+// separates a healthy gate (3000 ms + latency) from one that lost lock_timeout (3500 ms + latency):
+//   gate path  exactly ONE row-lock statement, the gate, which waited >= 2.9 s and failed with SQLSTATE
+//              55P03 (lock_timeout). A lost lock_timeout ends at statement_timeout (57014); a second wait is
+//              a second statement. The two timeout constants are asserted as well. The calls here are
+//              sequential, so there is one lock attempt per statement.
+//   SLOW_MS    upper limit of the gate statement and of the whole call: an assertion checked after the call
+//              returns. A call that never returns is cut by WAIT_MS.
+//   pre-check, HTTP  time limits scaled from the BASELINE, a median of 5 `SELECT 1` at the start of the
+//              section, capped (2500: a lock wait lasts >= 3000 ms; 15000: a wait for the reset itself).
+const GATE_MIN_MS = 2_900;
+const SLOW_MS = 15_000;
+const limits1b = (baseline: number) => ({
+  precheck: Math.min(2_500, 5 * baseline + 1_500),
+  http: Math.min(15_000, 40 * baseline + 5_000),
+});
+/** "total 3500 ms (<= 15000, margin 11500)" */
+const within = (name: string, ms: number, max: number) => `${name} ${ms} ms (<= ${max}, margin ${max - ms})`;
 async function rtt(): Promise<number> {
   const t: number[] = [];
-  for (let i = 0; i < 5; i++) { const s0 = performance.now(); await prisma.$queryRaw`SELECT 1`; t.push(performance.now() - s0); }
+  for (let i = 0; i < 5; i++) { const s0 = performance.now(); await wait("a SELECT 1 round trip", prisma.$queryRaw`SELECT 1`); t.push(performance.now() - s0); }
   return Math.round(t.sort((a, b) => a - b)[2]);
 }
-// Statement-level timing for the deterministic section (this process only; production code untouched).
-let timing = false;
-const timed: { sql: string; ms: number }[] = [];
+// Statement-level recording per trace (this process only; production code untouched).
 const origQuery = Client.prototype.query;
 // While `watchCommit` is on, the wall-clock time at which the first COMMIT outside any write trace (the
 // reset's own, the only one then) is SENT: a row lock cannot be released before that (family ix).
@@ -178,33 +205,31 @@ Client.prototype.query = function (this: Client, ...args: unknown[]) {
   const full = String(typeof c === "string" ? c : c?.text ?? "").replace(/\s+/g, " ");
   if (watchCommit && !tr && commitSentAt === 0 && /^COMMIT/i.test(full)) commitSentAt = Date.now();
   const t0 = performance.now();
-  const record = (timing || (tr && !tr.done));
+  const record = tr && !tr.done;
   const sql = full.slice(0, 120);
-  const rec = (err: boolean) => {
-    const ms = performance.now() - t0;
-    if (timing) timed.push({ sql, ms });
-    if (tr && !tr.done) tr.stmts.push({ sql, at: t0 - tr.t0, ms, err, dml: DML.test(full) });
+  const rec = (error: unknown) => {
+    if (tr && !tr.done) tr.stmts.push({ sql, at: t0 - tr.t0, ms: performance.now() - t0, err: !!error, dml: DML.test(full), lock: ROW_LOCK.test(full), code: (error as { code?: string } | null | undefined)?.code });
   };
   // pg-pool's own query() (Prisma's statements outside a transaction) uses the CALLBACK form: wrap it.
   const last = args[args.length - 1];
   if (record && typeof last === "function") {
-    args[args.length - 1] = (err: unknown, res: unknown) => { rec(!!err); (last as (e: unknown, r: unknown) => void)(err, res); };
+    args[args.length - 1] = (err: unknown, res: unknown) => { rec(err); (last as (e: unknown, r: unknown) => void)(err, res); };
   }
   const r = (origQuery as (...a: unknown[]) => unknown).apply(this, args);
-  if (record && typeof last !== "function" && r && typeof (r as Promise<unknown>).then === "function") (r as Promise<unknown>).then(() => rec(false), () => rec(true));
+  if (record && typeof last !== "function" && r && typeof (r as Promise<unknown>).then === "function") (r as Promise<unknown>).then(() => rec(null), (e) => rec(e ?? true));
   return r;
 } as typeof Client.prototype.query;
 
 function newConfig() {
   const s = hex();
   const cfg = withOverrides({ slug: `demo-b-${s}`, name: `Reset conc ${s}`, table1Code: `t1${s}`, emails: { owner: `o-${s}@demo.invalid`, kitchen: `k-${s}@demo.invalid`, waiter: `w-${s}@demo.invalid` } });
+  slugs.push(cfg.slug);
   userEmails.push(...Object.values(cfg.emails));
   return cfg;
 }
 async function seed(cfg: ReturnType<typeof newConfig>) {
-  const r = await resetDemo({ config: cfg });
+  const r = await wait(`seeding the demo ${cfg.slug}`, resetDemo({ config: cfg }));
   if (r.status !== "done") throw new Error("seed failed");
-  if (!restaurantIds.includes(r.restaurantId)) restaurantIds.push(r.restaurantId);
   return r.restaurantId;
 }
 async function codeOf(op: Op, rid: string): Promise<string> {
@@ -216,11 +241,11 @@ async function codeOf(op: Op, rid: string): Promise<string> {
     return (await demoResettingCode(e, rid)) ?? `threw ${describeError(e)}`;
   }
 }
-const pinned = async () => (await prisma.$queryRaw<{ n: number }[]>`
+const pinned = async () => (await wait("the pinned-connections query", prisma.$queryRaw<{ n: number }[]>`
   SELECT count(*)::int AS n FROM pg_stat_activity
   WHERE datname = current_database() AND pid <> pg_backend_pid()
     AND ((state = 'idle in transaction' AND state_change < now() - interval '5 seconds')
-      OR (state = 'active' AND wait_event_type = 'Lock' AND query_start < now() - interval '10 seconds'))`)[0].n;
+      OR (state = 'active' AND wait_event_type = 'Lock' AND query_start < now() - interval '10 seconds'))`))[0].n;
 
 // (d) per CHECKOUT (owner's rule, Nov 29, 2026): a checkout waits at most its own new-connection time +
 // 1000 ms, OR it waited while the pool was SATURATED: from request to grant, totalCount = the pool max
@@ -275,7 +300,6 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
       outcomes.push(o);
     });
   };
-  const sleep = (ms: number) => new Promise((x) => setTimeout(x, ms));
   let r0 = 0;
   const startReset = () => {
     r0 = Date.now();
@@ -295,8 +319,8 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
   }
   await sleep(300);
   const second = ops.slice(half).map((op) => start(op, true));
-  await Promise.all([...first, ...second]);
-  const { r, ms } = await reset;
+  await wait(() => `${family} round ${n}: the writes still pending: ${ops.filter((op) => !outcomes.some((o) => o.label === op.label)).map((op) => op.label).join(", ")}`, Promise.all([...first, ...second]));
+  const { r, ms } = await wait(`${family} round ${n}: the reset to finish`, reset);
   await sampler?.stop();
   poolTimeline.stop();
   const res = r as ResetResult | Error;
@@ -362,7 +386,7 @@ async function round(family: string, n: number, cfg: ReturnType<typeof newConfig
     if (!s) return false;
     return s.gates > 0 ? s.gateMs >= 2_900 : !!o.ungated && s.longestOther >= 2_900;
   }).length;
-  const rep = await verifyInventory(prisma, { restaurantId: rid });
+  const rep = await wait(`${family} round ${n}: the ledger check`, verifyInventory(prisma, { restaurantId: rid }));
   const stuck = await pinned();
   const codes = new Map<string, number>();
   for (const o of outcomes) codes.set(o.code.slice(0, 40), (codes.get(o.code.slice(0, 40)) ?? 0) + 1);
@@ -424,7 +448,7 @@ class LockSampler {
   private busy = false;
   samples: Sample[] = [];
   evidence: string[] = [];
-  async open() { this.client = new Client({ connectionString: process.env.DATABASE_URL }); await this.client.connect(); }
+  async open() { this.client = new Client({ connectionString: process.env.DATABASE_URL }); await wait("the lock sampler to connect", this.client.connect()); }
   start() {
     this.samples = [];
     if (!this.client) return;
@@ -449,8 +473,8 @@ class LockSampler {
       for (const row of r.rows) this.samples.push({ at, ...row });
     } catch { /* a missed sample is fine */ } finally { this.busy = false; }
   }
-  async stop() { if (this.timer) clearInterval(this.timer); this.timer = null; while (this.busy) await new Promise((x) => setTimeout(x, 20)); }
-  async close() { await this.stop(); await this.client?.end(); this.client = null; }
+  async stop() { if (this.timer) clearInterval(this.timer); this.timer = null; await wait("the last lock sample", (async () => { while (this.busy) await sleep(20); })()); }
+  async close() { await this.stop(); await wait("the lock sampler to disconnect", this.client?.end() ?? Promise.resolve()); this.client = null; }
   /** Prints the condensed sample and records the evidence for the ungated writes that waited >= 2.9 s. */
   report(outcomes: Outcome[], r0: number) {
     const groups = new Map<string, { n: number; first: number; last: number }>();
@@ -482,17 +506,17 @@ class LockSampler {
 
 // ---- families ------------------------------------------------------------------------------------
 async function staffOf(cfg: ReturnType<typeof newConfig>, rid: string) {
-  const u = await prisma.user.findUniqueOrThrow({ where: { email: cfg.emails.owner }, select: { id: true } });
+  const u = await wait("the demo owner lookup", prisma.user.findUniqueOrThrow({ where: { email: cfg.emails.owner }, select: { id: true } }));
   return { userId: u.id, kitchen: { status: "ok" as const, role: "KITCHEN", restaurant: { id: rid, isDemo: true }, user: { id: u.id } } };
 }
 async function pendingOrders(slug: string, rid: string, n: number) {
-  const tables = await prisma.diningTable.findMany({ where: { restaurantId: rid }, orderBy: { number: "asc" }, select: { code: true } });
-  const dishes = await prisma.menuItem.findMany({ where: { restaurantId: rid, recipeLines: { some: {} }, optionGroups: { none: {} } }, select: { id: true }, take: 4 });
+  const tables = await wait("the tables for pending orders", prisma.diningTable.findMany({ where: { restaurantId: rid }, orderBy: { number: "asc" }, select: { code: true } }));
+  const dishes = await wait("the dishes for pending orders", prisma.menuItem.findMany({ where: { restaurantId: rid, recipeLines: { some: {} }, optionGroups: { none: {} } }, select: { id: true }, take: 4 }));
   for (let i = 0; i < n; i++) {
     const t = tables[1 + (i % (tables.length - 1))];
-    await placeOrder({ slug, tableCode: t.code, items: [{ id: dishes[i % dishes.length].id, quantity: 1 }] });
+    await wait(`pending order ${i + 1} of ${n}`, placeOrder({ slug, tableCode: t.code, items: [{ id: dishes[i % dishes.length].id, quantity: 1 }] }));
   }
-  return (await prisma.order.findMany({ where: { restaurantId: rid, status: "PENDING" }, select: { id: true } })).map((o) => o.id);
+  return (await wait("the pending orders", prisma.order.findMany({ where: { restaurantId: rid, status: "PENDING" }, select: { id: true } }))).map((o) => o.id);
 }
 
 const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) => Promise<Op[]>> = {
@@ -502,9 +526,9 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
     return ids.map((id, i) => ({ label: `start ${i}`, run: () => advanceOrderAs(kitchen, id, "PENDING") }));
   },
   "(ii) recipe lines": async (_cfg, rid) => {
-    const ings = await prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true } });
-    const dishes = await prisma.menuItem.findMany({ where: { restaurantId: rid }, select: { id: true, recipeLines: { select: { ingredientId: true } } }, take: 6 });
-    const choices = await prisma.optionChoice.findMany({ where: { group: { menuItem: { restaurantId: rid } } }, select: { id: true, recipeLines: { select: { ingredientId: true } } }, take: 4 });
+    const ings = await wait("(ii) ingredients", prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true } }));
+    const dishes = await wait("(ii) dishes", prisma.menuItem.findMany({ where: { restaurantId: rid }, select: { id: true, recipeLines: { select: { ingredientId: true } } }, take: 6 }));
+    const choices = await wait("(ii) choices", prisma.optionChoice.findMany({ where: { group: { menuItem: { restaurantId: rid } } }, select: { id: true, recipeLines: { select: { ingredientId: true } } }, take: 4 }));
     const free = (used: { ingredientId: string }[]) => ings.find((g) => !used.some((u) => u.ingredientId === g.id))!.id;
     return [
       ...dishes.map((d, i) => ({ label: `dish line ${i}`, run: () => addDishRecipeLine(rid, d.id, { ingredientId: free(d.recipeLines), quantity: "1" }, DEMO) })),
@@ -512,12 +536,12 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
     ];
   },
   "(iii) option groups and choices": async (_cfg, rid) => {
-    const dishes = await prisma.menuItem.findMany({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true }, take: 3 });
-    const groups = await prisma.optionGroup.findMany({ where: { menuItem: { restaurantId: rid } }, select: { id: true, name: true, required: true, choices: { select: { id: true, name: true } } }, take: 3 });
+    const dishes = await wait("(iii) dishes", prisma.menuItem.findMany({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true }, take: 3 }));
+    const groups = await wait("(iii) groups", prisma.optionGroup.findMany({ where: { menuItem: { restaurantId: rid } }, select: { id: true, name: true, required: true, choices: { select: { id: true, name: true } } }, take: 3 }));
     // A throwaway group to delete (its own choices), created before the round.
     const spare = dishes[2];
-    await addGroup(rid, spare.id, { name: "Spare", required: false, firstChoice: { name: "Only", priceDelta: "" } });
-    const spareGroup = (await prisma.optionGroup.findFirstOrThrow({ where: { menuItemId: spare.id }, select: { id: true } })).id;
+    await wait("(iii) the spare group", addGroup(rid, spare.id, { name: "Spare", required: false, firstChoice: { name: "Only", priceDelta: "" } }));
+    const spareGroup = (await wait("(iii) the spare group lookup", prisma.optionGroup.findFirstOrThrow({ where: { menuItemId: spare.id }, select: { id: true } }))).id;
     const tag = hex();
     return [
       { label: "add group", run: () => addGroup(rid, dishes[0].id, { name: `G ${tag}`, required: false, firstChoice: { name: "A", priceDelta: "" } }, DEMO), wrote: async () => (await prisma.optionGroup.count({ where: { name: `G ${tag}` } })) > 0 },
@@ -532,8 +556,8 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
   },
   "(iv) restock, waste, stocktake, archive": async (cfg, rid) => {
     const { userId } = await staffOf(cfg, rid);
-    const ings = (await prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true }, take: 6 })).map((i) => i.id);
-    const unused = await addIngredient(rid, { name: `Unused ${hex()}`, displayUnit: "G", lowStockThreshold: "" });
+    const ings = (await wait("(iv) ingredients", prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true }, take: 6 }))).map((i) => i.id);
+    const unused = await wait("(iv) the unused ingredient", addIngredient(rid, { name: `Unused ${hex()}`, displayUnit: "G", lowStockThreshold: "" }));
     const keyed = (label: string, f: (k: string) => Promise<unknown>) => { const k = key(); return { label, run: () => f(k), wrote: async () => (await prisma.stockMovement.count({ where: { idempotencyKey: k } })) > 0 }; };
     return [
       ...ings.map((id, i) => keyed(`restock ${i}`, (k) => restock(rid, id, { quantity: "2", cost: "3", note: "", idempotencyKey: k, userId }))),
@@ -544,16 +568,16 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
     ];
   },
   "(v) category and dish edits, deletes, reorders": async (cfg, rid) => {
-    const cats = await prisma.category.findMany({ where: { restaurantId: rid }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
-    const dishes = await prisma.menuItem.findMany({ where: { restaurantId: rid }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, price: true, categoryId: true }, take: 6 });
+    const cats = await wait("(v) categories", prisma.category.findMany({ where: { restaurantId: rid }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } }));
+    const dishes = await wait("(v) dishes", prisma.menuItem.findMany({ where: { restaurantId: rid }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, price: true, categoryId: true }, take: 6 }));
     const core: Op[] = [
       { label: "move category", run: () => moveCategoryIn(rid, cats[1].id, "up", DEMO) },
       { label: "move dish", run: () => moveItemIn(rid, dishes[1].id, "up", DEMO) },
     ];
     if (!BASE) return core;
-    const cookie = await signIn(BASE, (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp());
+    const cookie = await wait("(v) the owner's sign-in", signIn(BASE, (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp()));
     const path = `/en/kitchen/${cfg.slug}/menu`;
-    const acts = renderedActions((await getPage(BASE, path, cookie)).html);
+    const acts = renderedActions((await wait("(v) the menu page", getPage(BASE, path, cookie))).html);
     const catAct = acts.find((x) => x.fields.includes("tr_en") && !x.fields.includes("price"))!;
     const dishAct = acts.find((x) => x.fields.includes("price"))!;
     // The dish to delete is NOT one of the four edited in the same round (an edit of a deleted dish is P2025).
@@ -569,7 +593,7 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
     return [...core, ...http];
   },
   "(vi) table adds and deletes": async (_cfg, rid) => {
-    const t = await prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, number: 8 }, select: { id: true } });
+    const t = await wait("(vi) table 8", prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, number: 8 }, select: { id: true } }));
     return [
       { label: "add table 50", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTable(rid, 50, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 50 } })) > 0 },
       { label: "add table 51", allow: ["NUMBER_TAKEN", "TABLE_LIMIT"], run: () => addTable(rid, 51, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid, number: 51 } })) > 0 },
@@ -581,8 +605,8 @@ const FAMILIES: Record<string, (cfg: ReturnType<typeof newConfig>, rid: string) 
   },
   "(vii) auto-hide toggles": async (_cfg, rid) => Array.from({ length: 8 }, (_, i) => ({ label: `auto-hide ${i % 2 === 0}`, ungated: true, run: () => setAutoHideOutOfStock(rid, i % 2 === 0) })),
   "(viii) customer orders": async (cfg, rid) => {
-    const tables = await prisma.diningTable.findMany({ where: { restaurantId: rid }, orderBy: { number: "asc" }, select: { code: true } });
-    const dishes = await prisma.menuItem.findMany({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true }, take: 4 });
+    const tables = await wait("(viii) tables", prisma.diningTable.findMany({ where: { restaurantId: rid }, orderBy: { number: "asc" }, select: { code: true } }));
+    const dishes = await wait("(viii) dishes", prisma.menuItem.findMany({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true }, take: 4 }));
     // Gated in demo restaurants: during a reset -> DEMO_RESETTING within the bound, writing nothing.
     return Array.from({ length: 10 }, (_, i) => ({ label: `placeOrder ${i}`, run: () => placeOrder({ slug: cfg.slug, tableCode: tables[i % tables.length].code, items: [{ id: dishes[i % dishes.length].id, quantity: 1 }] }) }));
   },
@@ -609,129 +633,177 @@ async function retryTests() {
   check("isDeadlockError: P2034, SQLSTATE 40P01 via the adapter; not P2028 or 55P03",
     isDeadlockError({ code: "P2034" }) && isDeadlockError({ meta: { driverAdapterError: { cause: { originalCode: "40P01" } } } }) && !isDeadlockError({ code: "P2028" }) && !isDeadlockError({ meta: { driverAdapterError: { cause: { originalCode: "55P03" } } } }));
 
-  startStep("resetDemo retry, real database");
   const cfg = newConfig();
-  await seed(cfg);
+  const rid = await seed(cfg);
   let advisoryHeld = false;
   const fast = async () => {};
-  const one = await resetDemo({ config: cfg, simulateDeadlocks: 1, retrySleep: fast, onPhase: async (phase) => {
+  const one = await wait("0: the reset with one simulated deadlock", resetDemo({ config: cfg, simulateDeadlocks: 1, retrySleep: fast, onPhase: async (phase) => {
     if (phase !== "deleted") return;
-    advisoryHeld = (await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted`)[0].n > 0;
-  } });
+    advisoryHeld = (await wait("0: the advisory lock query", prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND granted`))[0].n > 0;
+  } }));
   check(`resetDemo with one simulated deadlock -> done, retries ${(one as { retries?: number }).retries}, the retry took the advisory lock again`, one.status === "done" && one.retries === 1 && advisoryHeld);
   thrown = null;
-  try { await resetDemo({ config: cfg, simulateDeadlocks: 3, retrySleep: fast }); } catch (e) { thrown = e; }
-  check("resetDemo with three simulated deadlocks -> gives up after 2 retries, throws the deadlock", isDeadlockError(thrown));
+  try { await wait("0: the reset with three simulated deadlocks", resetDemo({ config: cfg, simulateDeadlocks: 3, retrySleep: fast })); } catch (e) { thrown = e; }
+  check("resetDemo with three simulated deadlocks -> gives up after 2 retries, throws the deadlock", isDeadlockError(thrown), describeError(thrown));
   let phases = 0;
   thrown = null;
-  try { await resetDemo({ config: cfg, failBeforeCommit: true, retrySleep: fast, onPhase: async (p) => { if (p === "deleted") phases++; } }); } catch (e) { thrown = e; }
-  check("resetDemo with a non-deadlock failure -> no retry (one attempt), thrown", phases === 1 && String((thrown as Error)?.message).includes("forced failure"));
-  const rid = restaurantIds[restaurantIds.length - 1];
-  const rep = await verifyInventory(prisma, { restaurantId: rid });
+  try { await wait("0: the reset with a forced failure", resetDemo({ config: cfg, failBeforeCommit: true, retrySleep: fast, onPhase: async (p) => { if (p === "deleted") phases++; } })); } catch (e) { thrown = e; }
+  check("resetDemo with a non-deadlock failure -> no retry (one attempt), thrown", phases === 1 && String((thrown as Error)?.message).includes("forced failure"), describeError(thrown));
+  const rep = await wait("0: the ledger check", verifyInventory(prisma, { restaurantId: rid }));
   check("...the demo is intact after the failed resets (ledger verifies)", rep.problems.length === 0);
 }
 
-// ---- 1b. Deterministic timing: a reset held open, one operation at a time -----------------------
+// ---- A reset HELD open (paused after its delete phase, still holding the Restaurant row FOR UPDATE) ------
+// The release is in `finally`, so a failed or timed-out step never leaves it held; a hold that reaches
+// WAIT_MS releases itself and fails the check.
+type Held = { r: unknown; r0: number; end: number };
+async function whileHeld(label: string, cfg: ReturnType<typeof newConfig>, body: (hold: { holdStart: number; release: () => void }) => Promise<void>): Promise<Held> {
+  let release!: () => void;
+  const released = new Promise<void>((x) => { release = x; });
+  let holding!: () => void;
+  const isHolding = new Promise<void>((x) => { holding = x; });
+  let selfReleased = false;
+  const r0 = Date.now();
+  const finished: Promise<Held> = resetDemo({ config: cfg, onPhase: async (phase) => {
+    if (phase !== "deleted") return;
+    holding();
+    const limit = setTimeout(() => { selfReleased = true; release(); }, WAIT_MS);
+    await released;
+    clearTimeout(limit);
+  } }).then((r) => ({ r: r as unknown, r0, end: Date.now() }), (e) => { noteEnvironment(e); return { r: e as unknown, r0, end: Date.now() }; });
+  let done: Held | null = null;
+  try {
+    await wait(`${label}: the reset to reach its held phase`, Promise.race([isHolding, finished.then((x) => { throw new Error(`${label}: the reset ended before its held phase: ${describeError(x.r)}`); })]));
+    await body({ holdStart: Date.now(), release });
+  } finally {
+    release();
+    // Never hides the body's own error: a reset that does not finish is reported here.
+    done = await wait(`${label}: the released reset to finish`, finished).catch((error) => { failures++; reportFailure("held reset", error); return null; });
+  }
+  if (selfReleased) check(`${label}: the hold was released by the test, not by its ${WAIT_MS / 1000} s limit`, false);
+  if (!done) throw new Error(`${label}: the released reset did not finish`);
+  return done;
+}
+
+// ---- 1b. A held reset, one operation at a time ---------------------------------------------------
+// Two holds, three direct calls each (the HTTP actions and the pg_locks reads in the second), so that a slow
+// database does not outlive the reset's 120 s transaction while it is held. The targets of the second hold
+// are looked up after the first reset replaced every row.
+async function hold1b(n: number, cfg: ReturnType<typeof newConfig>, rid: string, calls: () => Promise<void>) {
+  const label = `1b hold ${n}`;
+  let answeredAt = 0;
+  const done = await whileHeld(label, cfg, async ({ holdStart }) => {
+    await calls();
+    answeredAt = Date.now();
+    // Keep the reset open for at least 20 s, so "the answer comes well before the reset ends" is measurable.
+    await sleep(Math.max(0, 20_000 - (Date.now() - holdStart)));
+  });
+  check(`${label}: the held reset ran ${done.end - done.r0} ms (>= 20 s) and completed; every answer above arrived ${done.end - answeredAt} ms before it ended (well before: >= 5 s)`,
+    (done.r as ResetResult).status === "done" && done.end - done.r0 >= 20_000 && done.end - answeredAt >= 5_000, describeError(done.r));
+  const rep = await wait(`${label}: the ledger check`, verifyInventory(prisma, { restaurantId: rid }));
+  check(`${label}: ledger verifies after the held reset; nothing pinned`, rep.problems.length === 0 && (await pinned()) === 0);
+}
+
+async function refusedCore(op: Op, rid: string, precheckMax: number) {
+  const rttMs = await rtt();
+  const trace = newTrace(`w:${op.label}`); // this call's own statements
+  const t0 = Date.now();
+  const code = await wait(`1b ${op.label}: the call to return`, als.run(trace, () => codeOf(op, rid)));
+  const total = Date.now() - t0;
+  await sleep(30);
+  trace.done = true;
+  const locks = trace.stmts.filter((x) => x.lock);
+  const wrote = op.wrote ? await wait(`1b ${op.label}: the wrote-nothing check`, op.wrote()) : false;
+  // Only an op with a pre-check may be refused without reaching the gate, and only with that statement
+  // in its own trace; any row-lock statement means the gate path.
+  if (op.precheck && locks.length === 0) {
+    const seen = trace.stmts.filter((x) => PRECHECK.test(x.sql) && !x.err).length;
+    check(`${op.label}: ${code}; path: PRE-CHECK (${seen} pre-check statement(s) of this call, no row-lock statement); ${within("total", total, precheckMax)}; RTT now ${rttMs} ms; wrote nothing`,
+      code === "DEMO_RESETTING" && seen > 0 && total <= precheckMax && !wrote, `wrote ${wrote}`);
+    return;
+  }
+  const gate = locks[0];
+  const gateMs = Math.round(gate?.ms ?? -1);
+  check(`${op.label}: ${code}; ${op.precheck ? "path: GATE; " : ""}${locks.length} row-lock statement (exactly 1, the gate), SQLSTATE ${gate?.code ?? "none"} (55P03); ${within(`gate (>= ${GATE_MIN_MS})`, gateMs, SLOW_MS)}; ${within("total", total, SLOW_MS)}; RTT now ${rttMs} ms; wrote nothing`,
+    code === "DEMO_RESETTING" && locks.length === 1 && GATE_STMT.test(gate.sql) && gate.code === "55P03" && gateMs >= GATE_MIN_MS && gateMs <= SLOW_MS && total <= SLOW_MS && !wrote, `wrote ${wrote}`);
+}
+
 async function timingSection() {
-  console.log("\n== 1b. Timing against a reset held open (statement-level gate wait)");
+  console.log("\n== 1b. A reset held open: the gate's refusal, checked on lock state and rows written");
+  check(`gate timeouts: lock_timeout ${GATE_LOCK_TIMEOUT_MS} ms and statement_timeout ${GATE_STATEMENT_TIMEOUT_MS} ms (expected 3000 and 3500)`, GATE_LOCK_TIMEOUT_MS === 3_000 && GATE_STATEMENT_TIMEOUT_MS === 3_500);
+  const baseline = await rtt();
+  const max = limits1b(baseline);
+  console.log(`      baseline ${baseline} ms (median of 5 SELECT 1); limits: gate ${GATE_MIN_MS}..${SLOW_MS}, core total ${SLOW_MS}, pre-check total ${max.precheck}, HTTP total ${max.http} ms`);
   const cfg = newConfig();
   const rid = await seed(cfg);
-  const { userId, kitchen } = await staffOf(cfg, rid);
-  const pending = (await pendingOrders(cfg.slug, rid, 2))[0];
-  const ing = (await prisma.ingredient.findFirstOrThrow({ where: { restaurantId: rid, archivedAt: null }, select: { id: true } })).id;
-  const dish = (await prisma.menuItem.findFirstOrThrow({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true } })).id;
-  const table = await prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, number: 2 }, select: { code: true } });
-  const unused = await addIngredient(rid, { name: `Timing ${hex()}`, displayUnit: "G", lowStockThreshold: "" });
+  const dishWithoutOptions = async () => (await wait("1b: a dish", prisma.menuItem.findFirstOrThrow({ where: { restaurantId: rid, optionGroups: { none: {} } }, select: { id: true } }))).id;
+  const tag = hex();
+
+  // Hold 1: an order start, a restock, a new option group.
+  {
+    const { userId, kitchen } = await staffOf(cfg, rid);
+    const pending = (await pendingOrders(cfg.slug, rid, 2))[0];
+    const ing = (await wait("1b: an ingredient", prisma.ingredient.findFirstOrThrow({ where: { restaurantId: rid, archivedAt: null }, select: { id: true } }))).id;
+    const dish = await dishWithoutOptions();
+    const key1 = key();
+    const core: Op[] = [
+      { label: "advanceOrderAs", run: () => advanceOrderAs(kitchen, pending, "PENDING"), wrote: async () => (await prisma.stockMovement.count({ where: { orderId: pending } })) > 0 },
+      { label: "restock", run: () => restock(rid, ing, { quantity: "1", cost: "", note: "", idempotencyKey: key1, userId }), wrote: async () => (await prisma.stockMovement.count({ where: { idempotencyKey: key1 } })) > 0 },
+      { label: "addGroup", run: () => addGroup(rid, dish, { name: `T ${tag}`, required: false, firstChoice: { name: "A", priceDelta: "" } }, DEMO), wrote: async () => (await prisma.optionGroup.count({ where: { name: `T ${tag}` } })) > 0 },
+    ];
+    await hold1b(1, cfg, rid, async () => { for (const op of core) await refusedCore(op, rid, max.precheck); });
+  }
+
+  // Hold 2: new tables, an archive, a customer order, the two HTTP actions, the pg_locks reads.
+  const dish = await dishWithoutOptions();
+  const table = await wait("1b: table 2", prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, number: 2 }, select: { code: true } }));
+  const unused = await wait("1b: the unused ingredient", addIngredient(rid, { name: `Timing ${hex()}`, displayUnit: "G", lowStockThreshold: "" }));
+  const unusedId = (unused as { id?: string }).id ?? "";
   let cookie = "";
   let catAct: { id: string } | undefined;
   let dishRow: { id: string; name: string; categoryId: string } | undefined;
   let dishAct: { id: string } | undefined;
   if (BASE) {
-    cookie = await signIn(BASE, (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp());
-    const acts = renderedActions((await getPage(BASE, `/en/kitchen/${cfg.slug}/menu`, cookie)).html);
+    cookie = await wait("1b: the owner's sign-in", signIn(BASE, (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp()));
+    const acts = renderedActions((await wait("1b: the menu page", getPage(BASE, `/en/kitchen/${cfg.slug}/menu`, cookie))).html);
     catAct = acts.find((x) => x.fields.includes("tr_en") && !x.fields.includes("price"));
     dishAct = acts.find((x) => x.fields.includes("price"));
-    dishRow = await prisma.menuItem.findFirstOrThrow({ where: { restaurantId: rid }, select: { id: true, name: true, categoryId: true } });
+    dishRow = await wait("1b: a dish to edit", prisma.menuItem.findFirstOrThrow({ where: { restaurantId: rid }, select: { id: true, name: true, categoryId: true } }));
   }
-  const tag = hex();
-  const key1 = key();
-  const ordersBefore = await prisma.order.count({ where: { restaurantId: rid } }); // committed snapshot, before the reset
+  const ordersBefore = await wait("1b: the order count", prisma.order.count({ where: { restaurantId: rid } })); // committed snapshot, before the reset
   const core: Op[] = [
-    { label: "advanceOrderAs", run: () => advanceOrderAs(kitchen, pending, "PENDING"), wrote: async () => (await prisma.stockMovement.count({ where: { orderId: pending } })) > 0 },
-    { label: "restock", run: () => restock(rid, ing, { quantity: "1", cost: "", note: "", idempotencyKey: key1, userId }), wrote: async () => (await prisma.stockMovement.count({ where: { idempotencyKey: key1 } })) > 0 },
-    { label: "addGroup", run: () => addGroup(rid, dish, { name: `T ${tag}`, required: false, firstChoice: { name: "A", priceDelta: "" } }, DEMO), wrote: async () => (await prisma.optionGroup.count({ where: { name: `T ${tag}` } })) > 0 },
     { label: "addTables", run: () => addTables(rid, 1, undefined, DEMO), wrote: async () => (await prisma.diningTable.count({ where: { restaurantId: rid } })) !== 8 },
-    { label: "archiveIngredient", run: () => archiveIngredient(rid, (unused as { id?: string }).id ?? "", DEMO), wrote: async () => (await prisma.ingredient.count({ where: { id: (unused as { id?: string }).id ?? "", archivedAt: { not: null } } })) > 0 },
+    { label: "archiveIngredient", run: () => archiveIngredient(rid, unusedId, DEMO), wrote: async () => (await prisma.ingredient.count({ where: { id: unusedId, archivedAt: { not: null } } })) > 0 },
     { label: "placeOrder (customer)", precheck: true, run: () => placeOrder({ slug: cfg.slug, tableCode: table.code, items: [{ id: dish, quantity: 1 }] }), wrote: async () => (await prisma.order.count({ where: { restaurantId: rid } })) !== ordersBefore },
   ];
-  // Hold the reset open (after its delete phase, still holding the Restaurant row FOR UPDATE).
-  let release!: () => void;
-  const released = new Promise<void>((r) => { release = r; });
-  let holding!: () => void;
-  const isHolding = new Promise<void>((r) => { holding = r; });
-  const r0 = Date.now();
-  const reset = resetDemo({ config: cfg, onPhase: async (phase) => { if (phase === "deleted") { holding(); await released; } } }).then((r) => ({ r, end: Date.now() }));
-  await isHolding;
-  const holdStart = Date.now();
-  for (const op of core) {
-    const rttMs = await rtt();
-    timed.length = 0;
-    timing = true;
-    const trace = newTrace(`w:${op.label}`); // this call's own statements
-    const t0 = Date.now();
-    const code = await als.run(trace, () => codeOf(op, rid));
-    const total = Date.now() - t0;
-    timing = false;
-    await new Promise((x) => setTimeout(x, 30));
-    trace.done = true;
-    const gate = timed.find((x) => /FOR KEY SHARE|FOR NO KEY UPDATE/.test(x.sql));
-    const gateMs = Math.round(gate?.ms ?? -1);
-    const wrote = op.wrote ? await op.wrote() : false;
-    // Only an op with a pre-check may be refused without reaching the gate, and only with that statement
-    // in its own trace; any gate statement means the gate path, with the gate's bounds.
-    if (op.precheck && !gate) {
-      const seen = trace.stmts.filter((x) => PRECHECK.test(x.sql) && !x.err).length;
-      check(`${op.label}: ${code}; path: PRE-CHECK (${seen} pre-check statement(s) of this call, no gate statement); total ${total} ms (<= ${precheckBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`,
-        code === "DEMO_RESETTING" && seen > 0 && total <= precheckBound(rttMs) && !wrote, `wrote ${wrote}`);
-    } else {
-      check(`${op.label}: ${code}; ${op.precheck ? "path: GATE; " : ""}gate statement ${gateMs} ms (>= 2900, <= ${GATE_MS + 3 * rttMs}); total ${total} ms (<= ${coreBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`,
-        code === "DEMO_RESETTING" && gateMs >= 2_900 && gateMs <= GATE_MS + 3 * rttMs && total <= coreBound(rttMs) && !wrote, `wrote ${wrote}`);
+  await hold1b(2, cfg, rid, async () => {
+    for (const op of core) await refusedCore(op, rid, max.precheck);
+    if (BASE && catAct && dishAct && dishRow) {
+      const reply = (t: string) => (/"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?");
+      const path = `/en/kitchen/${cfg.slug}/menu`;
+      const http: (Op & { name: string })[] = [
+        { label: "saveCategory create (HTTP)", name: `Http ${tag}`, http: true, run: async () => reply((await callAction({ base: BASE, path, cookie, id: catAct!.id, bound: [cfg.slug, null, null], fields: { name: `Http ${tag}`, tr_en: "", tr_fr: "", tr_ar: "" } })).text), wrote: async () => (await prisma.category.count({ where: { name: `Http ${tag}` } })) > 0 },
+        { label: "saveDish edit (HTTP)", name: "", http: true, run: async () => reply((await callAction({ base: BASE, path, cookie, id: dishAct!.id, bound: [cfg.slug, dishRow!.id, null], fields: { name: dishRow!.name, price: "99", description: "", categoryId: dishRow!.categoryId, isAvailable: "on", recipeNotes: "", tr_name_en: "", tr_name_fr: "", tr_name_ar: "", tr_desc_en: "", tr_desc_fr: "", tr_desc_ar: "" } })).text), wrote: async () => (await prisma.menuItem.count({ where: { id: dishRow!.id, price: 9900 } })) > 0 },
+      ];
+      for (const op of http) {
+        const rttMs = await rtt();
+        const t0 = Date.now();
+        const code = await wait(`1b ${op.label}: the action to answer`, codeOf(op, rid));
+        const total = Date.now() - t0;
+        op.ms = total;
+        const wrote = op.wrote ? await wait(`1b ${op.label}: the wrote-nothing check`, op.wrote()) : false;
+        check(`${op.label}: ${code}; ${within("total", total, max.http)}; RTT now ${rttMs} ms; wrote nothing`, code === "DEMO_RESETTING" && total <= max.http && !wrote, `wrote ${wrote}`);
+      }
     }
-  }
-  if (BASE && catAct && dishAct && dishRow) {
-    const reply = (t: string) => (/"ok":true/.test(t) ? "ok" : /"error":"([A-Z_]+)"/.exec(t)?.[1] ?? "?");
-    const path = `/en/kitchen/${cfg.slug}/menu`;
-    const http: (Op & { name: string })[] = [
-      { label: "saveCategory create (HTTP)", name: `Http ${tag}`, http: true, run: async () => reply((await callAction({ base: BASE, path, cookie, id: catAct!.id, bound: [cfg.slug, null, null], fields: { name: `Http ${tag}`, tr_en: "", tr_fr: "", tr_ar: "" } })).text), wrote: async () => (await prisma.category.count({ where: { name: `Http ${tag}` } })) > 0 },
-      { label: "saveDish edit (HTTP)", name: "", http: true, run: async () => reply((await callAction({ base: BASE, path, cookie, id: dishAct!.id, bound: [cfg.slug, dishRow!.id, null], fields: { name: dishRow!.name, price: "99", description: "", categoryId: dishRow!.categoryId, isAvailable: "on", recipeNotes: "", tr_name_en: "", tr_name_fr: "", tr_name_ar: "", tr_desc_en: "", tr_desc_fr: "", tr_desc_ar: "" } })).text), wrote: async () => (await prisma.menuItem.count({ where: { id: dishRow!.id, price: 9900 } })) > 0 },
-    ];
-    for (const op of http) {
-      const rttMs = await rtt();
-      const t0 = Date.now();
-      const code = await codeOf(op, rid);
-      const total = Date.now() - t0;
-      op.ms = total;
-      const wrote = op.wrote ? await op.wrote() : false;
-      check(`${op.label}: ${code}; total ${total} ms (<= ${httpBound(rttMs)}); RTT ${rttMs} ms; wrote nothing`, code === "DEMO_RESETTING" && total <= httpBound(rttMs) && !wrote, `wrote ${wrote}`);
-    }
-  }
-  // Item 3 (report only): a pg_locks read sees the running reset; its cost (median of 5).
-  const probes: { running: boolean; ms: number }[] = [];
-  for (let i = 0; i < 5; i++) probes.push(await resetRunningProbe(cfg.slug));
-  const probeMs = Math.round(probes.map((p) => p.ms).sort((a, b) => a - b)[2]);
-  const probeRtt = await rtt();
-  check(`item 3 probe: pg_locks (read by the app's role) shows the running reset's advisory lock: ${probes.every((p) => p.running)}; one read costs ${probeMs} ms (median of 5; RTT ${probeRtt} ms)`, probes.every((p) => p.running));
-  // Keep the reset open for at least 20 s in total, so "the answer comes well before the reset ends" is measurable.
-  const answeredAt = Date.now();
-  await new Promise((x) => setTimeout(x, Math.max(0, 20_000 - (Date.now() - holdStart))));
-  release();
-  const { r, end } = await reset;
-  check(`the held reset ran ${end - r0} ms (>= 20 s) and completed; every answer above arrived ${end - answeredAt} ms before it ended (well before: >= 5 s)`,
-    (r as ResetResult).status === "done" && end - r0 >= 20_000 && end - answeredAt >= 5_000);
-  const after = await resetRunningProbe(cfg.slug);
+    // Item 3 (report only): a pg_locks read sees the running reset; its cost (median of 5).
+    const probes: { running: boolean; ms: number }[] = [];
+    for (let i = 0; i < 5; i++) probes.push(await wait("1b: a pg_locks read", resetRunningProbe(cfg.slug)));
+    const probeMs = Math.round(probes.map((p) => p.ms).sort((a, b) => a - b)[2]);
+    const probeRtt = await rtt();
+    check(`item 3 probe: pg_locks (read by the app's role) shows the running reset's advisory lock: ${probes.every((p) => p.running)}; one read costs ${probeMs} ms (median of 5; RTT ${probeRtt} ms)`, probes.every((p) => p.running));
+  });
+  const after = await wait("1b: the pg_locks read after the commit", resetRunningProbe(cfg.slug));
   check(`item 3 probe: after the reset committed, pg_locks shows no reset lock (running ${after.running})`, after.running === false);
-  const rep = await verifyInventory(prisma, { restaurantId: rid });
-  check("...ledger verifies after the held reset; nothing pinned", rep.problems.length === 0 && (await pinned()) === 0);
 }
 
 // ---- (ix) The UNGATED single-statement demo writes (allow-list of test-tx-options 1c) --------------
@@ -747,14 +819,14 @@ type UngatedPath = { label: string; prep: (cfg: ReturnType<typeof newConfig>, ri
 const UNGATED_BATCHES: UngatedPath[][] = [[
   { label: "setAutoHideOutOfStock", prep: async (_c, rid) => () => setAutoHideOutOfStock(rid, true) },
   { label: "updateIngredient", prep: async (_c, rid) => {
-    const ing = await prisma.ingredient.findFirstOrThrow({ where: { restaurantId: rid, archivedAt: null }, select: { id: true, displayUnit: true } });
+    const ing = await wait("(ix) an ingredient", prisma.ingredient.findFirstOrThrow({ where: { restaurantId: rid, archivedAt: null }, select: { id: true, displayUnit: true } }));
     const name = `Renamed ${hex()}`;
     return () => updateIngredient(rid, ing.id, { name, displayUnit: ing.displayUnit, lowStockThreshold: "" });
   } },
   { label: "advanceOrderAs (non-start)", prep: async (cfg, rid) => {
     const { kitchen } = await staffOf(cfg, rid);
     const [id] = await pendingOrders(cfg.slug, rid, 1);
-    const started = await advanceOrderAs(kitchen, id, "PENDING"); // the gated start, before the hold
+    const started = await wait("(ix) the order start before the hold", advanceOrderAs(kitchen, id, "PENDING")); // the gated start, before the hold
     if (!(started as { ok?: boolean }).ok) throw new Error("could not start the order");
     return () => advanceOrderAs(kitchen, id, "PREPARING");
   } },
@@ -785,7 +857,7 @@ const UNGATED_BATCHES: UngatedPath[][] = [[
 ]];
 // The n-th choice recipe line of the demo (created when the seed has fewer).
 async function choiceLine(rid: string, n: number): Promise<string> {
-  const lines = await prisma.choiceRecipeLine.findMany({ where: { optionChoice: { group: { menuItem: { restaurantId: rid } } } }, orderBy: { id: "asc" }, select: { id: true } });
+  const lines = await wait("(ix) choice recipe lines", prisma.choiceRecipeLine.findMany({ where: { optionChoice: { group: { menuItem: { restaurantId: rid } } } }, orderBy: { id: "asc" }, select: { id: true } }));
   if (lines[n]) return lines[n].id;
   const choices = await prisma.optionChoice.findMany({ where: { group: { menuItem: { restaurantId: rid } } }, select: { id: true, recipeLines: { select: { ingredientId: true } } } });
   const ings = await prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true } });
@@ -798,7 +870,6 @@ async function choiceLine(rid: string, n: number): Promise<string> {
 
 async function ungatedSection() {
   console.log("\n== (ix) Ungated single-statement demo writes against a reset held open (>= 20 s)");
-  startStep("(ix) ungated writes");
   const cfg = newConfig();
   const rid = await seed(cfg);
   for (const [bi, batch] of UNGATED_BATCHES.entries()) {
@@ -807,36 +878,34 @@ async function ungatedSection() {
     // Prepare the targets on the current demo (the previous hold's reset replaced every row).
     let ctx = { cookie: "", acts: [] as ReturnType<typeof renderedActions> };
     if (usable.some((p) => p.http)) {
-      await prisma.category.create({ data: { restaurantId: rid, name: `Empty ${hex()}` } });
-      const cookie = await signIn(BASE!, (process.env.BETTER_AUTH_URL ?? BASE!).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp());
-      ctx = { cookie, acts: renderedActions((await getPage(BASE!, `/en/kitchen/${cfg.slug}/menu`, cookie)).html) };
+      await wait("(ix) the empty category", prisma.category.create({ data: { restaurantId: rid, name: `Empty ${hex()}` } }));
+      const cookie = await wait("(ix) the owner's sign-in", signIn(BASE!, (process.env.BETTER_AUTH_URL ?? BASE!).replace(/\/+$/, ""), cfg.emails.owner, demoPassword(), nextIp()));
+      ctx = { cookie, acts: renderedActions((await wait("(ix) the menu page", getPage(BASE!, `/en/kitchen/${cfg.slug}/menu`, cookie))).html) };
     }
     const runs: { p: UngatedPath; run: () => Promise<unknown> }[] = [];
-    for (const p of usable) runs.push({ p, run: await p.prep(cfg, rid, ctx) });
+    for (const p of usable) runs.push({ p, run: await wait(`(ix) preparing ${p.label}`, p.prep(cfg, rid, ctx)) });
 
-    let release!: () => void;
-    const released = new Promise<void>((x) => { release = x; });
-    let holding!: () => void;
-    const isHolding = new Promise<void>((x) => { holding = x; });
-    const reset = resetDemo({ config: cfg, onPhase: async (phase) => { if (phase === "deleted") { holding(); await released; } } })
-      .then((r) => ({ r: r as unknown }), (e) => { noteEnvironment(e); return { r: e as unknown }; });
-    await isHolding;
-    const holdStart = Date.now();
-    logged.length = 0;
-    const pending = runs.map(({ p, run }) => {
-      const t0 = Date.now();
-      if (p.http) return run().then((code) => ({ p, code: String(code), t0, t1: Date.now(), tr: undefined as Trace | undefined }), (e) => ({ p, code: `threw ${describeError(e)}`, t0, t1: Date.now(), tr: undefined as Trace | undefined }));
-      const tr = newTrace();
-      return als.run(tr, () => codeOf({ label: p.label, run }, rid)).then((code) => { tr.done = true; return { p, code, t0, t1: Date.now(), tr: tr as Trace | undefined }; });
+    type Out = { p: UngatedPath; code: string; t0: number; t1: number; tr: Trace | undefined };
+    let pending: Promise<Out>[] = [];
+    let holdStart = 0;
+    let releaseAt = 0;
+    const { r } = await whileHeld(`(ix) hold ${bi + 1}`, cfg, async (hold) => {
+      holdStart = hold.holdStart;
+      logged.length = 0;
+      pending = runs.map(({ p, run }) => {
+        const t0 = Date.now();
+        if (p.http) return run().then((code) => ({ p, code: String(code), t0, t1: Date.now(), tr: undefined as Trace | undefined }), (e) => ({ p, code: `threw ${describeError(e)}`, t0, t1: Date.now(), tr: undefined as Trace | undefined }));
+        const tr = newTrace();
+        return als.run(tr, () => codeOf({ label: p.label, run }, rid)).then((code) => { tr.done = true; return { p, code, t0, t1: Date.now(), tr: tr as Trace | undefined }; });
+      });
+      await sleep(Math.max(0, 20_000 - (Date.now() - holdStart)));
+      commitSentAt = 0;
+      watchCommit = true;
+      releaseAt = Date.now();
+      hold.release();
     });
-    await new Promise((x) => setTimeout(x, Math.max(0, 20_000 - (Date.now() - holdStart))));
-    commitSentAt = 0;
-    watchCommit = true;
-    const releaseAt = Date.now();
-    release();
-    const { r } = await reset;
     watchCommit = false;
-    const outs = await Promise.all(pending);
+    const outs = await wait(`(ix) hold ${bi + 1}: the held writes to finish after the reset`, Promise.all(pending));
     const heldMs = releaseAt - holdStart;
     check(`(ix) hold ${bi + 1}: the reset was held ${heldMs} ms (>= 20 s) and committed (COMMIT sent ${commitSentAt ? commitSentAt - releaseAt : "?"} ms after the release)`, (r as ResetResult).status === "done" && heldMs >= 20_000 && commitSentAt > 0, describeError(r));
     const LOCKISH = /^BEGIN|FOR\s+(UPDATE|NO KEY UPDATE|SHARE|KEY SHARE)|advisory/i;
@@ -870,9 +939,9 @@ async function ungatedSection() {
       const lockish = serverRows.filter((x) => x.w <= Math.max(...outs.map((o) => o.t1)) + 50 && LOCKISH.test(x.sql));
       check(`(ix) hold ${bi + 1}: the server issued no BEGIN / FOR ... / advisory statement during the hold (the HTTP paths take no other lock)`, lockish.length === 0, lockish.map((x) => x.sql).join(" | "));
     }
-    await new Promise((x) => setTimeout(x, 300));
+    await sleep(300);
     const dl = logged.filter((l) => /40P01|P2034/.test(l));
-    const rep = await verifyInventory(prisma, { restaurantId: rid });
+    const rep = await wait(`(ix) hold ${bi + 1}: the ledger check`, verifyInventory(prisma, { restaurantId: rid }));
     const coreOuts = outs.filter((o) => o.tr); // the cores bypass the hook: no gate, so never DEMO_RESETTING
     check(`(ix) hold ${bi + 1}: deadlocks ${dl.length}; the core-level ungated writes never DEMO_RESETTING (${coreOuts.filter((o) => o.code === "DEMO_RESETTING").length}); ledger ${rep.problems.length === 0 ? "ok" : "BAD"}; pinned afterwards ${await pinned()}`,
       dl.length === 0 && coreOuts.every((o) => o.code !== "DEMO_RESETTING") && rep.problems.length === 0 && (await pinned()) === 0, dl.join(" | "));
@@ -901,28 +970,63 @@ async function resetRunningProbe(slug: string): Promise<{ running: boolean; ms: 
 // the read never takes the lock, so it can neither block nor be blocked by pg_try_advisory_xact_lock.
 async function probeSection() {
   console.log("\n== Item 3 probe: pg_locks read in a tight loop while 5 resets start and finish (report only)");
-  startStep("item 3 probe");
   const cfg = newConfig();
   await seed(cfg);
   let stop = false;
   const reads: { running: boolean; ms: number }[] = [];
-  const loop = (async () => { while (!stop) reads.push(await resetRunningProbe(cfg.slug)); })();
+  const loop = (async () => { while (!stop) reads.push(await wait("the probe loop's pg_locks read", resetRunningProbe(cfg.slug))); })();
+  loop.catch(() => {}); // awaited below
   const statuses: string[] = [];
   const durations: number[] = [];
-  for (let i = 0; i < 5; i++) {
-    const t = Date.now();
-    const r = await resetDemo({ config: cfg });
-    statuses.push(r.status);
-    durations.push(Date.now() - t);
-    await new Promise((x) => setTimeout(x, 300));
+  try {
+    for (let i = 0; i < 5; i++) {
+      const t = Date.now();
+      const r = await wait(`item 3 probe: reset ${i + 1} of 5`, resetDemo({ config: cfg }));
+      statuses.push(r.status);
+      durations.push(Date.now() - t);
+      await sleep(300);
+    }
+  } finally {
+    stop = true;
   }
-  stop = true;
   await loop;
   const ms = reads.map((x) => x.ms).sort((a, b) => a - b);
   const q = (p: number) => Math.round(ms[Math.min(ms.length - 1, Math.floor(p * ms.length))]);
   const seen = reads.filter((x) => x.running).length;
   check(`item 3 probe: ${reads.length} reads during 5 resets (${durations.map((d) => `${d} ms`).join(", ")}): ${seen} saw the reset running, ${reads.length - seen} did not; read cost median ${q(0.5)} ms, p95 ${q(0.95)} ms, max ${q(1)} ms; every reset acquired its lock: ${statuses.join("/")}`,
     statuses.every((s) => s === "done") && seen > 0 && reads.length - seen > 0);
+}
+
+// Each section deletes its own demo and users, also when it fails; a failure stops the suite after that
+// cleanup. A process killed from outside (verify's step timeout) runs no `finally`: then at most the current
+// section's demo remains (scripts/find-test-leftovers.ts).
+const ABORTED = Symbol("section failed");
+async function cleanUp(name: string, own: string[], emails: string[]) {
+  const where = { slug: { in: own } };
+  const ids = (await wait(`${name}: the cleanup lookup`, prisma.restaurant.findMany({ where, select: { id: true } }))).map((x) => x.id);
+  await wait(`${name}: the cleanup`, purgeTestData(prisma, { restaurantIds: ids, userEmails: emails }));
+  return ids.length;
+}
+async function section(name: string, body: () => Promise<void>) {
+  startStep(name);
+  const from = { slugs: slugs.length, emails: userEmails.length };
+  try {
+    await body();
+  } catch (error) {
+    if (reportSuiteError(error)) failures++;
+    throw ABORTED;
+  } finally {
+    const own = slugs.slice(from.slugs);
+    if (own.length) {
+      try {
+        const n = await cleanUp(name, own, userEmails.slice(from.emails));
+        console.log(`      cleanup of ${name}: ${n} restaurant(s) deleted, zero rows left`);
+      } catch (error) {
+        failures++;
+        reportFailure(`cleanup error (${name})`, error);
+      }
+    }
+  }
 }
 
 async function main() {
@@ -935,38 +1039,40 @@ async function main() {
   const ri = process.argv.indexOf("--rounds");
   const rounds = ri > 0 ? Number(process.argv[ri + 1]) : Number(process.env.RC_ROUNDS ?? 3);
   try {
-    if (!only) await retryTests();
-    if (!only || only.includes("(1b)")) await timingSection();
+    if (!only) await section("0. deadlock retry", retryTests);
+    if (!only || only.includes("(1b)")) await section("1b. held reset", timingSection);
     console.log(`\n== 1. A reset against each family of demo writes, ${rounds} rounds each${only ? ` (only ${only.join(" ")})` : ""}`);
     for (const [family, build] of Object.entries(FAMILIES)) {
       if (only && !only.some((p) => family.startsWith(`${p} `))) continue;
       if (family.startsWith("(v)") && !BASE) console.log(`(${family}: HTTP part skipped without BASE_URL; core reorders still run)`);
-      startStep(family);
-      const cfg = newConfig();
-      const rid = await seed(cfg);
-      // 1c: the read-only lock sampler runs during round 1 of (vi) and (vii) (the ungated waits: since the
-      // caps commit only (vii) has ungated writes; addTable is a capped, gated create).
-      const sampled = family.startsWith("(vi)") || family.startsWith("(vii)");
-      for (let n = 1; n <= rounds; n++) {
-        let sampler: LockSampler | undefined;
-        if (sampled && n === 1) { sampler = new LockSampler(); await sampler.open(); }
-        try { await overlapRound(family, n, cfg, rid, build, sampler); } finally { await sampler?.close(); }
-      }
+      await section(family, async () => {
+        const cfg = newConfig();
+        const rid = await seed(cfg);
+        // 1c: the read-only lock sampler runs during round 1 of (vi) and (vii) (the ungated waits: since the
+        // caps commit only (vii) has ungated writes; addTable is a capped, gated create).
+        const sampled = family.startsWith("(vi)") || family.startsWith("(vii)");
+        for (let n = 1; n <= rounds; n++) {
+          let sampler: LockSampler | undefined;
+          if (sampled && n === 1) { sampler = new LockSampler(); await sampler.open(); }
+          try { await overlapRound(family, n, cfg, rid, build, sampler); } finally { await sampler?.close().catch((e) => reportFailure("lock sampler close", e)); }
+        }
+      });
     }
-    if (!only || only.includes("(ix)")) await ungatedSection();
-    if (!only || only.includes("(probe)")) await probeSection();
+    if (!only || only.includes("(ix)")) await section("(ix) ungated writes", ungatedSection);
+    if (!only || only.includes("(probe)")) await section("item 3 probe", probeSection);
     // RC_TRIAL_A=<n>: trial A n times also with a family filter (default: 5 times in the full run only).
     const trialRuns = process.env.RC_TRIAL_A ? Number(process.env.RC_TRIAL_A) : only ? 0 : 5;
     if (trialRuns > 0) {
       console.log(`\n== 2. Trial A again (a reset started 150 ms after 10 order starts), ${trialRuns} times`);
-      startStep("trial A");
-      const cfg = newConfig();
-      const rid = await seed(cfg);
-      let total = 0;
-      // Trial A keeps its original timing (the reset 150 ms AFTER the order starts: the shape that
-      // deadlocked 3 of 3 before the gate); it is not an overlap round, so no overlap minimum.
-      for (let n = 1; n <= trialRuns; n++) total += (await round("trial A", n, cfg, rid, await FAMILIES["(i) order starts"](cfg, rid), -150)).deadlocks;
-      check(`trial A, ${trialRuns} runs: ${total} deadlocks in total (it deadlocked 3 of 3 before the gate)`, total === 0);
+      await section("trial A", async () => {
+        const cfg = newConfig();
+        const rid = await seed(cfg);
+        let total = 0;
+        // Trial A keeps its original timing (the reset 150 ms AFTER the order starts: the shape that
+        // deadlocked 3 of 3 before the gate); it is not an overlap round, so no overlap minimum.
+        for (let n = 1; n <= trialRuns; n++) total += (await round("trial A", n, cfg, rid, await FAMILIES["(i) order starts"](cfg, rid), -150)).deadlocks;
+        check(`trial A, ${trialRuns} runs: ${total} deadlocks in total (it deadlocked 3 of 3 before the gate)`, total === 0);
+      });
     }
     // The connection-wait versus lock-wait split of every round, for the report (median RTT over the rounds).
     const rtts = roundLog.map((x) => x.rtt).sort((a, b) => a - b);
@@ -974,17 +1080,22 @@ async function main() {
     console.log(`== Downgraded rounds (failed only on timing (b)/(e), accounting held): ${downgrades.length ? `\n  ${downgrades.join("\n  ")}` : "none"}`);
     console.log(`== Accounting defects (c)/(d): ${accountingDefects.length ? `\n  ${accountingDefects.join("\n  ")}` : "none"}`);
   } catch (error) {
-    if (reportSuiteError(error)) failures++;
+    if (error === ABORTED) console.log("(the remaining sections were skipped)");
+    else if (reportSuiteError(error)) failures++;
   } finally {
+    // A last sweep over everything this run created (each section already deleted its own).
     try {
-      await purgeTestData(prisma, { restaurantIds, userEmails });
-      const left = { restaurants: await prisma.restaurant.count({ where: { id: { in: restaurantIds } } }), users: await prisma.user.count({ where: { email: { in: userEmails } } }) };
+      await cleanUp("final sweep", slugs, userEmails);
+      const left = {
+        restaurants: await wait("the final restaurant count", prisma.restaurant.count({ where: { slug: { in: slugs } } })),
+        users: await wait("the final user count", prisma.user.count({ where: { email: { in: userEmails } } })),
+      };
       check(`cleanup: zero rows left ${JSON.stringify(left)}`, left.restaurants === 0 && left.users === 0);
     } catch (error) {
       failures++;
       reportFailure("cleanup error", error);
     }
-    await prisma.$disconnect();
+    await wait("the database disconnect", prisma.$disconnect()).catch((error) => { failures++; reportFailure("disconnect error", error); });
   }
   console.log(`\n${checks - failures} of ${checks} checks passed.`);
   const code = suiteExitCode(failures);
