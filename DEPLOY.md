@@ -47,7 +47,7 @@ $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**C1. Rehearsal on a local copy** (section R). *Does:* runs the whole production sequence on a local copy of production and records timings. *Who:* command, on your machine. *Verify:* every rehearsal step passes, the timings table is filled, the failure drill is done. *Undo:* nothing to undo; production was only read (one dump). **Gate: do not go on until this is done.** Status 2 Dec 2026: the sequence is rehearsed (section R4); the failure drill (R5) is NOT done yet.
+**C1. Rehearsal on a local copy** (section R). *Does:* runs the whole production sequence on a local copy of production and records timings. *Who:* command, on your machine. *Verify:* every rehearsal step passes, the timings table is filled, the failure drill is done. *Undo:* nothing to undo; production was only read (one dump). **Gate: do not go on until this is done.** Status 2 Dec 2026: done (sequence R4, failure drill R5, old code on the new schema R7).
 
 **C2. Pre-flight and secret scan** (section 1). *Does:* proves the code is sound and the history, which this push publishes in full, holds no secrets. *Who:* command. *Verify:* everything exits 0; the scan prints nothing except the documented placeholders. *Undo:* nothing changes.
 
@@ -59,7 +59,7 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **C6. Deploy only `main` (a code change, its own commit, made BEFORE the push).** *Does:* stops pushes of other branches from building (they would fail: Preview has no variables, on purpose). *Who:* command, with your OK. *Do:* add `"git": { "deploymentEnabled": { "*": false, "main": true } }` to `vercel.json` (section 7 step 4) and commit it alone. *Verify:* `git diff` shows only that block and the file is valid JSON. *Undo:* revert the commit before pushing. This exact combination is inferred from Vercel's docs **[Unverified]**; if it is wrong, `main` would not build either, which shows at C11.
 
-**C7. Apply the migrations. POINT OF NO RETURN for the database.** *Does:* creates the new tables and columns and replaces the realtime trigger function on production. *Who:* command. *Do:* PRE with `npx prisma migrate deploy`, then `npx prisma migrate status`. *Verify:* "Database schema is up to date!". *Undo:* restore the C4 dump (this loses everything written since), or write a new migration that reverses the change; Prisma has no "down". If a migration fails midway, do not retry blindly: follow section R5 (what it leaves behind, `prisma migrate resolve`). The old code keeps running against the new schema because the migrations are additive (section 4 text; to be shown by the rehearsal).
+**C7. Apply the migrations. POINT OF NO RETURN for the database.** *Does:* creates the new tables and columns and replaces the realtime trigger function on production. *Who:* command. *Do:* PRE with `npx prisma migrate deploy`, then `npx prisma migrate status`. *Verify:* "Database schema is up to date!". *Undo:* restore the C4 dump (this loses everything written since), or write a new migration that reverses the change; Prisma has no "down". **A migration is NOT atomic:** if one fails midway, its earlier statements stay. Do not retry; follow "Deploy-day recovery" in section R5. The old code runs on the fully migrated schema (rehearsed for menu, order, sign-in and board: section R7).
 
 **C8. Database checks.** *Does:* confirms RLS, grants, constraints and the trigger. *Who:* you, Supabase SQL Editor. *Do:* section 5 (items 1 to 4 and 7 to 13; items 5 and 6 are dashboard checks). *Verify:* every query returns what its text says. *Undo:* the queries are read-only; item 1 (`ENABLE ROW LEVEL SECURITY` on `_prisma_migrations`) is undone with `DISABLE ROW LEVEL SECURITY`, which you should not need.
 
@@ -67,7 +67,7 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **C10. Demo seed.** *Does:* creates "Café Atlas" and its three public demo accounts. *Who:* command. *Do:* the block in section 4 (`npm run demo:seed -- --dry-run`, `npm run demo:seed`, `npm run check:demo`, `npm run check:inventory`), with the `DEMO_PASSWORD` of C5. *Verify:* both checks pass. *Undo:* no script exists; it touches only the `demo` slug and the daily reset rebuilds it. Until C11 the old code is still live and does not restrict the demo accounts; their password is known to nobody else, so this window is accepted.
 
-**C11. Push (only on your explicit go).** *Does:* sends the 48 commits to GitHub; Vercel builds and promotes `main`. *Who:* command. *Do:* `git push origin main`. *Verify:* a build starts (if none starts, the C6 inference is wrong: revert C6 or use the Ignored Build Step alternative of section 7 step 4); the build log shows no missing-variable error and Node 24.x; the deployment is READY and assigned to `kadence-sandy.vercel.app`; Settings → Functions shows **Dublin (`dub1`)**; Settings → Cron Jobs lists `/api/keep-alive` and `/api/demo-reset`. *Undo:* Vercel → Deployments → Instant Rollback to the deployment written down in C3 (code only; Hobby can go back only to the immediately previous deployment; afterwards re-enable automatic promotion). The database is not rolled back.
+**C11. Push (only on your explicit go).** *Does:* sends the 48 commits to GitHub; Vercel builds and promotes `main`. *Who:* command. *Do:* `git push origin main`. *Verify:* a build starts (if none starts, the C6 inference is wrong: revert C6 or use the Ignored Build Step alternative of section 7 step 4); the build log shows no missing-variable error and Node 24.x; the deployment is READY and assigned to `kadence-sandy.vercel.app`; Settings → Functions shows **Dublin (`dub1`)**; Settings → Cron Jobs lists `/api/keep-alive` and `/api/demo-reset`. *Undo:* Vercel → Deployments → Instant Rollback to the deployment written down in C3 (code only; Hobby can go back only to the immediately previous deployment; afterwards re-enable automatic promotion). The database is not rolled back. Read section R7 first (what was tested; delete demo sessions if C10 has run).
 
 **C12. Deployment protection** (section 8c). *Does:* makes sure visitors get the site, not a Vercel login. *Who:* you. *Verify:* a private window on `https://kadence-sandy.vercel.app/en` shows the site. *Undo:* put the setting back.
 
@@ -81,13 +81,13 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **Riskiest step: C7, `migrate deploy` on production.** It cannot be undone except from the dump, and it runs from a home connection that is sometimes unstable. The rehearsal (timings, failure drill) exists to shrink that risk. The next riskiest is the first live demo reset and pool behavior on Vercel, never measured there (section 9 step 7).
 
-**Still [Unverified] when this was written:** that Prisma 7.10.1 runs each migration as one transaction (section R6); the failure drill and recovery (section R5); `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
+**Still [Unverified] when this was written:** recovery from a failed migration other than the two drilled ones, and restoring the dump into Supabase (section R5); `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
 
 ---
 
 ## R. Rehearsal on a local copy (before the real deploy)
 
-**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 2 Dec 2026:** R2, R3 and R4 have been run and work (timings in R4). R5 (failure drill) has not been run.
+**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 2 Dec 2026:** R2 to R5 and R7 have been run (timings in R4). **Migrations are not atomic** (R5, R6).
 
 **R0. Prerequisites** (to settle in the setup task):
 - A local PostgreSQL of the **same major version as production**: **17**. Production runs 17.12 (owner, 1 Dec 2026), the dev Supabase project 17.11, the local server 17.12 on x86_64-windows (service `postgresql-x64-17`, port 5432) **[Verified]**. A PostgreSQL 18 is installed too (service stopped), and its tools are the ones on PATH: **always call the 17 tools by full path**: `C:\Program Files\PostgreSQL\17\bin\psql.exe`, `pg_dump.exe`, `pg_restore.exe`. `scripts\localdb\setup.ps1` does, and `scripts\with-localdb.ts` puts the 17 folder first on PATH for its command.
@@ -127,7 +127,7 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 | build | `npm run build` | OK | 65.1 |
 | smoke | `npx tsx scripts/with-server.ts scripts/smoke.ts` with `SLUG` and `TABLE_CODE` of the demo | 21 PASS, 0 FAIL, 1 SKIP (recipe leak probe: no `RECIPE_PROBE`) | 7.2 |
 
-Local timings are a floor: production adds network latency (about 90 to 100 ms per round trip from the home connection **[Verified]**), and the demo seed took about 25 s from home. A server build under the wrapper inlines dummy `NEXT_PUBLIC_*` values: rebuild before any later run against Supabase. Not rehearsed: the failure drill (R5), and the OLD code running against the new schema.
+Local timings are a floor: production adds network latency (about 90 to 100 ms per round trip from the home connection **[Verified]**), and the demo seed took about 25 s from home. A server build under the wrapper inlines dummy `NEXT_PUBLIC_*` values: rebuild before any later run against Supabase. The failure drill is R5 and the OLD code on the new schema is R7.
 
 **Notes from the rehearsal**
 1. **Production's default privileges already grant `anon` and `authenticated` nothing** (read from the dump and the unmigrated copy): `postgres`'s default privileges in `public` name neither role, no public table is granted to them, and `anon`, `authenticated` and `service_role` cannot execute `notify_orders_changed()`. So `revoke_order_ping_execute` and `revoke_default_function_sequence_privileges` should find nothing to remove on production. (`supabase_admin`'s own default privileges do name them; they concern only objects `supabase_admin` creates.)
@@ -136,13 +136,50 @@ Local timings are a floor: production adds network latency (about 90 to 100 ms p
 4. **Section 5 item 13 on the copy** returned its two rows with only `postgres=…`: no `service_role=` entry, unlike the "expected" text (taken from the dev project). Production's function and sequence defaults had none before the migrations either. The conditions that matter (two rows, no `anon=` or `authenticated=`) were met.
 5. **First attempt, same day:** the restore applied `setup.sql` with Supabase-style default privileges, which `pg_restore` never revokes, so items 2, 8 and 12 showed grants that production does not have. Fixed: the restore now applies roles and the `realtime.send` stub only, and the default privileges live in `setup-default-privileges.sql`, for `kadence_test` only.
 
-**R5. Failure drill, on a second restore.** Make one pending migration fail on purpose (for example create, by hand, an object that it creates), run `npx prisma migrate deploy`, and write down: which migration failed, which earlier ones stayed applied, what the failed one left behind (tables, columns, enum value), and what `_prisma_migrations` says about it. Then recover with the documented path **[Unverified for 7.10.1; confirm in `npx prisma migrate resolve --help` and the Prisma docs]**: remove the cause, `npx prisma migrate resolve --rolled-back <migration name>`, then `npx prisma migrate deploy` again; and `--applied <name>` only when you completed that migration by hand. Also restore the dump once into a new empty database, to prove the backup works. Replace this paragraph with what the drill showed.
+**R5. Failure drill (run 2 Dec 2026, on a fresh restore).** Before `migrate deploy`, a table `ChoiceRecipeLine` was created by hand, so the FOURTH statement of `20261125192932_add_recipes` had to fail.
+- **Result:** `add_inventory_ledger` and `add_dish_options` applied; `add_recipes` failed (`P3018`, database code `42P07`, `relation "ChoiceRecipeLine" already exists`); the six later migrations stayed pending; running `migrate deploy` again was refused (`P3009`).
+- **The failed migration was NOT atomic.** Left behind: the enum value `CONSUMPTION`, the column `Restaurant.autoHideOutOfStock` and the table `RecipeLine` (everything before the failing statement; nothing after it). Its `_prisma_migrations` row had `finished_at` NULL, `rolled_back_at` NULL, `applied_steps_count` **0** (do not trust that number) and the error in `logs`.
+- **Second check, no enum involved:** a table `StockMovement` created by hand made `add_inventory_ledger` fail; its enum type `StockMovementType` and table `Ingredient` stayed. So treat EVERY migration as non-atomic.
+- **Recovery that worked** (below): undo by hand, `resolve --rolled-back`, `migrate deploy` (all applied), `migrate status` "up to date", `check:inventory` PASS, `prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma` "No difference detected", section 5 queries as in R4.
 
-**R6. Are the migrations transactional? (read on 1 Dec 2026)**
-- **[Verified by reading the SQL]** None of the 10 migrations contains `BEGIN`, `COMMIT` or `START TRANSACTION` as transaction control. The `BEGIN` keywords in `order_ping_skip_flag`, `revoke_order_ping_execute` and `revoke_default_function_sequence_privileges` are PL/pgSQL block delimiters inside a function body or a `DO` block. None uses `CREATE INDEX CONCURRENTLY` or `VACUUM`, which cannot run inside a transaction.
-- **[Unverified]** Prisma sends a migration file as one multi-statement call, so on PostgreSQL each file should commit completely or roll back completely, and a failure should leave the earlier migrations applied, the failing one absent, and its `_prisma_migrations` row marked as failed (no `finished_at`), which makes later `migrate deploy` runs refuse until it is resolved. R5 must confirm this on 7.10.1 before C7.
-- The only statement with a transaction condition is `ALTER TYPE "StockMovementType" ADD VALUE 'CONSUMPTION'` in `add_recipes` (allowed inside a transaction on PostgreSQL 12+, and the migration never uses the value). C3 checks the version.
-- All 10 applied cleanly to the dev Supabase project, the same platform (`migrate status` up to date **[Verified]**, HANDOFF). A dropped connection mid-run is the realistic failure; the server then rolls the open transaction back when the session ends **[Unverified]**.
+**Deploy-day recovery, if `migrate deploy` fails in C7**
+1. **Stop.** Do not run `deploy` again, do not push. Write down the migration name, database error code and message from the `P3018` output. A dropped connection counts as a failure too: run `migrate status` (PRE) to find where it stopped.
+2. **Find what was applied.** Open that migration's `migration.sql` and check each statement's object in the Supabase SQL Editor, in order, until the first one that is missing: tables `SELECT to_regclass('public."Name"');`, columns in `information_schema.columns`, constraints in `pg_constraint`, indexes `to_regclass('public."Name"')`, enum values `SELECT enum_range(NULL::"TypeName");`.
+3. **Undo exactly those, in reverse order, in one transaction** (`BEGIN; ... COMMIT;`). Drop only what THIS migration created, after checking that a table to be dropped is empty. Never edit a migration file. Postgres cannot drop an enum value: rebuild the type. The SQL that worked for the drill's `add_recipes` case (without the drill's own injected table):
+   ```sql
+   BEGIN;
+   DROP TABLE "RecipeLine";
+   ALTER TABLE "Restaurant" DROP COLUMN "autoHideOutOfStock";
+   ALTER TYPE "StockMovementType" RENAME TO "StockMovementType_failed";
+   CREATE TYPE "StockMovementType" AS ENUM ('RESTOCK', 'WASTE', 'STOCKTAKE');
+   ALTER TABLE "StockMovement" ALTER COLUMN "type" TYPE "StockMovementType" USING "type"::text::"StockMovementType";
+   DROP TYPE "StockMovementType_failed";
+   COMMIT;
+   ```
+4. **Remove the cause** (whatever the error names).
+5. With PRE: `npx prisma migrate resolve --rolled-back <migration name>`, then `npx prisma migrate deploy`, then `npx prisma migrate status` ("up to date").
+6. `npm run check:inventory` and the section 5 queries (section 9 step 2b pattern).
+- If you cannot work out a safe undo, stop there: the old site's code ignores the new objects (inference for a PARTIAL state; R7 tested the complete one), so there is time to prepare it. Restoring the C4 dump into Supabase and `resolve --applied` after finishing a migration by hand were NOT rehearsed.
+- Only the two cases above were drilled. Undo SQL for the other migrations has not been written. `CREATE OR REPLACE FUNCTION` and `REVOKE` statements can be run again, so the function and privilege migrations should need no undo (inference).
+
+**R6. Are the migrations transactional? NO (shown by R5, Prisma 7.10.1).** None of the 10 migrations contains `BEGIN`, `COMMIT` or `START TRANSACTION` as transaction control, and Prisma did not wrap the two drilled ones in a transaction: statements before the failing one stayed committed. The earlier assumption that each file commits or rolls back as a whole was wrong. All 10 applied cleanly on the dev project and on the copy of production.
+
+**R7. The old code on the new schema, and Instant Rollback (run 2 Dec 2026).** Fresh restore, `migrate deploy`, then `origin/main` (`d7697ef`) built in a git worktree outside the repository (`npm ci` with its own lockfile) and started on port 3100 through `with-localdb.ts --target rehearsal`; driven in headless Edge, with a throwaway KITCHEN account.
+
+| Path | Result |
+|---|---|
+| Public menu page by table code | OK |
+| QR order | accepted |
+| Staff sign-in | OK |
+| Orders dashboard, advance one order | OK, moved to the next column |
+
+No server errors. The only browser errors were the refused WebSocket to the dummy local Supabase address (Realtime was therefore NOT tested; neither was the real `realtime.send`).
+
+**Is Instant Rollback safe after C7?** For those four paths, **yes** (locally, not on Vercel). Conditions and limits:
+- **It must still target the 24 Nov deployment.** Hobby can only go back to the immediately previous deployment: a second deploy of the new code (for example after changing a variable) removes the old code as a target.
+- **After C10 (demo seeded)** the old code knows nothing about demo restrictions, and demo sessions issued by the new code stay valid in the database, with the owner's full rights over the demo restaurant. After a rollback, delete them (not rehearsed): `DELETE FROM "session" WHERE "userId" IN (SELECT id FROM "user" WHERE email LIKE '%@demo.invalid');`
+- **Data written by the new code** (dish options, line notes, stock) is ignored by the old code: an order with options would show without them (inference, not tested).
+- **Not tested:** the owner pages (menu editor, tables, team), invitations, sign-out, keep-alive, the demo restaurant under old code, and what Vercel does with the cron jobs on a rollback.
 
 ---
 
@@ -313,7 +350,7 @@ SELECT current_setting('server_version') AS version,
 
 The second column must be `true` (dev runs 17.11).
 
-**Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later. What a half-applied migration leaves behind and how to recover (`prisma migrate resolve`) is section R5/R6; it was not yet rehearsed when this was written.
+**Rollback, honestly.** Prisma migrations are **forward-only**: there is no "down" command. If a migration is wrong, the fix is a **new** migration that undoes it, or restoring the backup (which loses everything written since). A Vercel rollback (section 10) only rolls back **code**, never the database. That is why schema changes should be backwards-compatible: add first, remove later. A failed migration leaves its earlier statements behind (not atomic); the rehearsed recovery with `prisma migrate resolve` is in section R5.
 
 ---
 
