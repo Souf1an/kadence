@@ -5,14 +5,21 @@
 #   Local rehearsal on kadence_rehearsal (connection from .env.localdb.rehearsal):
 #     powershell -ExecutionPolicy Bypass -File scripts\localdb\fallback-restore.ps1 -Dump <file> -Rehearsal [-Yes]
 #
+#   TEST on the DEV Supabase project (wipes dev's public schema and restores a dev dump):
+#     powershell -ExecutionPolicy Bypass -File scripts\localdb\fallback-restore.ps1 -Dump <dev-public-*.dump> -DevTest [-Yes]
+# -DevTest reads DIRECT_URL from .env (no prompt) and runs ONLY if DIRECT_URL, DATABASE_URL and
+# NEXT_PUBLIC_SUPABASE_URL in .env all name the same project (a .env holding one production value is refused),
+# and only with a file named dev-public-*.dump.
+#
 # Production mode prompts for the SESSION pooler URL (hidden; port 5432, never 6543 or the direct host), refuses
 # the DEV project (ref read from .env), prints the MASKED ref and how many migrations the target has applied, and
 # writes only after you type "yes". -Yes is refused there. -Dump is required: no "newest file" default.
 # Restored from the archive: everything EXCEPT the schema itself, the schema's comment and ACL (the schema is
 # kept) and supabase_admin's default privileges (they survive the drops, and postgres cannot set them on
 # Supabase). The generated SQL holds password hashes and session tokens: it is a temp file, deleted at the end.
-# Rehearsed locally only (as a superuser). NOT rehearsed on Supabase.
-param([Parameter(Mandatory = $true)][string]$Dump, [switch]$Rehearsal, [switch]$Yes)
+# Rehearsed locally and on Supabase DEV (2 Dec 2026), never on production. It locks every table until it commits
+# (about a minute on dev from home): for a real emergency only.
+param([Parameter(Mandatory = $true)][string]$Dump, [switch]$Rehearsal, [switch]$DevTest, [switch]$Yes)
 
 $ErrorActionPreference = "Stop"
 $Bin = "C:\Program Files\PostgreSQL\17\bin"
@@ -25,7 +32,9 @@ if (-not (Test-Path $Dump)) { throw "dump not found: $Dump" }
 $Dump = (Resolve-Path $Dump).Path
 if ($Dump -match '\s') { throw "the dump path must not contain spaces: $Dump" }
 if ($EmptySql -match '\s') { throw "the repository path must not contain spaces" }
-if ($Yes -and -not $Rehearsal) { throw "-Yes is for -Rehearsal only: production always asks" }
+if ($Rehearsal -and $DevTest) { throw "choose -Rehearsal or -DevTest, not both" }
+if ($Yes -and -not ($Rehearsal -or $DevTest)) { throw "-Yes is for -Rehearsal and -DevTest only: production always asks" }
+if ($DevTest -and (Split-Path $Dump -Leaf) -notlike "dev-public-*.dump") { throw "-DevTest restores only a dev-public-*.dump" }
 
 function Invoke-Native {
   param([string]$Exe, [string[]]$ToolArguments, [string]$StdoutFile, [string]$StderrFile)
@@ -80,6 +89,23 @@ try {
     $parts = $u.UserInfo.Split(":", 2)
     $label = "LOCAL database $db on $($u.Host):$($u.Port)"
     $port = [string]$u.Port
+  } elseif ($DevTest) {
+    $values = @{}
+    foreach ($l in (Get-Content (Join-Path $Root ".env"))) {
+      if ($l -match '^\s*(DATABASE_URL|DIRECT_URL|NEXT_PUBLIC_SUPABASE_URL)\s*=\s*"?([^"\s]+)') { $values[$Matches[1]] = $Matches[2] }
+    }
+    foreach ($n in "DATABASE_URL", "DIRECT_URL", "NEXT_PUBLIC_SUPABASE_URL") { if (-not $values[$n]) { throw "$n is missing in .env" } }
+    $u = [uri]$values["DIRECT_URL"]
+    $ref = Get-ProjectRefFromUrl $values["DIRECT_URL"]
+    $siteHost = ([uri]$values["NEXT_PUBLIC_SUPABASE_URL"]).Host
+    if (-not $ref -or $ref -cne (Get-ProjectRefFromUrl $values["DATABASE_URL"]) -or $siteHost -ne "$ref.supabase.co") {
+      throw "refused: DIRECT_URL, DATABASE_URL and NEXT_PUBLIC_SUPABASE_URL in .env do not name the same project"
+    }
+    if ($u.Port -ne 5432 -or -not $u.Host.EndsWith(".pooler.supabase.com")) { throw "refused: .env DIRECT_URL is not a session pooler URL (port 5432)" }
+    $parts = $u.UserInfo.Split(":", 2)
+    $db = $u.AbsolutePath.TrimStart("/"); if ($db -eq "") { $db = "postgres" }
+    $label = "DEV project " + $ref.Substring(0, [Math]::Min(4, $ref.Length)) + "... (" + $ref.Length + " chars), pooler " + $u.Host.Split(".")[0] + ", database " + $db
+    $port = "5432"
   } else {
     $devRefs = @()
     $devEnv = Join-Path $Root ".env"

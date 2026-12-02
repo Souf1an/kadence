@@ -1,4 +1,5 @@
--- Drops every object in schema public and KEEPS the schema, its owner, ACL, comment and default privileges.
+-- Drops every object in schema public and KEEPS the schema, its owner, ACL and comment. It also removes the
+-- running role's default grants in public to the three API roles (the dump restores its own, see the end).
 -- Used only by fallback-restore.ps1, in the SAME transaction as the restore that follows: never run it alone.
 -- No CASCADE: if anything outside public depends on an object here, the drop fails and everything rolls back.
 -- Objects that belong to an extension are left alone.
@@ -57,5 +58,25 @@ BEGIN
   IF left_over > 0 THEN
     RAISE EXCEPTION 'schema public is not empty after the drops: % object(s) left', left_over;
   END IF;
+END
+$$;
+
+-- Default privileges give every NEW object extra grants, and a dump never revokes them: the restored objects
+-- would get the TARGET's defaults on top of their own (seen on Supabase dev, 2 Dec 2026: service_role gained
+-- EXECUTE on notify_orders_changed). So remove this role's grants to the API roles in public before the
+-- restore. The dump's DEFAULT ACL entries come after its object ACLs and grant the SOURCE's defaults again,
+-- so the result does not depend on what the target had. supabase_admin's defaults are not touched.
+DO $$
+DECLARE
+  r text;
+  word text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
+      FOREACH word IN ARRAY ARRAY['TABLES', 'SEQUENCES', 'FUNCTIONS'] LOOP
+        EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON %s FROM %I', word, r);
+      END LOOP;
+    END IF;
+  END LOOP;
 END
 $$;

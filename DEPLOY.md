@@ -71,7 +71,7 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **C12. Deployment protection** (section 8c). *Does:* makes sure visitors get the site, not a Vercel login. *Who:* you. *Verify:* a private window on `https://kadence-sandy.vercel.app/en` shows the site. *Undo:* put the setting back.
 
-**C13. Post-deploy verification.** *Does:* checks the deployment end to end. *Who:* you + commands. *Do:* section 9, steps 1 to 7 (step 7 is the table of things never verified on Vercel); trigger both crons by hand (step 5). *Verify:* each item as written there. *Undo:* roll back as in C11.
+**C13. Post-deploy verification.** *Does:* checks the deployment end to end. *Who:* you + commands. *Do:* section 9, steps 1 to 7 (step 7 is the table of things never verified on Vercel); trigger both crons by hand (step 5). *Verify:* each item as written there. *Undo:* roll back as in C11. **When everything passed, delete every dump** (they hold password hashes, sessions and e-mail addresses): `Remove-Item C:\Users\soufi\Desktop\kadence-handoff\prod-*.dump, C:\Users\soufi\Desktop\kadence-handoff\dev-*.dump` (after that there is no dump to restore from).
 
 **C14. Test branch.** *Does:* confirms that other branches do not build (C6). *Who:* command. *Do:* push a throwaway branch (`git push origin HEAD:refs/heads/deploy-test`), look at Vercel → Deployments, then delete it (`git push origin --delete deploy-test`). *Verify:* no deployment starts for it, and `main` still deploys. *Undo:* delete the branch.
 
@@ -81,13 +81,13 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **Riskiest step: C7, `migrate deploy` on production.** It cannot be undone except from the dump (R8), and it runs from a home connection that is sometimes unstable. The rehearsal (timings, failure drill) exists to shrink that risk. The next riskiest is the first live demo reset and pool behavior on Vercel, never measured there (section 9 step 7).
 
-**Still [Unverified] when this was written:** the fallback restore on Supabase itself (section R8: rehearsed locally only); `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
+**Still [Unverified] when this was written:** the fallback restore on production and with a live app connected (section R8: rehearsed locally and on Supabase dev); `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
 
 ---
 
 ## R. Rehearsal on a local copy (before the real deploy)
 
-**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 2 Dec 2026:** R2 to R5, R7 and R8 (locally) have been run (timings in R4 and R8). **Migrations are not atomic** (R5, R6).
+**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 2 Dec 2026:** R2 to R5, R7 and R8 have been run (timings in R4 and R8). `kadence_rehearsal` was dropped afterwards; `restore-rehearsal.ps1` recreates it. **Migrations are not atomic** (R5, R6).
 
 **R0. Prerequisites** (to settle in the setup task):
 - A local PostgreSQL of the **same major version as production**: **17**. Production runs 17.12 (owner, 1 Dec 2026), the dev Supabase project 17.11, the local server 17.12 on x86_64-windows (service `postgresql-x64-17`, port 5432) **[Verified]**. A PostgreSQL 18 is installed too (service stopped), and its tools are the ones on PATH: **always call the 17 tools by full path**: `C:\Program Files\PostgreSQL\17\bin\psql.exe`, `pg_dump.exe`, `pg_restore.exe`. `scripts\localdb\setup.ps1` does, and `scripts\with-localdb.ts` puts the 17 folder first on PATH for its command.
@@ -102,7 +102,7 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 - **What it does:** prompts for the URL hidden; refuses a pasted DEV URL (it compares the project ref with the one in `.env`, never printing either); prints the masked ref and asks you to type `yes`; runs PostgreSQL 17's `pg_dump.exe` by full path, custom format, `--schema=public` only, with owners and privileges kept. `pg_dump` reads through one snapshot transaction and writes nothing to the server.
 - **Output**, in `C:\Users\soufi\Desktop\kadence-handoff` (outside the repository): `prod-public-<yyyyMMdd-HHmm>.dump` and `prod-public-<yyyyMMdd-HHmm>.toc.txt` (`pg_restore --list`); it prints the size and checks that `_prisma_migrations` and table data are in the archive. It prints no secret: tool messages are scrubbed of IPs, host names and the user name.
 - **This dump is also the C4 backup.** The same file is the only undo for C7 (the fallback restore, R8), so take a FRESH one right before C7 (checklist C4); a rehearsal dump is only as new as the day it was taken.
-- **It contains password hashes and live session tokens** (tables `account` and `session`) and e-mail addresses. Never commit it (it lives outside the repository: keep it there), never copy it elsewhere, and delete old ones once a newer dump has restored cleanly.
+- **It contains password hashes and live session tokens** (tables `account` and `session`) and e-mail addresses. Never commit it (it lives outside the repository: keep it there), never copy it elsewhere, and delete old ones once a newer dump has restored cleanly. **After a successful deploy (C13 passed) delete ALL `prod-*.dump` and `dev-*.dump` files** in `kadence-handoff` (checklist C13).
 
 **R3. Restore: `scripts\localdb\restore-rehearsal.ps1`** (`powershell -ExecutionPolicy Bypass -File scripts\localdb\restore-rehearsal.ps1 [-Dump <file>] [-Yes]`; default: the newest dump). **Run on 2 Dec 2026: OK.** It skips the archive's one `SCHEMA - public` creation entry (every new database has that schema; its COMMENT and ACL entries are restored) and ignores no error. It is local only: it reads `.env.localdb.rehearsal`, refuses unless that URL is local and names exactly `kadence_rehearsal`, drops and recreates that database, reruns `scripts\localdb\setup.sql`, then restores with PostgreSQL 17's `pg_restore.exe` by full path.
 - **Owners and privileges:** `--no-owner` (every object belongs to the local `postgres`, as on Supabase), privileges KEPT, and they come from the dump alone (no default privileges are set up on the copy), so the privilege migrations act on production's real ACLs. The three API roles come from `setup.sql`; any other role the archive mentions is found from `pg_restore`'s own "role X does not exist" errors, created as a NOLOGIN stub, and the restore is repeated (at most 3 repeats). Any other restore error stops the script (log in `kadence-handoff\restore-<stamp>.log`).
@@ -181,7 +181,9 @@ No server errors. The only browser errors were the refused WebSocket to the dumm
 - **Data written by the new code** (dish options, line notes, stock) is ignored by the old code: an order with options would show without them (inference, not tested).
 - **Not tested:** the owner pages (menu editor, tables, team), invitations, sign-out, keep-alive, the demo restaurant under old code, and what Vercel does with the cron jobs on a rollback.
 
-**R8. Fallback restore: empty `public` and restore the pre-migration dump (rehearsed locally on 2 Dec 2026, NOT on Supabase).**
+**R8. Fallback restore: empty `public` and restore the pre-migration dump (rehearsed locally and on Supabase dev, 2 Dec 2026).**
+
+**For a real emergency only.** The restore holds exclusive locks on every table until it commits, so **the site stalls for about a minute** (the transaction took 54.5 s and 62.5 s on dev from home; production holds less data and was not measured), and every write made after the dump is lost.
 
 **Which recovery.**
 - **Quick recovery (R5):** `migrate deploy` failed, you can name every object the failed migration left, the undo SQL is short (the drilled `add_recipes` case is written out), the cause can be removed, and you want to finish the deploy today. Nothing already written is lost.
@@ -195,11 +197,11 @@ powershell -ExecutionPolicy Bypass -File scripts\localdb\fallback-restore.ps1 -D
 ```
 1. Hidden prompt: paste the **SESSION pooler** URL (the `DIRECT_URL` value, port 5432). It refuses port 6543, the direct host, any non-pooler host and the dev project.
 2. It prints the masked ref, pooler region, database, and the dump's name and time. Check all of them, then type `yes`. Anything else cancels without connecting.
-3. In **one transaction** (`psql --single-transaction`, 10 s lock timeout) it runs `scripts\localdb\empty-public.sql` (drops every object in `public`, no `CASCADE`; the schema, its ACL and the default privileges stay), then the SQL that `pg_restore --no-owner` generates from the dump. If anything fails, nothing changes. Skipped archive entries: the schema's creation, comment and ACL, and `supabase_admin`'s default privileges (they were never touched).
+3. In **one transaction** (`psql --single-transaction`, 10 s lock timeout) it runs `scripts\localdb\empty-public.sql` (drops every object in `public`, no `CASCADE`; the schema and its ACL stay; it also removes `postgres`'s default grants in `public` to `anon`, `authenticated` and `service_role`, which the dump's own default-privilege entries then grant again, so the restored objects do not pick up extra grants), then the SQL that `pg_restore --no-owner` generates from the dump. If anything fails, nothing changes. Skipped archive entries: the schema's creation, comment and ACL, and `supabase_admin`'s default privileges (never touched).
 
 **Then** (PRE preamble): `npx prisma migrate status` must list the nine of section 4 as pending (exit code 1 is expected); section 5 items 2 to 4 and 13 (items 7 to 10 and 12 concern objects that no longer exist); open the live site's menu and place an order. To try the deploy again: fix the cause, take a NEW dump (C4), then C7.
 
-**Rehearsed** on a fresh restore, after `migrate deploy` (24 applied):
+**Rehearsed locally** on a fresh restore of the production dump, after `migrate deploy` (24 applied; superuser):
 
 | Step | Result | Seconds |
 |---|---|---|
@@ -210,7 +212,12 @@ powershell -ExecutionPolicy Bypass -File scripts\localdb\fallback-restore.ps1 -D
 | failure injected during the restore half | exit 1; schema, data and privileges unchanged | |
 | from a half-migrated state (17 applied, R5's injection) | identical to the fresh copy; `deploy` then succeeds | |
 
-**Not verified on Supabase:** that its `postgres` role (not a superuser; locally it was one) may run every drop and restore statement; the session pooler running the whole transaction; lock waits with the live app connected; whether the running old deployment needs anything afterwards (its pooled connections saw the objects replaced); the production prompt path beyond its refusals and the "no" answer (the dev-project refusal was not exercised). A permission error rolls everything back; then stop and read the message. Only `public` is restored (the dump holds nothing else).
+**Rehearsed on Supabase dev** (`-DevTest`, a dev dump restored over dev itself; `postgres` is not a superuser there; session pooler; PostgreSQL 17.11):
+- First run: no errors, 54.5 s, but NOT identical: `service_role` gained EXECUTE on `notify_orders_changed()` (dev's default privileges grant it on every new function, and a dump never revokes). Fixed in `empty-public.sql`, reproduced and checked locally, the grant revoked on dev by hand.
+- Second run, new dump: OK, 62.5 s (whole command 70.8 s), no permission errors; row counts, section 5 output, object and default privileges, constraints and indexes identical; `check:inventory` PASS; `migrate status` up to date. `check:demo` failed only because the dev demo had not been reset that day (it failed the same way on the dump taken before any fallback).
+- On dev the restored state equalled the state before: undoing a real migration there was not part of it (that is the local table above).
+
+**Still not verified:** production itself; lock waits and behavior with the live app connected; whether the running old deployment needs anything afterwards (its pooled connections saw the objects replaced); the production prompt path beyond its refusals and the "no" answer (the dev-project refusal was not exercised). A permission error rolls everything back; then stop and read the message. Only `public` is restored (the dump holds nothing else).
 
 ---
 
