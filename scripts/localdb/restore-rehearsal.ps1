@@ -9,8 +9,9 @@
 #
 # OWNERS AND PRIVILEGES (the decision): the archive keeps both. Restore uses --no-owner, so every object is
 # owned by the local postgres user (the owners are postgres on Supabase too; none of them matters locally).
-# Privileges are KEPT, so the dump's real ACLs (including the grants to anon/authenticated/service_role that the
-# privilege migrations revoke) are what those migrations act on. The three API roles exist from setup.sql. Any
+# Privileges are KEPT and come from the dump ALONE (setup.sql grants nothing; never run
+# setup-default-privileges.sql here), so the privilege migrations act on production's real ACLs, whatever they
+# are. The three API roles exist from setup.sql. Any
 # OTHER role the archive mentions is found from pg_restore's own "role X does not exist" errors and created as
 # a NOLOGIN stub, then the restore is repeated (at most 3 repeats). Any other restore error stops the script.
 param([string]$Dump, [switch]$Yes)

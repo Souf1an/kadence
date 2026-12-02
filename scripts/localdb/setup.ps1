@@ -1,7 +1,8 @@
 # One-time, repeatable setup of the LOCAL PostgreSQL 17 used for the tests and the deploy rehearsal.
 #   powershell -ExecutionPolicy Bypass -File scripts\localdb\setup.ps1   [-Rewrite]
 # Creates the databases kadence_test and kadence_rehearsal if absent, applies scripts\localdb\setup.sql to
-# each (roles, default privileges, realtime.send stub), and writes .env.localdb and .env.localdb.rehearsal
+# each (roles, realtime.send stub), applies setup-default-privileges.sql to kadence_test ONLY and only while it
+# has no _prisma_migrations table, and writes .env.localdb and .env.localdb.rehearsal
 # (gitignored) unless they exist. -Rewrite regenerates them (new secrets, new password).
 # The password is typed into a hidden prompt and written only into those two files. Nothing is printed
 # about it. Uses ONLY the PostgreSQL 17 tools by full path, never the ones on PATH (an 18 is installed too).
@@ -15,6 +16,8 @@ if (-not (Test-Path $Psql)) { throw "PostgreSQL 17 psql not found at $Psql" }
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $SqlFile = Join-Path $PSScriptRoot "setup.sql"
 if (-not (Test-Path $SqlFile)) { throw "setup.sql not found next to this script" }
+$PrivilegesFile = Join-Path $PSScriptRoot "setup-default-privileges.sql"
+if (-not (Test-Path $PrivilegesFile)) { throw "setup-default-privileges.sql not found next to this script" }
 $Dbs = @(
   @{ Name = "kadence_test";      File = ".env.localdb" },
   @{ Name = "kadence_rehearsal"; File = ".env.localdb.rehearsal" }
@@ -45,6 +48,11 @@ try {
       Write-Host "created database $($db.Name)"
     } else { Write-Host "database $($db.Name) exists" }
     Invoke-LocalPsql $db.Name @("-q", "-f", $SqlFile) | Out-Null
+    if ($db.Name -eq "kadence_test") {
+      $migrated = ("" + (Invoke-LocalPsql $db.Name @("-At", "-c", "SELECT to_regclass('public._prisma_migrations') IS NOT NULL"))).Trim()
+      if ($migrated -eq "t") { Write-Host "  already migrated: default privileges left as they are" }
+      else { Invoke-LocalPsql $db.Name @("-q", "-f", $PrivilegesFile) | Out-Null; Write-Host "  default privileges applied" }
+    }
     Write-Host ("  " + (("" + (Invoke-LocalPsql $db.Name @("-At", "-F", " ", "-c", "SELECT 'encoding=' || pg_encoding_to_char(encoding), 'collate=' || datcollate, 'ctype=' || datctype FROM pg_database WHERE datname = current_database()"))).Trim()))
 
     $path = Join-Path $Root $db.File

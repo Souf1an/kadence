@@ -1,6 +1,7 @@
 -- Local PostgreSQL stand-in for what Supabase provides and our migrations expect.
--- Run by scripts/localdb/setup.ps1 in EACH local database (kadence_test, kadence_rehearsal), as the
--- postgres user, BEFORE the migrations. Idempotent: running it again changes nothing.
+-- Roles and the realtime stub ONLY. Run as the postgres user by setup.ps1 (each local database) and by
+-- restore-rehearsal.ps1 (before a restore). Idempotent. No privileges here: on a restored copy they must come
+-- from the production dump alone. The default privileges for kadence_test are in setup-default-privileges.sql.
 -- LOCAL ONLY. Never run this against a Supabase project (it would only add a fake realtime.send there).
 --
 -- What the repository references (searched in all migrations and scripts, 1 Dec 2026):
@@ -24,16 +25,7 @@ BEGIN
 END
 $$;
 
--- 2. Supabase's default privileges, so the migrations' REVOKEs have something to revoke and the DEPLOY.md
--- section 5 checks mean something. Evidence in the migration comments: Supabase grants new tables ALL,
--- new functions EXECUTE and new sequences USAGE/SELECT/UPDATE to these roles for objects postgres creates
--- in public (lock_down_data_api, revoke_order_ping_execute, revoke_default_function_sequence_privileges).
-GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
-
--- 3. Stub for Supabase Realtime's send(). Same signature as the call in the migrations; does nothing.
+-- 2. Stub for Supabase Realtime's send(). Same signature as the call in the migrations; does nothing.
 CREATE SCHEMA IF NOT EXISTS realtime;
 CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true)
 RETURNS void
