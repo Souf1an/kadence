@@ -13,7 +13,7 @@ A runbook for deploying Kadence to production: Vercel (Next.js 16) + Supabase Po
 - Firewall: rule "ordering flood guard" exists and is active in **Log** mode (POST, path contains `/r/`, 60 per 600 s per IP); Vercel's managed rule sets are on in log mode; no rule for a missing `next-action` header yet.
 - No real customer data. The owner account and the restaurant probably exist (the first deploy was verified with a QR order); not confirmed.
 - **Postgres version [Verified by the owner, 1 Dec 2026, in the production project's SQL Editor]:** `PostgreSQL 17.12 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit`. The dev Supabase project runs 17.11; the local rehearsal server is 17.12 (x86_64-windows), so all three share major version 17.
-- Not known yet (the rehearsal and checklist step C3 find out): database size, whether the Supabase CLI is installed, whether any backup was taken since 27 Nov (probably none), which migrations production has applied.
+- Not known yet (the rehearsal and checklist step C3 find out): database size, whether the Supabase CLI is installed, whether any backup was taken since 27 Nov (probably none). (Applied migrations: the dump of 2 Dec 2026 shows 15, so the nine of section 4 are pending; C3 rechecks.)
 - Plan: stay on Hobby (non-commercial) for now, move to Pro before any paying customer. The demo stays in the production project for now. The GitHub repository is **private**.
 
 Each step is marked:
@@ -47,7 +47,7 @@ $env:DIRECT_URL = [System.Net.NetworkCredential]::new("", $s).Password
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**C1. Rehearsal on a local copy** (section R). *Does:* runs the whole production sequence on a local copy of production and records timings. *Who:* command, on your machine. *Verify:* every rehearsal step passes, the timings table is filled, the failure drill is done. *Undo:* nothing to undo; production was only read (one dump). **Gate: do not go on until this is done.**
+**C1. Rehearsal on a local copy** (section R). *Does:* runs the whole production sequence on a local copy of production and records timings. *Who:* command, on your machine. *Verify:* every rehearsal step passes, the timings table is filled, the failure drill is done. *Undo:* nothing to undo; production was only read (one dump). **Gate: do not go on until this is done.** Status 2 Dec 2026: the sequence is rehearsed (section R4); the failure drill (R5) is NOT done yet.
 
 **C2. Pre-flight and secret scan** (section 1). *Does:* proves the code is sound and the history, which this push publishes in full, holds no secrets. *Who:* command. *Verify:* everything exits 0; the scan prints nothing except the documented placeholders. *Undo:* nothing changes.
 
@@ -81,50 +81,60 @@ Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 
 **Riskiest step: C7, `migrate deploy` on production.** It cannot be undone except from the dump, and it runs from a home connection that is sometimes unstable. The rehearsal (timings, failure drill) exists to shrink that risk. The next riskiest is the first live demo reset and pool behavior on Vercel, never measured there (section 9 step 7).
 
-**Still [Unverified] when this was written:** that Prisma 7.10.1 runs each migration as one transaction (section R6); the dump and restore commands; `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
+**Still [Unverified] when this was written:** that Prisma 7.10.1 runs each migration as one transaction (section R6); the failure drill and recovery (section R5); `git.deploymentEnabled` as written; the 300 s function limit on Hobby; Supabase's pooler and connection limits; HSTS on `*.vercel.app`; the dashboard wording of the deployment-protection options; whether the crons run normally with protection on; whether `npm audit signatures` passes with the lockfile's missing integrity hashes; every Vercel runtime behavior in section 9 step 7.
 
 ---
 
 ## R. Rehearsal on a local copy (before the real deploy)
 
-**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 1 Dec 2026: nothing here has been run.** No local PostgreSQL exists yet (a separate task sets it up), so every command in this section is **[Unverified]** until that task has run it; change this text to what actually worked.
+**Why.** The real `migrate deploy` is the only irreversible step. The rehearsal runs the exact production sequence on a copy, so that timings, surprises and the failure path are known before production is touched. **Status 2 Dec 2026:** R2, R3 and R4 have been run and work (timings in R4). R5 (failure drill) has not been run.
 
 **R0. Prerequisites** (to settle in the setup task):
 - A local PostgreSQL of the **same major version as production**: **17**. Production runs 17.12 (owner, 1 Dec 2026), the dev Supabase project 17.11, the local server 17.12 on x86_64-windows (service `postgresql-x64-17`, port 5432) **[Verified]**. A PostgreSQL 18 is installed too (service stopped), and its tools are the ones on PATH: **always call the 17 tools by full path**: `C:\Program Files\PostgreSQL\17\bin\psql.exe`, `pg_dump.exe`, `pg_restore.exe`. `scripts\localdb\setup.ps1` does, and `scripts\with-localdb.ts` puts the 17 folder first on PATH for its command.
 - A folder **outside the repository** for dumps (production data; never committed): `C:\Users\soufi\Desktop\kadence-handoff` (the scripts of R2 and R3 use it).
 - Local database URLs for BOTH `DATABASE_URL` and `DIRECT_URL`, in a shell that never holds production values (except in R2). They live in `.env.localdb` (`kadence_test`) and `.env.localdb.rehearsal` (`kadence_rehearsal`), gitignored, written by `scripts\localdb\setup.ps1`, and are used only through `npx tsx scripts/with-localdb.ts [--target test|rehearsal] -- <command>`, which never touches `.env`. The "same project" guards of `prisma.config.ts`, `backfill-costs.ts` and `seed-demo.ts` accept local URLs unchanged **[Verified by reading, 1 Dec 2026]**: a URL that is not a Supabase pooler user is identified by its host name, so both resolve to `localhost`. They compare neither port nor database name, so the wrapper enforces that both URLs name the same local database and that it is the target's, and that the host is local.
-- Supabase-only objects, created locally BEFORE the restore: the roles `anon`, `authenticated` and `service_role` (without them the two privilege migrations take their "role missing" branch and do nothing, so the rehearsal would not exercise them), and a stub for the function the order trigger calls: `CREATE SCHEMA IF NOT EXISTS realtime; CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE sql AS 'SELECT';` (the demo reset skips the call through its flag, but any other order insert would fail without the stub). **Automated:** `scripts\localdb\setup.sql` (idempotent) creates the roles, Supabase's default privileges for them and the stub, and `setup.ps1` creates both databases and runs it in each; nothing else is referenced by the migrations or scripts (searched 1 Dec 2026).
+- Supabase-only objects, created locally BEFORE the restore: the roles `anon`, `authenticated` and `service_role` (without them the two privilege migrations take their "role missing" branch and do nothing, so the rehearsal would not exercise them), and a stub for the function the order trigger calls: `CREATE SCHEMA IF NOT EXISTS realtime; CREATE OR REPLACE FUNCTION realtime.send(payload jsonb, event text, topic text, private boolean DEFAULT true) RETURNS void LANGUAGE sql AS 'SELECT';` (the demo reset skips the call through its flag, but any other order insert would fail without the stub). **Automated:** `scripts\localdb\setup.sql` (idempotent) creates the roles and the stub only, and is all that runs on a restored copy. The copy's privileges are NOT produced by the setup scripts: they come from the production dump alone. Supabase-style default privileges are in `setup-default-privileges.sql`, applied by `setup.ps1` to `kadence_test` only (a database built from empty), never to the rehearsal copy; nothing else is referenced by the migrations or scripts (searched 1 Dec 2026).
 
 **R1. Rules.** Production is touched only in R2, read-only. Use a fresh PowerShell window for R2 and close it afterwards. Before every later command, print the masked ref or host and check it is the local one.
 
-**R2. Dump production (read-only): `scripts\localdb\dump-prod.ps1`.** You run it yourself, in a PowerShell window you close afterwards (`powershell -ExecutionPolicy Bypass -File scripts\localdb\dump-prod.ps1`). **[Unverified] until it has run once:** the script is written, parse-checked and its message scrubbing tested on fake text, but it has not been run against production.
+**R2. Dump production (read-only): `scripts\localdb\dump-prod.ps1`.** You run it yourself, in a PowerShell window you close afterwards (`powershell -ExecutionPolicy Bypass -File scripts\localdb\dump-prod.ps1`). **Run once by the owner on 2 Dec 2026: OK** (`prod-public-20261202-1407.dump`, 0.05 MB).
 - **Which URL to paste:** production's **DIRECT_URL**, the SESSION-mode pooler URL: `postgresql://postgres.<project-ref>:<password>@aws-<n>-<region>.pooler.supabase.com:5432/postgres` (`.env.example`: "SESSION pooler (port 5432)"; section 3 step 3). Not the transaction pooler (port 6543; `pg_dump` needs session mode) and not the direct host `db.<ref>.supabase.co` (it can be IPv6-only; the script refuses both). The password may stay percent-encoded.
 - **What it does:** prompts for the URL hidden; refuses a pasted DEV URL (it compares the project ref with the one in `.env`, never printing either); prints the masked ref and asks you to type `yes`; runs PostgreSQL 17's `pg_dump.exe` by full path, custom format, `--schema=public` only, with owners and privileges kept. `pg_dump` reads through one snapshot transaction and writes nothing to the server.
 - **Output**, in `C:\Users\soufi\Desktop\kadence-handoff` (outside the repository): `prod-public-<yyyyMMdd-HHmm>.dump` and `prod-public-<yyyyMMdd-HHmm>.toc.txt` (`pg_restore --list`); it prints the size and checks that `_prisma_migrations` and table data are in the archive. It prints no secret: tool messages are scrubbed of IPs, host names and the user name.
 - **This dump is also the C4 backup.** The same file is the only undo for C7 (section 4 "Rollback, honestly"), so take a FRESH one right before C7; a rehearsal dump is only as new as the day it was taken.
 - **It contains password hashes and live session tokens** (tables `account` and `session`) and e-mail addresses. Never commit it (it lives outside the repository: keep it there), never copy it elsewhere, and delete old ones once a newer dump has restored cleanly.
 
-**R3. Restore: `scripts\localdb\restore-rehearsal.ps1`** (`powershell -ExecutionPolicy Bypass -File scripts\localdb\restore-rehearsal.ps1 [-Dump <file>] [-Yes]`; default: the newest dump). **[Unverified] until it has run.** It is local only: it reads `.env.localdb.rehearsal`, refuses unless that URL is local and names exactly `kadence_rehearsal`, drops and recreates that database, reruns `scripts\localdb\setup.sql`, then restores with PostgreSQL 17's `pg_restore.exe` by full path.
-- **Owners and privileges:** `--no-owner` (every object belongs to the local `postgres`, as on Supabase), privileges KEPT, so the privilege migrations act on production's real ACLs. The three API roles come from `setup.sql`; any other role the archive mentions is found from `pg_restore`'s own "role X does not exist" errors, created as a NOLOGIN stub, and the restore is repeated (at most 3 repeats). Any other restore error stops the script (log in `kadence-handoff\restore-<stamp>.log`).
+**R3. Restore: `scripts\localdb\restore-rehearsal.ps1`** (`powershell -ExecutionPolicy Bypass -File scripts\localdb\restore-rehearsal.ps1 [-Dump <file>] [-Yes]`; default: the newest dump). **Run on 2 Dec 2026: OK.** It skips the archive's one `SCHEMA - public` creation entry (every new database has that schema; its COMMENT and ACL entries are restored) and ignores no error. It is local only: it reads `.env.localdb.rehearsal`, refuses unless that URL is local and names exactly `kadence_rehearsal`, drops and recreates that database, reruns `scripts\localdb\setup.sql`, then restores with PostgreSQL 17's `pg_restore.exe` by full path.
+- **Owners and privileges:** `--no-owner` (every object belongs to the local `postgres`, as on Supabase), privileges KEPT, and they come from the dump alone (no default privileges are set up on the copy), so the privilege migrations act on production's real ACLs. The three API roles come from `setup.sql`; any other role the archive mentions is found from `pg_restore`'s own "role X does not exist" errors, created as a NOLOGIN stub, and the restore is repeated (at most 3 repeats). Any other restore error stops the script (log in `kadence-handoff\restore-<stamp>.log`).
 - It prints the public table count, how many migrations production had applied, tables without RLS, the stub roles it created and the phase timings for the R4 table. Then run `npx tsx scripts/with-localdb.ts --target rehearsal -- npx prisma migrate status` and record which migrations production had applied (this is also the answer to "which migrations does production have").
 
-**R4. The sequence, on the copy, in this order, with timings:**
+**R4. The sequence, on the copy. Rehearsed Dec 2 (2026)** on the dump `prod-public-20261202-1407.dump` (47,811 bytes: 1 restaurant, 1 user, 4 orders), all through `npx tsx scripts/with-localdb.ts --target rehearsal -- <command>`. Every step passed. Times include about 3 s of `npx` and wrapper start-up.
 
-| Step | Command | Pass | Time |
+| Step | Command | Result | Seconds |
 |---|---|---|---|
-| migrate status | `npx prisma migrate status` | lists the pending migrations | |
-| migrate deploy | `npx prisma migrate deploy` | no error | |
-| migrate status | `npx prisma migrate status` | "up to date" | |
-| SQL checks | section 5 items 2 to 4, 7 to 10, 12, 13 (item 11 needs the roles) | as written there | |
-| backfill, dry run | `npx tsx scripts/backfill-costs.ts --dry-run` | prints counts | |
-| backfill | `npx tsx scripts/backfill-costs.ts`, then again | second run "changed: 0" | |
-| check:inventory | `npm run check:inventory` | exit 0 | |
-| demo seed, dry run | `npm run demo:seed -- --dry-run` | prints counts | |
-| demo seed | `npm run demo:seed` | prints counts and timings | |
-| check:demo | `npm run check:demo` | exit 0 | |
-| check:inventory | `npm run check:inventory` | exit 0 | |
+| restore | `restore-rehearsal.ps1 -Yes` | drop, create, setup.sql 3.1 s; `pg_restore` 1.0 s | 4.1 |
+| migrate status | `npx prisma migrate status` | exactly the nine of section 4 pending; `20261124192048` applied; **exit code 1** (see note 3) | 6.4 |
+| migrate deploy | `npx prisma migrate deploy` | applied | 4.9 |
+| migrate status | `npx prisma migrate status` | "up to date" | 4.6 |
+| backfill, dry run | `npx tsx scripts/backfill-costs.ts --dry-run` | 0 ingredients | 3.4 |
+| backfill, real, then again | `npx tsx scripts/backfill-costs.ts` | "changed: 0" both times | 3.3, 3.2 |
+| demo seed, dry run | `npm run demo:seed -- --dry-run` | counts printed | 3.0 |
+| demo seed | `npm run demo:seed` | done | 4.6 |
+| check:inventory | `npm run check:inventory` | PASS | 3.0 |
+| check:demo | `npm run check:demo` | PASS | 3.1 |
+| check:db-size | `npm run check:db-size` | PASS, 15.7 MB (the local copy, not production's size) | 4.0 |
+| SQL checks | section 5 items 2 to 4 and 7 to 13 | every "must" condition met (see note 4) | 1.8 |
+| build | `npm run build` | OK | 65.1 |
+| smoke | `npx tsx scripts/with-server.ts scripts/smoke.ts` with `SLUG` and `TABLE_CODE` of the demo | 21 PASS, 0 FAIL, 1 SKIP (recipe leak probe: no `RECIPE_PROBE`) | 7.2 |
 
-Local timings are a floor: production adds network latency (about 90 to 100 ms per round trip from the home connection **[Verified]**). Note the ratio for the seed (about 25 s from home **[Verified]**).
+Local timings are a floor: production adds network latency (about 90 to 100 ms per round trip from the home connection **[Verified]**), and the demo seed took about 25 s from home. A server build under the wrapper inlines dummy `NEXT_PUBLIC_*` values: rebuild before any later run against Supabase. Not rehearsed: the failure drill (R5), and the OLD code running against the new schema.
+
+**Notes from the rehearsal**
+1. **Production's default privileges already grant `anon` and `authenticated` nothing** (read from the dump and the unmigrated copy): `postgres`'s default privileges in `public` name neither role, no public table is granted to them, and `anon`, `authenticated` and `service_role` cannot execute `notify_orders_changed()`. So `revoke_order_ping_execute` and `revoke_default_function_sequence_privileges` should find nothing to remove on production. (`supabase_admin`'s own default privileges do name them; they concern only objects `supabase_admin` creates.)
+2. **The backfill is a no-op today:** production has no ingredients (the tables are created by these migrations), so it checks 0 and changes nothing.
+3. **`prisma migrate status` exits 1 while migrations are pending.** That is expected in C3 and before C7, not a failure.
+4. **Section 5 item 13 on the copy** returned its two rows with only `postgres=…`: no `service_role=` entry, unlike the "expected" text (taken from the dev project). Production's function and sequence defaults had none before the migrations either. The conditions that matter (two rows, no `anon=` or `authenticated=`) were met.
+5. **First attempt, same day:** the restore applied `setup.sql` with Supabase-style default privileges, which `pg_restore` never revokes, so items 2, 8 and 12 showed grants that production does not have. Fixed: the restore now applies roles and the `realtime.send` stub only, and the default privileges live in `setup-default-privileges.sql`, for `kadence_test` only.
 
 **R5. Failure drill, on a second restore.** Make one pending migration fail on purpose (for example create, by hand, an object that it creates), run `npx prisma migrate deploy`, and write down: which migration failed, which earlier ones stayed applied, what the failed one left behind (tables, columns, enum value), and what `_prisma_migrations` says about it. Then recover with the documented path **[Unverified for 7.10.1; confirm in `npx prisma migrate resolve --help` and the Prisma docs]**: remove the cause, `npx prisma migrate resolve --rolled-back <migration name>`, then `npx prisma migrate deploy` again; and `--applied <name>` only when you completed that migration by hand. Also restore the dump once into a new empty database, to prove the backup works. Replace this paragraph with what the drill showed.
 
@@ -253,7 +263,7 @@ npx prisma migrate status                           # must say "Database schema 
 Remove-Item Env:DIRECT_URL, Env:DOTENV_CONFIG_PATH
 ```
 
-**Expected pending on production: NINE migrations (this list was written on 27 Nov 2026 and has NOT been rechecked; `migrate status`, checklist step C3, is the truth), applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
+**Expected pending on production: NINE migrations (written 27 Nov 2026; matched exactly on the copy restored from the 2 Dec 2026 dump; `migrate status` on production, checklist step C3, is still the truth), applied in this order** (`migrate deploy` always applies them in folder order, oldest first):
 1. `20261124223318_add_inventory_ledger`: ingredients and stock movements.
 2. `20261125154436_add_dish_options`: dish option groups and choices, their translations, order-line choice snapshots and `OrderItem.note`; two CHECK constraints on `priceDelta`.
 3. `20261125192932_add_recipes`: `RecipeLine`, `ChoiceRecipeLine`, `Restaurant.autoHideOutOfStock` (default false), the index `StockMovement_orderId_idx`, the enum value `CONSUMPTION`, and two CHECK constraints on `quantity`.
@@ -393,7 +403,7 @@ Run each block in **SQL Editor** on the **production** project.
    WHERE conrelid = '"ThrottleBucket"'::regclass AND contype = 'c';
    ```
    Rows appear only after the first demo sign-in; the daily keep-alive deletes buckets older than a day.
-13. **Default privileges for future objects** (after `revoke_default_function_sequence_privileges`). Must return exactly TWO rows for owner `postgres` (types `S` = sequences and `f` = functions), and neither `acl` may contain `anon=` or `authenticated=` (expected: `postgres=…/postgres service_role=…/postgres`). Rows owned by `supabase_admin` are Supabase's own and are not changed by this migration:
+13. **Default privileges for future objects** (after `revoke_default_function_sequence_privileges`). Must return exactly TWO rows for owner `postgres` (types `S` = sequences and `f` = functions), and neither `acl` may contain `anon=` or `authenticated=` (expected: `postgres=…/postgres service_role=…/postgres`). On the copy of production (rehearsal, 2 Dec 2026) both rows show only `postgres=…`, with no `service_role=` entry. Rows owned by `supabase_admin` are Supabase's own and are not changed by this migration:
 
    ```sql
    SELECT pg_get_userbyid(defaclrole) AS owner, defaclobjtype AS type, array_to_string(defaclacl, ' ') AS acl
