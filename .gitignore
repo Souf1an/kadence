@@ -59,3 +59,6 @@ next-env.d.ts
 # installer binaries (never part of the repo)
 *.exe
 *.msi
+
+# database dumps (they hold password hashes and sessions; see DEPLOY.md section R2)
+*.dump

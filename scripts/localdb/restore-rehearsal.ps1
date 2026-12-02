@@ -73,13 +73,26 @@ function Reset-Database {
   $sw.Stop(); return $sw.Elapsed.TotalSeconds
 }
 
+$listFile = Join-Path $env:TEMP ("restore-" + [guid]::NewGuid().ToString("N") + ".list")
+
 try {
+  # The archive creates schema "public", which every new database already has. Restore from a table of
+  # contents without that ONE creation entry; its COMMENT and ACL entries stay. Nothing is ignored.
+  $rc = Invoke-Native $PgRestore @("-l", ('"' + $Dump + '"')) $stdout $stderr
+  if ($rc -ne 0) { throw "pg_restore -l failed (exit $rc)" }
+  $toc = @(Get-Content $stdout -Encoding UTF8)
+  $schemaEntry = '^\d+; \d+ \d+ SCHEMA - public '
+  $removed = @($toc | Where-Object { $_ -match $schemaEntry }).Count
+  if ($removed -gt 1) { throw "expected at most one 'SCHEMA - public' entry in the archive, found $removed" }
+  [IO.File]::WriteAllLines($listFile, [string[]]@($toc | Where-Object { $_ -notmatch $schemaEntry }), (New-Object Text.UTF8Encoding($false)))
+  Write-Host "restore list: $removed 'SCHEMA - public' creation entry removed"
+
   $stubs = @()
   $done = $false
   for ($attempt = 1; $attempt -le 4 -and -not $done; $attempt++) {
     $timings["drop+create+setup (pass $attempt)"] = Reset-Database
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $rc = Invoke-Native $PgRestore @("--no-owner", "-w", "-d", $Target, ('"' + $Dump + '"')) $stdout $stderr
+    $rc = Invoke-Native $PgRestore @("--no-owner", "-w", "-d", $Target, "-L", ('"' + $listFile + '"'), ('"' + $Dump + '"')) $stdout $stderr
     $sw.Stop(); $timings["pg_restore (pass $attempt)"] = $sw.Elapsed.TotalSeconds
     Copy-Item $stderr $log -Force
     $errors = @(Get-Content $stderr | Where-Object { $_ -like "pg_restore: error:*" })
@@ -111,6 +124,6 @@ try {
   Write-Host "Next: npx tsx scripts/with-localdb.ts --target rehearsal -- npx prisma migrate status"
 } finally {
   Remove-Item Env:PGHOST, Env:PGPORT, Env:PGUSER, Env:PGPASSWORD -ErrorAction SilentlyContinue
-  Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+  Remove-Item $stdout, $stderr, $listFile -Force -ErrorAction SilentlyContinue
   $parts = $null; $u = $null
 }
