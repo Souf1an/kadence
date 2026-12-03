@@ -3,6 +3,12 @@
   "regions": [
     "dub1"
   ],
+  "git": {
+    "deploymentEnabled": {
+      "*": false,
+      "main": true
+    }
+  },
   "crons": [
     {
       "path": "/api/keep-alive",
