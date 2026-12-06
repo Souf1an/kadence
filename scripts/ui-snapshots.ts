@@ -26,6 +26,12 @@
 //     frequent inner colour against the element's own fill, when it has a distinct fill. Under 3:1 on either
 //     fails (WCAG 1.4.11). Also: zero-size, opacity 0, off-screen, cut by the viewport edge, clipped by a
 //     container, or covered by another element at its centre (while keyboard-reachable).
+// Board spread (review shots of the tempo states): the board as kitchen, waiter and owner, in en and ar, at tablet
+// and phone, after re-stamping the demo's active orders into a fixed spread: in each column (New, Preparing,
+// Ready) one order on tempo, one drifting, one off tempo, mid-band, re-stamped before every role x locale batch.
+// LOCAL DATABASE ONLY (refused otherwise): it rewrites the status and times of the demo's active orders outside
+// table 1 (re-seed to restore) and adds tracked extra orders when fewer than 9 exist (deleted in cleanup).
+// UI_SNAPSHOTS_ONLY=board-spread runs just this group.
 // Output: <screen>__<viewport>__<theme>.png, index.html (contact sheet), results.json, failures.md.
 // Cleanup in `finally`: the run's orders, demo sessions, throttle rows and invitation, with proof.
 import { spawn, spawnSync } from "node:child_process";
@@ -80,7 +86,40 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Owner", id: "owner-tables-print", title: "Tables: print sheet" },
   { group: "Owner", id: "owner-team", title: "Team" },
 ];
-const want = (id: string) => !ONLY || ONLY.has(id);
+const SPREAD_ROLES = ["kitchen", "waiter", "owner"] as const;
+const SPREAD_LOCALES = ["en", "ar"] as const;
+for (const r of SPREAD_ROLES) for (const l of SPREAD_LOCALES) SCREENS.push({ group: "Board spread (tempo states)", id: `board-spread-${r}-${l}`, title: `Board as ${r} (${l})` });
+const want = (id: string) => !ONLY || ONLY.has(id) || (ONLY.has("board-spread") && id.startsWith("board-spread-"));
+
+// Minutes in the step for on tempo / drifting / off tempo, each in the middle of its band (lib/tempo.ts) so a
+// batch of captures (under a minute) cannot cross a threshold.
+const SPREAD = { PENDING: [0.5, 4, 9], PREPARING: [5, 16, 26], READY: [0.5, 3, 7] } as const;
+const SPREAD_STEPS = ["PENDING", "PREPARING", "READY"] as const;
+const LOCAL_DB = (() => { try { return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(new URL(process.env.DATABASE_URL ?? "").hostname); } catch { return false; } })();
+const spreadExtra: string[] = []; // fixture orders this run created (deleted in cleanup)
+async function stampSpread(rid: string, table1Id: string | undefined) {
+  if (!LOCAL_DB) throw new Error("board spread refused: DATABASE_URL is not a local database");
+  const notTable1 = table1Id ? { tableId: table1Id } : undefined;
+  const active = await prisma.order.findMany({
+    where: { restaurantId: rid, status: { in: [...SPREAD_STEPS] }, NOT: notTable1 },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true },
+  });
+  const plan = SPREAD_STEPS.flatMap((step) => SPREAD[step].map((min) => ({ step, min })));
+  while (active.length < plan.length) {
+    const table = await prisma.diningTable.findFirstOrThrow({ where: { restaurantId: rid, NOT: table1Id ? { id: table1Id } : undefined }, orderBy: { number: "desc" }, select: { id: true } });
+    const dish = await prisma.menuItem.findFirstOrThrow({ where: { restaurantId: rid }, orderBy: { id: "asc" }, select: { id: true, name: true, price: true } });
+    const o = await prisma.order.create({ data: { restaurantId: rid, tableId: table.id, items: { create: [{ menuItemId: dish.id, name: dish.name, unitPrice: dish.price, quantity: 1 }] } }, select: { id: true } });
+    spreadExtra.push(o.id); active.push(o);
+  }
+  // Orders beyond the nine are put on tempo, cycling through the columns.
+  const now = Date.now();
+  await prisma.$transaction(active.map((o, i) => {
+    const { step, min } = plan[i] ?? { step: SPREAD_STEPS[i % 3], min: SPREAD[SPREAD_STEPS[i % 3]][0] };
+    const at = new Date(now - min * 60_000);
+    const createdAt = step === "PENDING" ? at : new Date(at.getTime() - (step === "PREPARING" ? 3 : 15) * 60_000);
+    return prisma.order.update({ where: { id: o.id }, data: { status: step, statusChangedAt: step === "PENDING" ? null : at, createdAt } });
+  }));
+}
 
 // ---- Minimal PNG decoder (Chromium output: 8-bit RGB or RGBA, not interlaced) ----
 type Img = { w: number; h: number; px: Uint8Array }; // RGBA
@@ -328,7 +367,7 @@ async function page(b: B, screen: string, path: string, viewports: Viewport[]) {
     for (const t of THEMES) { await b.setTheme(t); await b.capture(screen, t); }
   }
 }
-async function demoLogin(b: B, role: "owner" | "kitchen") {
+async function demoLogin(b: B, role: "owner" | "kitchen" | "waiter") {
   await b.setViewport(DESKTOP); await b.go("/en");
   const nav = new Promise<void>((res) => setTimeout(res, 8000));
   await b.evalJs(`(() => { const f = [...document.querySelectorAll('form[action="/api/demo-login"]')].find((f) => f.querySelector('input[name=role][value=${role}]')); f.requestSubmit(); return true; })()`);
@@ -416,6 +455,22 @@ async function main() {
         await page(b, "owner-team", `/en/kitchen/${slug}/team`, all);
       } finally { await b.close(); }
     }
+    // 4) Board spread: every role, en and ar, tablet and phone, light and dark.
+    if (SCREENS.some((sc) => sc.id.startsWith("board-spread-") && want(sc.id))) {
+      const table1 = await prisma.diningTable.findFirst({ where: { restaurantId: demo.id, code: DEMO_CONFIG.table1Code }, select: { id: true } });
+      for (const role of SPREAD_ROLES) {
+        if (!SPREAD_LOCALES.some((l) => want(`board-spread-${role}-${l}`))) continue;
+        b = await browser();
+        try {
+          await demoLogin(b, role);
+          for (const l of SPREAD_LOCALES) {
+            if (!want(`board-spread-${role}-${l}`)) continue;
+            await stampSpread(demo.id, table1?.id);
+            await page(b, `board-spread-${role}-${l}`, `/${l}/kitchen/${slug}`, [TABLET, PHONE]);
+          }
+        } finally { await b.close(); }
+      }
+    }
   } catch (e) {
     failed = true;
     console.error(`FAIL  ${e instanceof Error ? e.message : String(e)}`);
@@ -429,11 +484,13 @@ async function main() {
     const keys = ["demo-login", "demo-write"].map((p) => `${p}:ip:${hashClientIp(IP)}`);
     await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
     await prisma.invitation.deleteMany({ where: { email: inviteEmail } });
+    if (spreadExtra.length) await prisma.order.deleteMany({ where: { id: { in: spreadExtra } } });
     const left = {
       orders: await prisma.order.count({ where: orderWhere }),
       sessions: await prisma.session.count({ where: sessionWhere }),
       throttle: await prisma.throttleBucket.count({ where: { key: { in: keys } } }),
       invitation: await prisma.invitation.count({ where: { email: inviteEmail } }),
+      spreadExtra: spreadExtra.length ? await prisma.order.count({ where: { id: { in: spreadExtra } } }) : 0,
       edge: snapPids().length,
     };
     console.log(`cleanup ${Object.values(left).every((n) => n === 0) ? "OK" : "LEFTOVERS"} ${JSON.stringify(left)}`);
