@@ -48,7 +48,7 @@ async function main() {
     css.includes("@supports not ((backdrop-filter: blur(1px))") && css.includes("prefers-reduced-transparency: reduce") && css.includes("forced-colors: active") && css.includes("@media print") && css.includes("prefers-reduced-motion: reduce"));
   const motion = /--motion:\s*(\d+)ms/.exec(css);
   check("transitions at 150 ms or less", !!motion && Number(motion[1]) <= 150, motion?.[1]);
-  check("viewport theme colors equal the page background tokens", THEME_COLORS.light === "#fbf4e8" && JSON.stringify(parseColor(THEME_COLORS.light)) === JSON.stringify(palette.light["bg-top"]) && JSON.stringify(parseColor(THEME_COLORS.dark)) === JSON.stringify(palette.dark["bg-bottom"]));
+  check("viewport theme colors equal the page background tokens", THEME_COLORS.light === "#e9ebed" && JSON.stringify(parseColor(THEME_COLORS.light)) === JSON.stringify(palette.light["bg-top"]) && JSON.stringify(parseColor(THEME_COLORS.dark)) === JSON.stringify(palette.dark["bg-bottom"]));
   check("worst-case backgrounds: 2 stops + 3 blobs x 2 stops = 8 per theme", backgrounds(palette.light).length === 8 && backgrounds(palette.dark).length === 8);
 
   console.log("\n-- head script --");

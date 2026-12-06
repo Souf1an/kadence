@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
 /*
- * Kadence design system (step 17c): "liquid glass" in food colors. SINGLE SOURCE OF TRUTH for colors.
+ * Kadence design system: "Tempo" (phase C, Dec 2026; was step 17c "liquid glass"). Graphite and white,
+ * one cobalt reserved for time, square geometry, Archivo + IBM Plex Sans Arabic. SINGLE SOURCE OF TRUTH
+ * for colors.
  *
  * 1. Raw palette: every color value is written ONCE, as --l-<name> (light) and --d-<name> (dark).
  *    Colors use only #rrggbb or rgb(r g b / a) so scripts/check-contrast.ts can parse them.
@@ -11,9 +13,8 @@
  * 3. <html data-theme> is set before first paint by the inline script in app/[locale]/layout.tsx
  *    (lib/theme.ts). A nested [data-theme="light"] element pins its subtree to light.
  *
- * PERFORMANCE RULE: backdrop-filter (.glass, .glass-strong, dialogs) only on a FEW large containers
- * (header, hero and landing cards, dialogs, top-level panels). Lists with many rows (order cards,
- * tables, ingredient rows, stats tables) use .surface, which has NO blur.
+ * No translucent or blurred surfaces: .glass and .glass-strong are kept as class names (used across
+ * the app) but are opaque. Later slices may rename them.
  *
  * QR codes are drawn with explicit black-on-white SVG fills (never tokens), in dark mode too.
  */
@@ -23,107 +24,116 @@
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /* ---- 1. Raw palette ------------------------------------------------------------------------ */
+/* Tempo (phase C, Dec 2026): graphite and white, square geometry, no translucency or blur.
+   Cobalt (--l-tempo / --d-tempo) is reserved for time: the focus ring now, late orders from slice 3.
+   The glass, blob, highlight and shadow tokens are kept (opaque or fully transparent) so the
+   components and scripts/check-contrast.ts keep working until later slices retire them. */
 :root {
-  /* light: cream with warm blobs */
-  --l-bg-top: #fbf4e8; /* cream */
-  --l-bg-bottom: #f6ebdd; /* ivory */
-  --l-blob-1: rgb(233 162 59 / 0.42); /* saffron */
-  --l-blob-2: rgb(216 69 47 / 0.2); /* tomato */
-  --l-blob-3: rgb(95 138 69 / 0.24); /* olive */
-  --l-glass-1: rgb(255 250 242 / 0.58);
-  --l-glass-2: rgb(255 252 247 / 0.8);
-  --l-surface: rgb(255 252 247 / 0.9);
-  --l-surface-solid: #fffcf7;
-  --l-field: rgb(255 255 255 / 0.86);
-  --l-hairline: rgb(42 29 20 / 0.13);
-  --l-highlight: rgb(255 255 255 / 0.7);
-  --l-shadow-color: rgb(42 29 20 / 0.22);
-  --l-ink: #2a1d14; /* espresso */
-  --l-muted: #66503e;
-  --l-placeholder: #735c49;
-  --l-link: #8a4708;
-  --l-accent: #e9a23b; /* saffron */
-  --l-accent-hover: #dc932c;
-  --l-on-accent: #2a1d14;
-  --l-secondary: #3d5c2b; /* basil/olive, as text */
-  --l-selected: #2a1d14;
-  --l-on-selected: #fbf4e8;
-  --l-input-border: #8a7260;
-  --l-focus: #b8361f; /* chili */
-  --l-success: #325720;
-  --l-warning: #744400;
-  --l-danger: #8f2414;
-  --l-info: #6e4410;
-  --l-success-bg: rgb(95 138 69 / 0.16);
-  --l-warning-bg: rgb(233 162 59 / 0.24);
-  --l-danger-bg: rgb(216 69 47 / 0.13);
-  --l-info-bg: rgb(201 138 27 / 0.14);
-  --l-scrim: rgb(42 29 20 / 0.45);
-  --l-disabled-bg: #e2d4c0; /* disabled buttons: desaturated, label still legible */
-  --l-disabled-ink: #4f3f31;
-  /* Kitchen order status (text + icon + color, deliberately different LIGHTNESS):
-     New = solid tomato (darkest), Preparing = solid saffron (middle), Ready = olive tint (lightest). */
-  --l-status-new-bg: #b8361f;
-  --l-status-new-ink: #fff8ef;
-  --l-status-prep-bg: #e9a23b;
-  --l-status-prep-ink: #2a1d14;
-  --l-status-ready-bg: rgb(95 138 69 / 0.2);
-  --l-status-ready-ink: #2f511f;
+  /* light: graphite on white */
+  --l-bg-top: #e9ebed;
+  --l-bg-bottom: #e9ebed;
+  --l-blob-1: rgb(233 235 237 / 0);
+  --l-blob-2: rgb(233 235 237 / 0);
+  --l-blob-3: rgb(233 235 237 / 0);
+  --l-glass-1: #ffffff;
+  --l-glass-2: #ffffff;
+  --l-surface: #ffffff;
+  --l-surface-solid: #ffffff;
+  --l-field: #ffffff;
+  --l-hairline: #c3c8ce;
+  --l-highlight: rgb(255 255 255 / 0);
+  --l-shadow-color: rgb(18 20 23 / 0);
+  --l-ink: #121417;
+  --l-muted: #545b64;
+  --l-placeholder: #5f6670;
+  --l-link: #121417; /* links are ink, underlined */
+  --l-accent: #121417; /* primary button: solid ink */
+  --l-accent-hover: #2c3138;
+  --l-on-accent: #ffffff;
+  --l-secondary: #3d4652;
+  --l-selected: #121417;
+  --l-on-selected: #ffffff;
+  --l-input-border: #7d848d; /* "line": 3:1 on white and on the page */
+  --l-focus: #1a3fd6; /* cobalt */
+  --l-tempo: #1a3fd6;
+  --l-on-tempo: #ffffff;
+  --l-success: #1d6b38;
+  --l-warning: #8a4b00;
+  --l-danger: #b3261e;
+  --l-info: #3d4652;
+  --l-success-bg: rgb(29 107 56 / 0.1);
+  --l-warning-bg: rgb(138 75 0 / 0.1);
+  --l-danger-bg: rgb(179 38 30 / 0.08);
+  --l-info-bg: rgb(61 70 82 / 0.08);
+  --l-scrim: rgb(18 20 23 / 0.5);
+  --l-disabled-bg: #f3f4f6;
+  --l-disabled-ink: #545b64;
+  /* Kitchen order status (text + icon, deliberately different LIGHTNESS): New = solid ink (darkest),
+     Preparing = mid graphite, Ready = light grey. */
+  --l-status-new-bg: #121417;
+  --l-status-new-ink: #ffffff;
+  --l-status-prep-bg: #545b64;
+  --l-status-prep-ink: #ffffff;
+  --l-status-ready-bg: #dde0e4;
+  --l-status-ready-ink: #121417;
 
-  /* dark: warm near-black with deep chili, saffron and olive blobs */
-  --d-bg-top: #17120e;
-  --d-bg-bottom: #0f0e0c;
-  --d-blob-1: rgb(216 69 47 / 0.28); /* chili */
-  --d-blob-2: rgb(233 162 59 / 0.2); /* saffron */
-  --d-blob-3: rgb(95 138 69 / 0.24); /* olive */
-  --d-glass-1: rgb(36 29 23 / 0.62);
-  --d-glass-2: rgb(44 35 28 / 0.84);
-  --d-surface: rgb(30 25 20 / 0.92);
-  --d-surface-solid: #1c1712;
-  --d-field: rgb(18 15 12 / 0.82);
-  --d-hairline: rgb(246 235 221 / 0.14);
-  --d-highlight: rgb(255 240 220 / 0.1);
-  --d-shadow-color: rgb(0 0 0 / 0.55);
-  --d-ink: #f6ebdd; /* ivory */
-  --d-muted: #cdb9a2;
-  --d-placeholder: #b7a28c;
-  --d-link: #f2b65a;
-  --d-accent: #e9a23b;
-  --d-accent-hover: #f1b153;
-  --d-on-accent: #1a120b;
-  --d-secondary: #a9cf8b;
-  --d-selected: #f6ebdd;
-  --d-on-selected: #1a120b;
-  --d-input-border: #928069;
-  --d-focus: #f4b860;
-  --d-success: #a6cf86;
-  --d-warning: #f2c062;
-  --d-danger: #ff8f79;
-  --d-info: #f2c98a;
-  --d-success-bg: rgb(95 138 69 / 0.22);
-  --d-warning-bg: rgb(233 162 59 / 0.18);
-  --d-danger-bg: rgb(216 69 47 / 0.22);
-  --d-info-bg: rgb(201 138 27 / 0.18);
+  /* dark: white on graphite */
+  --d-bg-top: #15171a;
+  --d-bg-bottom: #15171a;
+  --d-blob-1: rgb(21 23 26 / 0);
+  --d-blob-2: rgb(21 23 26 / 0);
+  --d-blob-3: rgb(21 23 26 / 0);
+  --d-glass-1: #1f2226;
+  --d-glass-2: #1f2226;
+  --d-surface: #1f2226;
+  --d-surface-solid: #1f2226;
+  --d-field: #15171a;
+  --d-hairline: #3a4048;
+  --d-highlight: rgb(255 255 255 / 0);
+  --d-shadow-color: rgb(0 0 0 / 0);
+  --d-ink: #eef0f3;
+  --d-muted: #a6adb6;
+  --d-placeholder: #9aa1ab;
+  --d-link: #eef0f3;
+  --d-accent: #eef0f3;
+  --d-accent-hover: #d3d8de;
+  --d-on-accent: #15171a;
+  --d-secondary: #c4cad2;
+  --d-selected: #eef0f3;
+  --d-on-selected: #15171a;
+  --d-input-border: #737b85;
+  --d-focus: #7b93ff;
+  --d-tempo: #7b93ff;
+  --d-on-tempo: #0e1330;
+  --d-success: #7dd3a0;
+  --d-warning: #f0b860;
+  --d-danger: #ff8b80;
+  --d-info: #c4cad2;
+  --d-success-bg: rgb(125 211 160 / 0.12);
+  --d-warning-bg: rgb(240 184 96 / 0.12);
+  --d-danger-bg: rgb(255 139 128 / 0.12);
+  --d-info-bg: rgb(196 202 210 / 0.1);
   --d-scrim: rgb(0 0 0 / 0.62);
-  --d-disabled-bg: #3a3129;
-  --d-disabled-ink: #d6c4ae;
-  /* Dark: New = solid tomato (middle), Preparing = solid saffron (brightest), Ready = olive tint (darkest). */
-  --d-status-new-bg: #ef6a52;
-  --d-status-new-ink: #1a0d08;
-  --d-status-prep-bg: #f2b65a;
-  --d-status-prep-ink: #1a120b;
-  --d-status-ready-bg: rgb(95 138 69 / 0.3);
-  --d-status-ready-ink: #bfe0a3;
+  --d-disabled-bg: #272b30;
+  --d-disabled-ink: #a6adb6;
+  /* Dark: New = brightest, Preparing = mid, Ready = darkest. */
+  --d-status-new-bg: #eef0f3;
+  --d-status-new-ink: #15171a;
+  --d-status-prep-bg: #a6adb6;
+  --d-status-prep-ink: #15171a;
+  --d-status-ready-bg: #33383f;
+  --d-status-ready-ink: #eef0f3;
 
-  /* theme-independent */
-  --radius-sm: 0.625rem;
-  --radius-md: 1rem;
-  --radius-lg: 1.5rem;
-  --radius-pill: 999px;
-  --blur-1: 18px;
-  --blur-2: 28px;
-  --saturate: 1.15;
+  /* theme-independent: square geometry, no blur */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-pill: 2px;
+  --blur-1: 0px;
+  --blur-2: 0px;
+  --saturate: 1;
   --motion: 120ms;
+  --line-w: 1.5px;
 }
 
 /* ---- 2. Semantic tokens: light (default and pinned subtrees) ------------------------------------ */
@@ -155,6 +165,8 @@
   --on-selected: var(--l-on-selected);
   --input-border: var(--l-input-border);
   --focus: var(--l-focus);
+  --tempo: var(--l-tempo);
+  --on-tempo: var(--l-on-tempo);
   --success: var(--l-success);
   --warning: var(--l-warning);
   --danger: var(--l-danger);
@@ -202,6 +214,8 @@
   --on-selected: var(--d-on-selected);
   --input-border: var(--d-input-border);
   --focus: var(--d-focus);
+  --tempo: var(--d-tempo);
+  --on-tempo: var(--d-on-tempo);
   --success: var(--d-success);
   --warning: var(--d-warning);
   --danger: var(--d-danger);
@@ -250,6 +264,8 @@
     --on-selected: var(--d-on-selected);
     --input-border: var(--d-input-border);
     --focus: var(--d-focus);
+    --tempo: var(--d-tempo);
+    --on-tempo: var(--d-on-tempo);
     --success: var(--d-success);
     --warning: var(--d-warning);
     --danger: var(--d-danger);
@@ -288,6 +304,8 @@
   --color-hairline: var(--hairline);
   --color-input-border: var(--input-border);
   --color-focus: var(--focus);
+  --color-tempo: var(--tempo);
+  --color-on-tempo: var(--on-tempo);
   --color-page: var(--bg-bottom);
   --color-success-bg: var(--success-bg);
   --color-warning-bg: var(--warning-bg);
@@ -295,8 +313,12 @@
   --color-info-bg: var(--info-bg);
   --color-selected: var(--selected);
   --color-on-selected: var(--on-selected);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-archivo);
   --font-mono: var(--font-geist-mono);
+  /* Tailwind rounded-xl/2xl/3xl follow the square geometry too (rounded-full stays round). */
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
 }
 
 /* ---- 3. Base ------------------------------------------------------------------------------ */
@@ -313,6 +335,51 @@
   :where(input:not([type="radio"], [type="checkbox"], [type="hidden"]), select, textarea) {
     border-color: var(--input-border);
   }
+  /* Radios and checkboxes drawn from the tokens: the browser's own dark-mode radio fill was 2.76:1
+     (phase A audit). 20 px, 1.5 px line border, checked state in ink. Forced colors get the native ones back.
+     Plain selectors, not :where(): Tailwind's preflight resets inputs (radius, background) at (0,0,1). */
+  input:is([type="radio"], [type="checkbox"]) {
+    appearance: none;
+    display: inline-grid;
+    flex-shrink: 0;
+    place-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    border: var(--line-w) solid var(--input-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--field);
+    cursor: pointer;
+  }
+  input[type="radio"] {
+    border-radius: 50%;
+  }
+  input:is([type="radio"], [type="checkbox"]):checked {
+    border-color: var(--ink);
+  }
+  input[type="radio"]:checked::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background-color: var(--ink);
+  }
+  input[type="checkbox"]:checked {
+    background-color: var(--ink);
+  }
+  input[type="checkbox"]:checked::before {
+    content: "";
+    width: 0.375rem;
+    height: 0.6875rem;
+    margin-block-start: -0.125rem;
+    border: solid var(--field);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+  }
+  input:is([type="radio"], [type="checkbox"]):disabled {
+    cursor: not-allowed;
+    border-style: dashed;
+  }
   :where(input, select, textarea)::placeholder {
     color: var(--placeholder);
     opacity: 1;
@@ -326,13 +393,22 @@
   body {
     min-height: 100dvh;
     color: var(--ink);
-    font-family: var(--font-geist-sans), system-ui, sans-serif;
+    font-family: var(--font-archivo), system-ui, sans-serif;
+    font-variant-numeric: tabular-nums; /* every number on the grid */
   }
   [dir="rtl"] body {
-    font-family: var(--font-arabic), var(--font-geist-sans), sans-serif;
+    font-family: var(--font-arabic), var(--font-archivo), sans-serif;
+  }
+  /* Archivo width axis: headings slightly expanded (Latin only; Arabic has no width axis). */
+  :where(h1, h2) {
+    font-stretch: 112%;
+    letter-spacing: -0.01em;
+  }
+  [dir="rtl"] :where(h1, h2) {
+    letter-spacing: 0;
   }
   :focus-visible {
-    outline: 2px solid var(--focus);
+    outline: 3px solid var(--focus);
     outline-offset: 2px;
   }
   /* Every <details> summary: a 44 px target that keeps its native disclosure triangle (no flex). */
@@ -391,23 +467,16 @@
   .glass-strong {
     border: 1px solid var(--hairline);
     border-radius: var(--radius-lg);
-    box-shadow:
-      inset 0 1px 0 var(--highlight),
-      0 18px 40px -22px var(--shadow-color);
   }
+  /* Tempo: the former glass panels are plain opaque surfaces (no blur, no shadow, no sheen). */
   .glass {
     background-color: var(--glass-1);
-    -webkit-backdrop-filter: blur(var(--blur-1)) saturate(var(--saturate));
-    backdrop-filter: blur(var(--blur-1)) saturate(var(--saturate));
   }
   .glass-strong {
     background-color: var(--glass-2);
-    -webkit-backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
-    backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
   }
-  /* Faint specular sheen for large cards. */
   .glass-sheen {
-    background-image: linear-gradient(135deg, var(--highlight), transparent 45%);
+    background-image: none;
   }
   /* Dense, translucent, NO blur: for long lists and nested blocks. */
   .surface {
@@ -416,15 +485,18 @@
     border-radius: var(--radius-md);
   }
 
+  /* Action hierarchy (Tempo): primary = solid ink, secondary = 1.5 px line outline on the surface,
+     ghost = underlined text (never an invisible button), danger = danger outline, set apart by colour
+     and a glyph in the markup. Square, 44 px tall. */
   .btn {
     display: inline-flex;
     min-height: 2.75rem; /* 44 px */
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border: 1px solid transparent;
+    border: var(--line-w) solid transparent;
     border-radius: var(--radius-pill);
-    padding: 0.5rem 1.25rem;
+    padding: 0.5rem 1.125rem;
     font-weight: 600;
     line-height: 1.25;
     text-align: center;
@@ -432,10 +504,12 @@
     transition:
       background-color var(--motion),
       color var(--motion),
-      border-color var(--motion),
-      transform var(--motion);
+      border-color var(--motion);
   }
-  /* Disabled: desaturated fill with a LEGIBLE label (contrast-checked), never a faded opacity. */
+  .btn:active:not(:disabled, [aria-disabled="true"]) {
+    transform: translateY(1px);
+  }
+  /* Disabled: dashed outline with a LEGIBLE label (contrast-checked), never a faded opacity. */
   .btn:disabled,
   .btn[aria-disabled="true"] {
     cursor: not-allowed;
@@ -443,37 +517,47 @@
     border-color: var(--input-border);
     border-style: dashed;
     color: var(--disabled-ink);
+    text-decoration: none;
   }
   .btn-primary {
     background-color: var(--accent);
+    border-color: var(--accent);
     color: var(--on-accent);
   }
-  .btn-primary:hover:not(:disabled) {
+  .btn-primary:hover:not(:disabled, [aria-disabled="true"]) {
     background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
   }
   .btn-secondary {
-    background-color: var(--field);
+    background-color: var(--surface-solid);
     border-color: var(--input-border);
     color: var(--ink);
   }
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--surface-solid);
+  .btn-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: var(--ink);
   }
   .btn-ghost {
     background-color: transparent;
     color: var(--ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: var(--line-w);
+    text-underline-offset: 5px;
   }
-  .btn-ghost:hover:not(:disabled) {
-    background-color: var(--surface);
+  .btn-ghost:hover:not(:disabled, [aria-disabled="true"]) {
+    text-decoration-thickness: 3px;
   }
   .btn-danger {
-    background-color: var(--danger-bg);
+    background-color: var(--surface-solid);
     border-color: var(--danger);
     color: var(--danger);
+  }
+  .btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--danger-bg);
   }
   /* The selected option of a group of links (stats range picker): strong fill + aria-current, not color alone. */
   .btn-selected {
     background-color: var(--selected);
+    border-color: var(--selected);
     color: var(--on-selected);
   }
   .btn-sm {
@@ -612,11 +696,6 @@
     color: var(--ink);
     padding: 1.25rem;
     text-align: start;
-    box-shadow:
-      inset 0 1px 0 var(--highlight),
-      0 30px 60px -20px var(--shadow-color);
-    -webkit-backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
-    backdrop-filter: blur(var(--blur-2)) saturate(var(--saturate));
   }
   .dialog::backdrop {
     background-color: var(--scrim);
@@ -729,6 +808,14 @@
 }
 /* Windows high contrast and similar: system colors only. */
 @media (forced-colors: active) {
+  input[type="radio"],
+  input[type="checkbox"] {
+    appearance: auto;
+  }
+  input[type="radio"]::before,
+  input[type="checkbox"]::before {
+    content: none;
+  }
   .glass,
   .glass-strong,
   .dialog,

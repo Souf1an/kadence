@@ -12,7 +12,7 @@
 export const THEME_STORAGE_KEY = "kadence-theme";
 export type Theme = "light" | "dark";
 
-export const THEME_COLORS = { light: "#fbf4e8", dark: "#0f0e0c" } as const;
+export const THEME_COLORS = { light: "#e9ebed", dark: "#15171a" } as const;
 
 // Kept small (under 1 KB, tested), no dependencies. Same rule as themeFor() (tested for every case).
 export const THEME_INIT_SCRIPT =
