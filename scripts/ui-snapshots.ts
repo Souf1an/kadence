@@ -1,0 +1,481 @@
+// UI snapshots + automated visibility checks of every screen, for design audits and before/after comparisons.
+// Same browser tooling as test-demo-browser.ts: the installed Edge, headless, driven over its DevTools protocol
+// (temporary profile; only the processes this script started are killed). Run it against the LOCAL database
+// and a local production server (build under the same wrapper first):
+//
+//   npx tsx scripts/with-localdb.ts -- npm run demo:seed
+//   npx tsx scripts/with-localdb.ts -- npm run build
+//   npx tsx scripts/with-localdb.ts -- npx tsx scripts/with-server.ts scripts/ui-snapshots.ts
+//
+// Options (env): UI_SNAPSHOTS_OUT (default C:\Users\soufi\Desktop\kadence-handoff\ui-audit\<YYYY-MM-DD>),
+// UI_SNAPSHOTS_ONLY (comma list of screen ids, e.g. "landing-en,owner-menu").
+//
+// Screens: landing (en, ar), sign-in, invite (a throwaway invitation), customer menu on demo table 1 (menu,
+// options dialog, cart bar, cart, order confirmation), kitchen board (as kitchen), owner pages (board, stats, menu,
+// a dish's options + recipe editors opened, inventory, tables, print sheet, team). Each in light and dark
+// (prefers-color-scheme emulation, nothing stored), at phone 390x844 and desktop 1440x900, plus tablet
+// 1024x768 for the board and the owner pages. Pages are captured full height (viewport stretched to the
+// document, capped at MAX_H); dialog states are captured at the real viewport.
+//
+// Checks on every capture (scoped to the dialog / opened dish for those states):
+//   - axe-core: color-contrast, button-name, link-name;
+//   - own: each visible interactive element (link, button, input, select, textarea, summary, role=button/link,
+//     tabindex>=0) measured on the screenshot's pixels: "surround" = the dominant colour of a 4 px ring around
+//     the element; "vs surround" = the best contrast of any frequent colour inside the element (fill, border,
+//     label, icon; for inputs only the 2 px edge band) against it; "label vs fill" = best contrast of a
+//     frequent inner colour against the element's own fill, when it has a distinct fill. Under 3:1 on either
+//     fails (WCAG 1.4.11). Also: zero-size, opacity 0, off-screen, cut by the viewport edge, clipped by a
+//     container, or covered by another element at its centre (while keyboard-reachable).
+// Output: <screen>__<viewport>__<theme>.png, index.html (contact sheet), results.json, failures.md.
+// Cleanup in `finally`: the run's orders, demo sessions, throttle rows and invitation, with proof.
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { inflateSync } from "node:zlib";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { prisma } from "../lib/prisma";
+import { hashClientIp } from "../lib/throttle";
+import { hashToken } from "../lib/invite-token";
+import { DEMO_CONFIG } from "../lib/demo-config";
+
+const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const BASE = process.env.BASE_URL ?? "http://localhost:3100";
+const PORT = 9343;
+const MAX_H = 9000;
+const IP = "203.0.113.230";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const day = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
+const OUT = process.env.UI_SNAPSHOTS_OUT ?? `C:\\Users\\soufi\\Desktop\\kadence-handoff\\ui-audit\\${day}`;
+const ONLY = process.env.UI_SNAPSHOTS_ONLY ? new Set(process.env.UI_SNAPSHOTS_ONLY.split(",")) : null;
+const AXE_SOURCE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+
+type Theme = "light" | "dark";
+type Viewport = { id: "phone" | "tablet" | "desktop"; width: number; height: number; mobile: boolean };
+const PHONE: Viewport = { id: "phone", width: 390, height: 844, mobile: true };
+const TABLET: Viewport = { id: "tablet", width: 1024, height: 768, mobile: true };
+const DESKTOP: Viewport = { id: "desktop", width: 1440, height: 900, mobile: false };
+const THEMES: Theme[] = ["light", "dark"];
+const slug = DEMO_CONFIG.slug;
+
+// The screen list, in contact-sheet order (group, id, title).
+const SCREENS: { group: string; id: string; title: string }[] = [
+  { group: "Public", id: "landing-en", title: "Landing (en)" },
+  { group: "Public", id: "landing-ar", title: "Landing (ar, RTL)" },
+  { group: "Public", id: "sign-in", title: "Sign-in" },
+  { group: "Public", id: "invite", title: "Invitation page" },
+  { group: "Customer (demo table 1)", id: "customer-menu", title: "Menu" },
+  { group: "Customer (demo table 1)", id: "customer-options", title: "Dish options dialog" },
+  { group: "Customer (demo table 1)", id: "customer-cart-bar", title: "Menu with one item in the cart" },
+  { group: "Customer (demo table 1)", id: "customer-cart", title: "Cart dialog" },
+  { group: "Customer (demo table 1)", id: "customer-confirmation", title: "Order confirmation" },
+  { group: "Kitchen", id: "kitchen-board", title: "Kitchen board (as kitchen)" },
+  { group: "Owner", id: "owner-board", title: "Kitchen board as owner (the owner's navigation)" },
+  { group: "Owner", id: "owner-stats", title: "Stats" },
+  { group: "Owner", id: "owner-menu", title: "Menu editor" },
+  { group: "Owner", id: "owner-menu-dish", title: "Menu editor: a dish opened (options + recipe)" },
+  { group: "Owner", id: "owner-inventory", title: "Inventory" },
+  { group: "Owner", id: "owner-tables", title: "Tables" },
+  { group: "Owner", id: "owner-tables-print", title: "Tables: print sheet" },
+  { group: "Owner", id: "owner-team", title: "Team" },
+];
+const want = (id: string) => !ONLY || ONLY.has(id);
+
+// ---- Minimal PNG decoder (Chromium output: 8-bit RGB or RGBA, not interlaced) ----
+type Img = { w: number; h: number; px: Uint8Array }; // RGBA
+function decodePng(buf: Buffer): Img {
+  let p = 8, w = 0, h = 0, ct = 0;
+  const idat: Buffer[] = [];
+  while (p < buf.length) {
+    const len = buf.readUInt32BE(p); const type = buf.toString("ascii", p + 4, p + 8); const data = buf.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") { w = data.readUInt32BE(0); h = data.readUInt32BE(4); ct = data[9]; if (data[8] !== 8 || data[12] !== 0) throw new Error("unsupported PNG"); }
+    else if (type === "IDAT") idat.push(data);
+    else if (type === "IEND") break;
+    p += 12 + len;
+  }
+  const bpp = ct === 6 ? 4 : ct === 2 ? 3 : 0;
+  if (!bpp) throw new Error(`unsupported PNG colour type ${ct}`);
+  const raw = inflateSync(Buffer.concat(idat)); const stride = w * bpp;
+  const cur = new Uint8Array(stride); let prev = new Uint8Array(stride);
+  const px = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]; const row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+      let v = row[i];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+      else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      cur[i] = v & 255;
+    }
+    for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; px[o] = cur[x * bpp]; px[o + 1] = cur[x * bpp + 1]; px[o + 2] = cur[x * bpp + 2]; px[o + 3] = 255; }
+    prev = Uint8Array.from(cur);
+  }
+  return { w, h, px };
+}
+const lum = (c: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const ratio = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// Colour histogram of a set of pixels (5-bit buckets, each with its mean colour), most frequent first.
+function histogram(img: Img, pick: (x: number, y: number) => boolean, x0: number, y0: number, x1: number, y1: number) {
+  const m = new Map<number, { n: number; r: number; g: number; b: number }>(); let total = 0;
+  for (let y = Math.max(0, y0); y < Math.min(img.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(img.w, x1); x++) {
+    if (!pick(x, y)) continue;
+    const o = (y * img.w + x) * 4, r = img.px[o], g = img.px[o + 1], b = img.px[o + 2];
+    const k = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    const e = m.get(k) ?? { n: 0, r: 0, g: 0, b: 0 }; e.n++; e.r += r; e.g += g; e.b += b; m.set(k, e); total++;
+  }
+  const list = [...m.values()].map((e) => ({ n: e.n, c: [e.r / e.n, e.g / e.n, e.b / e.n] })).sort((a, b) => b.n - a.n);
+  return { total, list };
+}
+const hex = (c: number[]) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+
+type El = { k: number; tag: string; text: string; x: number; y: number; w: number; h: number; disabled: boolean; field: boolean; problem: string | null };
+type Measured = El & { surround?: string; fill?: string; vsSurround?: number; labelVsFill?: number | null };
+// k-th highest contrast of the picked pixels against `ref`: robust to stray pixels, still catches thin strokes and
+// small labels (k = 0.5% of the area, between 4 and 20 pixels).
+function kthContrast(img: Img, pick: (x: number, y: number) => boolean, x0: number, y0: number, x1: number, y1: number, ref: number[]) {
+  const vals: number[] = [];
+  for (let y = Math.max(0, y0); y < Math.min(img.h, y1); y++) for (let x = Math.max(0, x0); x < Math.min(img.w, x1); x++) {
+    if (!pick(x, y)) continue;
+    const o = (y * img.w + x) * 4; vals.push(ratio([img.px[o], img.px[o + 1], img.px[o + 2]], ref));
+  }
+  if (!vals.length) return 1;
+  vals.sort((a, b) => b - a);
+  return vals[Math.min(vals.length - 1, Math.max(4, Math.min(20, Math.round(vals.length * 0.005))) - 1)];
+}
+function measure(img: Img, e: El): Measured {
+  const x0 = Math.round(e.x), y0 = Math.round(e.y), x1 = Math.round(e.x + e.w), y1 = Math.round(e.y + e.h);
+  const ring = histogram(img, (x, y) => x < x0 || x >= x1 || y < y0 || y >= y1, x0 - 4, y0 - 4, x1 + 4, y1 + 4);
+  const inside = histogram(img, () => true, x0, y0, x1, y1);
+  if (!ring.total || !inside.total) return e;
+  const surround = ring.list[0].c, fill = inside.list[0].c;
+  const all = () => true, band = (x: number, y: number) => x < x0 + 2 || x >= x1 - 2 || y < y0 + 2 || y >= y1 - 2;
+  const vsSurround = kthContrast(img, e.field ? band : all, x0, y0, x1, y1, surround);
+  const distinctFill = ratio(fill, surround) >= 1.1;
+  const labelVsFill = !e.field && distinctFill ? kthContrast(img, all, x0, y0, x1, y1, fill) : null;
+  return { ...e, surround: hex(surround), fill: hex(fill), vsSurround: +vsSurround.toFixed(2), labelVsFill: labelVsFill === null ? null : +labelVsFill.toFixed(2) };
+}
+
+// In-page: index interactive elements within `scope`, classify visibility. Runs with the final viewport.
+const COLLECT = (scopeSel: string | null) => `(() => {
+  const SEL = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [tabindex]:not([tabindex="-1"])';
+  const scope = ${scopeSel ? `document.querySelector(${JSON.stringify(scopeSel)})` : "document"} || document;
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const out = []; let k = 0;
+  for (const el of scope.querySelectorAll(SEL)) {
+    if (!el.checkVisibility({ checkVisibilityCSS: true })) continue;            // display/visibility/closed details: intentionally hidden
+    if (el.closest('[aria-hidden="true"], [inert]')) continue;
+    const r = el.getBoundingClientRect();
+    let op = 1; for (let a = el; a; a = a.parentElement) op *= +getComputedStyle(a).opacity;
+    const text = (el.getAttribute("aria-label") || el.innerText || el.value || el.placeholder || el.title || el.getAttribute("href") || "").replace(/\\s+/g, " ").trim().slice(0, 70);
+    const disabled = !!(el.disabled || el.getAttribute("aria-disabled") === "true");
+    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(submit|button|checkbox|radio|reset)$/.test(el.type);
+    let problem = null;
+    if (r.width < 2 || r.height < 2) {
+      el.focus({ preventScroll: true }); const f = el.getBoundingClientRect(); el.blur();     // a skip link that appears on focus is fine
+      if (f.width < 2 || f.height < 2) problem = "zero-size (" + Math.round(r.width) + "x" + Math.round(r.height) + ", also when focused)";
+      else continue;
+    }
+    else if (op < 0.1) problem = "invisible (opacity " + op.toFixed(2) + ")";
+    else if (r.bottom <= 0 || r.top >= vh) problem = "outside the capture";                // below the fold (dialog captures) or past MAX_H: not measured, not a failure
+    else {
+      let scroller = false;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const cs = getComputedStyle(a);
+        if (/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) { scroller = true; break; }
+        if (/(hidden|clip)/.test(cs.overflowX + cs.overflowY)) {
+          const ar = a.getBoundingClientRect();
+          if (r.right <= ar.left + 1 || r.left >= ar.right - 1 || r.bottom <= ar.top + 1 || r.top >= ar.bottom - 1) { problem = "clipped by container"; break; }
+        }
+      }
+      if (!problem && !scroller && (r.right <= 0 || r.left >= vw)) problem = "off-screen (x " + Math.round(r.left) + ")";
+      if (!problem && !scroller && (r.left < -1 || r.right > vw + 1)) problem = "cut by viewport edge (" + Math.round(r.left) + ".." + Math.round(r.right) + " of " + vw + ")";
+      if (!problem) {
+        const cx = Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(vh - 1, Math.max(0, r.top + r.height / 2));
+        const hit = document.elementFromPoint(cx, cy);
+        if (hit && hit !== el && !el.contains(hit) && !hit.contains(el) && !(el.labels && [...el.labels].some((l) => l.contains(hit)))) {
+          problem = "covered by <" + hit.tagName.toLowerCase() + (hit.className && typeof hit.className === "string" ? "." + hit.className.split(" ").slice(0, 2).join(".") : "") + ">";
+        }
+      }
+    }
+    el.setAttribute("data-uisnap", String(k));
+    out.push({ k: k++, tag: el.tagName.toLowerCase() + (el.type && el.tagName !== "A" ? "[" + el.type + "]" : ""), text, x: r.left, y: r.top, w: r.width, h: r.height, disabled, field, problem });
+  }
+  return out;
+})()`;
+
+const AXE_RUN = (scopeSel: string | null) => `(async () => {
+  const ctx = ${scopeSel ? `document.querySelector(${JSON.stringify(scopeSel)}) || document` : "document"};
+  const r = await axe.run(ctx, { runOnly: { type: "rule", values: ["color-contrast", "button-name", "link-name"] }, resultTypes: ["violations", "incomplete"] });
+  const SEL = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=link], [tabindex]:not([tabindex="-1"])';
+  const map = (kind) => (v) => v.nodes.map((n) => {
+    let el = null; try { el = document.querySelector(n.target[0]); } catch {}
+    const ia = el && el.closest(SEL);
+    return { kind, rule: v.id, target: String(n.target[0]).slice(0, 120), text: ((el && (el.getAttribute("aria-label") || el.innerText)) || "").replace(/\\s+/g, " ").trim().slice(0, 70),
+      k: ia && ia.hasAttribute("data-uisnap") ? +ia.getAttribute("data-uisnap") : null, ratio: n.any && n.any[0] && n.any[0].data && n.any[0].data.contrastRatio || null,
+      fg: n.any && n.any[0] && n.any[0].data && n.any[0].data.fgColor || null, bg: n.any && n.any[0] && n.any[0].data && n.any[0].data.bgColor || null };
+  });
+  return [...r.violations.flatMap(map("violation")), ...r.incomplete.flatMap(map("incomplete"))];
+})()`;
+
+type AxeNode = { kind: string; rule: string; target: string; text: string; k: number | null; ratio: number | null; fg: string | null; bg: string | null };
+type Shot = { screen: string; viewport: string; theme: Theme; file: string; url: string; width: number; height: number; truncated: boolean; hOverflow: number;
+  elements: Measured[]; axe: AxeNode[]; fails: { k: number; reasons: string[] }[] };
+const shots: Shot[] = [];
+
+async function browser() {
+  const profile = mkdtempSync(join(tmpdir(), "kadence-snap-"));
+  const edge = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--hide-scrollbars", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
+  let target: { webSocketDebuggerUrl: string } | undefined;
+  for (let i = 0; i < 40 && !target; i++) {
+    await sleep(250);
+    try { target = ((await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page"); } catch { /* not up yet */ }
+  }
+  if (!target) throw new Error("no DevTools endpoint");
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((res) => ws.addEventListener("open", res));
+  let id = 0;
+  const pending = new Map<number, (v: { result?: unknown; error?: { message: string } }) => void>();
+  const events: ((m: { method: string }) => void)[] = [];
+  ws.addEventListener("message", (e) => { const m = JSON.parse(String(e.data)); if (m.id) pending.get(m.id)?.(m); else events.forEach((f) => f(m)); });
+  const send = <T>(method: string, params: object = {}) => new Promise<T>((res, rej) => { const i = ++id; pending.set(i, (m) => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result as T))); ws.send(JSON.stringify({ id: i, method, params })); });
+  const loaded = () => new Promise<void>((res) => { const t = setTimeout(res, 30000); events.push((m) => { if (m.method === "Page.loadEventFired") { clearTimeout(t); res(); } }); });
+  const evalJs = async <T = unknown>(expression: string) => {
+    const r = await send<{ result: { value: T }; exceptionDetails?: { text: string; exception?: { description?: string } } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(`page script: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+    return r.result?.value;
+  };
+  const settle = async () => { await evalJs("document.fonts.ready.then(() => true)"); await sleep(700); };
+  const go = async (path: string) => { const l = loaded(); await send("Page.navigate", { url: BASE + path }); await l; await sleep(800); await settle(); };
+  let vp: Viewport = DESKTOP;
+  const setViewport = async (v: Viewport, height = v.height) => {
+    vp = v;
+    await send("Emulation.setDeviceMetricsOverride", { width: v.width, height, deviceScaleFactor: 1, mobile: v.mobile });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: v.mobile });
+  };
+  const setTheme = async (t: Theme) => { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: t }] }); await sleep(350); };
+  await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // headless pages are unfocused: :focus would never match
+  await send("Network.setExtraHTTPHeaders", { headers: { "x-forwarded-for": IP } });
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: "try{localStorage.removeItem('kadence-theme')}catch(e){}" });
+
+  // One capture + checks. full: stretch the viewport to the document (pages); else the real viewport (dialogs).
+  const capture = async (screen: string, theme: Theme, opts: { full?: boolean; scope?: string | null; clipToScope?: boolean } = {}) => {
+    const full = opts.full ?? true, scope = opts.scope ?? null;
+    const v = vp;
+    const hOverflow = await evalJs<number>("Math.max(0, document.documentElement.scrollWidth - document.documentElement.clientWidth)");
+    let height = v.height, truncated = false;
+    if (full) {
+      const docH = await evalJs<number>("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)");
+      height = Math.min(MAX_H, Math.max(v.height, docH)); truncated = docH > MAX_H;
+      await evalJs("window.scrollTo(0, 0)");
+      await setViewport(v, height); await sleep(500);
+    }
+    await evalJs("document.querySelectorAll('[data-uisnap]').forEach((e) => e.removeAttribute('data-uisnap'))");
+    const els = await evalJs<El[]>(COLLECT(scope));
+    if (!(await evalJs<boolean>("typeof axe !== 'undefined'"))) await evalJs(AXE_SOURCE + ";true");
+    const axeNodes = await evalJs<AxeNode[]>(AXE_RUN(scope));
+    let clip: { x: number; y: number; width: number; height: number } | undefined;
+    if (opts.clipToScope && scope) {
+      const r = await evalJs<{ y: number; h: number }>(`(() => { const r = document.querySelector(${JSON.stringify(scope)}).getBoundingClientRect(); return { y: r.top, h: r.height }; })()`);
+      clip = { x: 0, y: Math.max(0, r.y - 16), width: v.width, height: Math.min(height - Math.max(0, r.y - 16), r.h + 32) };
+    }
+    const { data } = await send<{ data: string }>("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) });
+    const buf = Buffer.from(data, "base64");
+    const file = `${screen}__${v.id}__${theme}.png`;
+    writeFileSync(join(OUT, file), buf);
+    const img = decodePng(buf);
+    const off = clip ? { x: clip.x, y: clip.y } : { x: 0, y: 0 };
+    const measured: Measured[] = els.map((e) => (e.problem ? e : measure(img, { ...e, x: e.x - off.x, y: e.y - off.y })));
+    const fails: Shot["fails"] = [];
+    for (const e of measured) {
+      const reasons: string[] = [];
+      if (e.problem === "outside the capture") continue;
+      if (e.problem) reasons.push(e.problem);
+      else if (!e.disabled) {
+        if (e.vsSurround !== undefined && e.vsSurround < 3) reasons.push(`vs surround ${e.vsSurround}:1`);
+        if (e.labelVsFill != null && e.labelVsFill < 3) reasons.push(`label vs fill ${e.labelVsFill}:1`);
+      }
+      for (const a of axeNodes.filter((n) => n.k === e.k && n.kind === "violation")) reasons.push(`axe ${a.rule}${a.ratio ? ` ${a.ratio}:1` : ""}`);
+      if (reasons.length) fails.push({ k: e.k, reasons });
+    }
+    shots.push({ screen, viewport: v.id, theme, file, url: await evalJs<string>("location.pathname"), width: v.width, height: clip ? clip.height : height, truncated, hOverflow, elements: measured, axe: axeNodes, fails });
+    console.log(`shot ${file}: ${els.length} interactive, ${fails.length} failing, axe ${axeNodes.filter((n) => n.kind === "violation").length} violations`);
+    if (full) { await setViewport(v); await sleep(300); }
+  };
+  const close = async () => {
+    try { ws.close(); } catch { /* */ }
+    spawnSync("taskkill", ["/PID", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
+    await sleep(500);
+    for (const pid of snapPids()) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    await sleep(500);
+    try { rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
+  };
+  return { send, evalJs, go, setViewport, setTheme, capture, close, settle };
+}
+type B = Awaited<ReturnType<typeof browser>>;
+function snapPids(): number[] {
+  const r = spawnSync("powershell", ["-NoProfile", "-Command",
+    `Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | Where-Object { $_.CommandLine -like '*kadence-snap-*' } | ForEach-Object { $_.ProcessId }`], { encoding: "utf8" });
+  return r.stdout.split(/\s+/).filter(Boolean).map(Number);
+}
+
+// A page in both themes at each viewport.
+async function page(b: B, screen: string, path: string, viewports: Viewport[]) {
+  if (!want(screen)) return;
+  for (const v of viewports) {
+    await b.setViewport(v); await b.setTheme("light"); await b.go(path);
+    for (const t of THEMES) { await b.setTheme(t); await b.capture(screen, t); }
+  }
+}
+async function demoLogin(b: B, role: "owner" | "kitchen") {
+  await b.setViewport(DESKTOP); await b.go("/en");
+  const nav = new Promise<void>((res) => setTimeout(res, 8000));
+  await b.evalJs(`(() => { const f = [...document.querySelectorAll('form[action="/api/demo-login"]')].find((f) => f.querySelector('input[name=role][value=${role}]')); f.requestSubmit(); return true; })()`);
+  await nav;
+  const path = await b.evalJs<string>("location.pathname");
+  if (!path.startsWith(`/en/kitchen/${slug}`)) throw new Error(`demo login as ${role} landed on ${path}`);
+}
+
+async function main() {
+  mkdirSync(OUT, { recursive: true });
+  const started = new Date();
+  const demo = await prisma.restaurant.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+  const owner = await prisma.membership.findFirstOrThrow({ where: { restaurantId: demo.id, role: "OWNER" }, select: { userId: true } });
+  const inviteToken = randomBytes(24).toString("base64url");
+  const inviteEmail = `ui-snap-${randomBytes(3).toString("hex")}@example.test`;
+  await prisma.invitation.create({ data: { restaurantId: demo.id, email: inviteEmail, role: "KITCHEN", tokenHash: hashToken(inviteToken), expiresAt: new Date(Date.now() + 3_600_000), invitedById: owner.userId } });
+  let failed = false;
+  try {
+    // 1) Public pages and the customer flow (no account).
+    let b = await browser();
+    try {
+      await page(b, "landing-en", "/en", [PHONE, DESKTOP]);
+      await page(b, "landing-ar", "/ar", [PHONE, DESKTOP]);
+      await page(b, "sign-in", "/en/sign-in", [PHONE, DESKTOP]);
+      await page(b, "invite", `/en/invite/${inviteToken}`, [PHONE, DESKTOP]);
+      if (["customer-menu", "customer-options", "customer-cart-bar", "customer-cart", "customer-confirmation"].some(want)) {
+        for (const v of [PHONE, DESKTOP]) {
+          await b.setViewport(v); await b.setTheme("light"); await b.go(`/en/r/${slug}/t/${DEMO_CONFIG.table1Code}`);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-menu", t); }
+          // Options dialog of the first dish that has options.
+          const hasOptions = await b.evalJs<boolean>(`(() => { const x = [...document.querySelectorAll('main button[aria-haspopup="dialog"]')].find((x) => x.closest("li")); if (!x) return false; x.click(); return true; })()`);
+          if (hasOptions) {
+            await sleep(600);
+            for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-options", t, { full: false, scope: "dialog[open]" }); }
+            await b.evalJs(`document.querySelector("dialog[open]")?.close(); true`); await sleep(400);
+          }
+          // One simple dish into the cart (an "add" button that opens no dialog).
+          await b.evalJs(`(() => { const x = [...document.querySelectorAll('main li button[aria-label]')].find((x) => !x.hasAttribute("aria-haspopup") && !x.disabled); x.click(); return true; })()`);
+          await sleep(600);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-cart-bar", t); }
+          await b.evalJs(`(() => { [...document.querySelectorAll('button[aria-haspopup="dialog"]')].find((x) => !x.closest("li")).click(); return true; })()`);
+          await sleep(700);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-cart", t, { full: false, scope: "dialog[open]" }); }
+          // Place the order (the dialog's last button), then the confirmation.
+          await b.evalJs(`(() => { const bs = [...document.querySelectorAll("dialog[open] button")].filter((x) => !x.disabled); bs[bs.length - 1].click(); return true; })()`);
+          let ok = false;
+          for (let i = 0; i < 40 && !ok; i++) { await sleep(250); ok = await b.evalJs<boolean>(`!!document.querySelector('[role=alert]') && !document.querySelector("dialog[open]")`); }
+          if (!ok) throw new Error("no order confirmation shown");
+          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-confirmation", t, { full: false }); }
+        }
+      }
+    } finally { await b.close(); }
+
+    // 2) Kitchen board as the kitchen account.
+    if (want("kitchen-board")) {
+      b = await browser();
+      try { await demoLogin(b, "kitchen"); await page(b, "kitchen-board", `/en/kitchen/${slug}`, [PHONE, TABLET, DESKTOP]); } finally { await b.close(); }
+    }
+
+    // 3) Owner pages.
+    const ownerScreens = ["owner-board", "owner-stats", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-tables", "owner-tables-print", "owner-team"];
+    if (ownerScreens.some(want)) {
+      b = await browser();
+      try {
+        await demoLogin(b, "owner");
+        const all = [PHONE, TABLET, DESKTOP];
+        await page(b, "owner-board", `/en/kitchen/${slug}`, all);
+        await page(b, "owner-stats", `/en/kitchen/${slug}/stats`, all);
+        await page(b, "owner-menu", `/en/kitchen/${slug}/menu`, all);
+        if (want("owner-menu-dish")) {
+          for (const v of all) {
+            await b.setViewport(v); await b.setTheme("light"); await b.go(`/en/kitchen/${slug}/menu`);
+            // The first dish with an option group and a recipe: open its editor and every nested editor.
+            const found = await b.evalJs<boolean>(`(() => {
+              const d = [...document.querySelectorAll("details")].find((d) => (d.querySelector(':scope > div > section[aria-labelledby^="options-"]')?.querySelectorAll("details").length ?? 0) >= 3 && /\\(([1-9]\\d*)\\)/.test(d.querySelector(':scope > div > details > summary')?.textContent || ""));
+              if (!d) return false; d.setAttribute("data-uisnap-dish", ""); d.open = true; d.querySelectorAll("details").forEach((x) => (x.open = true)); return true; })()`);
+            if (!found) throw new Error("no dish with options and a recipe in the demo menu");
+            await sleep(500);
+            for (const t of THEMES) { await b.setTheme(t); await b.capture("owner-menu-dish", t, { scope: "details[data-uisnap-dish]", clipToScope: true }); }
+          }
+        }
+        await page(b, "owner-inventory", `/en/kitchen/${slug}/inventory`, all);
+        await page(b, "owner-tables", `/en/kitchen/${slug}/tables`, all);
+        await page(b, "owner-tables-print", `/en/kitchen/${slug}/tables/print`, all);
+        await page(b, "owner-team", `/en/kitchen/${slug}/team`, all);
+      } finally { await b.close(); }
+    }
+  } catch (e) {
+    failed = true;
+    console.error(`FAIL  ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    // Cleanup: the run's orders on table 1, demo sessions opened by this run, throttle rows, the invitation.
+    const table = await prisma.diningTable.findFirst({ where: { restaurantId: demo.id, code: DEMO_CONFIG.table1Code }, select: { id: true } });
+    const orderWhere = { restaurantId: demo.id, tableId: table?.id, createdAt: { gte: started } };
+    await prisma.order.deleteMany({ where: orderWhere });
+    const sessionWhere = { createdAt: { gte: started }, user: { memberships: { some: { restaurantId: demo.id } } } };
+    await prisma.session.deleteMany({ where: sessionWhere });
+    const keys = ["demo-login", "demo-write"].map((p) => `${p}:ip:${hashClientIp(IP)}`);
+    await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
+    await prisma.invitation.deleteMany({ where: { email: inviteEmail } });
+    const left = {
+      orders: await prisma.order.count({ where: orderWhere }),
+      sessions: await prisma.session.count({ where: sessionWhere }),
+      throttle: await prisma.throttleBucket.count({ where: { key: { in: keys } } }),
+      invitation: await prisma.invitation.count({ where: { email: inviteEmail } }),
+      edge: snapPids().length,
+    };
+    console.log(`cleanup ${Object.values(left).every((n) => n === 0) ? "OK" : "LEFTOVERS"} ${JSON.stringify(left)}`);
+    if (!Object.values(left).every((n) => n === 0)) failed = true;
+    await prisma.$disconnect();
+  }
+  writeReports();
+  console.log(`${shots.length} screenshots, ${shots.reduce((n, s) => n + s.fails.length, 0)} failing interactive elements -> ${OUT}`);
+  if (failed) process.exit(1);
+}
+
+function esc(s: string) { return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!); }
+function writeReports() {
+  writeFileSync(join(OUT, "results.json"), JSON.stringify({ base: BASE, date: new Date().toISOString(), shots }, null, 1));
+  // failures.md: every failing interactive element, per capture.
+  const rows: string[] = ["# Failing interactive elements", "", `${shots.reduce((n, s) => n + s.fails.length, 0)} failures in ${shots.length} captures. Ratios: "vs surround" = best contrast of the control's own colours against the dominant colour around it (pixels); "label vs fill" = label/icon against the control's fill; axe ratios are text contrast (needs 4.5:1, or 3:1 for large text).`, "",
+    "| page | viewport | theme | element | size | text | measured | reasons |", "|---|---|---|---|---|---|---|---|"];
+  for (const s of shots) for (const f of s.fails) {
+    const e = s.elements.find((x) => x.k === f.k)!;
+    rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${e.tag}${e.disabled ? " (disabled)" : ""} | ${Math.round(e.w)}x${Math.round(e.h)} | ${e.text.replace(/\|/g, "/") || "(no text)"} | ${e.vsSurround ?? "-"} / ${e.labelVsFill ?? "-"} (fill ${e.fill ?? "-"} on ${e.surround ?? "-"}) | ${f.reasons.join("; ")} |`);
+  }
+  rows.push("", "## axe color-contrast on non-interactive text", "", "| page | viewport | theme | text | ratio | fg / bg |", "|---|---|---|---|---|---|");
+  for (const s of shots) for (const a of s.axe.filter((n) => n.kind === "violation" && n.k === null)) rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${a.text.replace(/\|/g, "/")} | ${a.ratio ?? "-"} | ${a.fg ?? "-"} / ${a.bg ?? "-"} |`);
+  rows.push("", "## axe incomplete (could not decide, e.g. text over gradients or translucent layers)", "", "| page | viewport | theme | rule | count |", "|---|---|---|---|---|");
+  for (const s of shots) { const inc = s.axe.filter((n) => n.kind === "incomplete"); if (inc.length) rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${[...new Set(inc.map((n) => n.rule))].join(", ")} | ${inc.length} |`); }
+  writeFileSync(join(OUT, "failures.md"), rows.join("\n") + "\n");
+  // index.html: contact sheet grouped by screen.
+  const groups = [...new Set(SCREENS.map((s) => s.group))];
+  const order = ["phone", "tablet", "desktop"];
+  let body = "";
+  for (const g of groups) {
+    body += `<h2>${esc(g)}</h2>`;
+    for (const sc of SCREENS.filter((s) => s.group === g)) {
+      const list = shots.filter((s) => s.screen === sc.id).sort((a, b) => order.indexOf(a.viewport) - order.indexOf(b.viewport) || a.theme.localeCompare(b.theme));
+      if (!list.length) continue;
+      body += `<section><h3>${esc(sc.title)} <code>${esc(sc.id)}</code></h3><div class="row">` + list.map((s) =>
+        `<figure><a href="${s.file}"><img loading="lazy" src="${s.file}" style="width:${s.viewport === "phone" ? 195 : s.viewport === "tablet" ? 256 : 360}px"></a><figcaption><b>${s.viewport}</b> ${s.width}w · ${s.theme}${s.truncated ? " · cut" : ""}<br>${s.fails.length ? `<span class="bad">${s.fails.length} failing</span>` : "0 failing"}${s.hOverflow ? ` · <span class="bad">h-overflow ${s.hOverflow}px</span>` : ""}<br><small>${esc(s.file)}</small></figcaption></figure>`).join("") + `</div></section>`;
+    }
+  }
+  writeFileSync(join(OUT, "index.html"), `<!doctype html><meta charset="utf-8"><title>Kadence UI snapshots ${day}</title>
+<style>body{font:14px system-ui,sans-serif;margin:24px;background:#f4f4f4;color:#111}h2{margin-top:40px;border-bottom:2px solid #333}section{margin:16px 0 28px}.row{display:flex;gap:14px;align-items:flex-start;overflow-x:auto;padding-bottom:8px}figure{margin:0;background:#fff;padding:6px;border:1px solid #ccc}figure img{display:block;max-height:640px;object-fit:cover;object-position:top}figcaption{font-size:12px;margin-top:4px}.bad{color:#b00020;font-weight:600}code{font-size:12px;color:#555}</style>
+<h1>Kadence UI snapshots</h1><p>${day} · ${shots.length} captures · ${shots.reduce((n, s) => n + s.fails.length, 0)} failing interactive elements (<a href="failures.md">failures.md</a>, <a href="results.json">results.json</a>). Click a thumbnail for the full image; thumbnails are cropped at the top.</p>${body}`);
+}
+
+main();
