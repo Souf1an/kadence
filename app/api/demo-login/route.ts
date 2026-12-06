@@ -4,6 +4,7 @@ import { routing } from "@/i18n/routing";
 import { getAppUrl } from "@/lib/app-url";
 import { DEMO_CONFIG, demoPassword } from "@/lib/demo-config";
 import { demoLoginAllowed } from "@/lib/throttle";
+import { freshenDemoBySlug } from "@/lib/demo-freshen";
 
 // One-click demo sign-in from the landing page (step 17b). POST only, form fields `role` (owner,
 // kitchen, waiter) and `locale`; nothing else is read (an email field is ignored). The email comes
@@ -91,6 +92,10 @@ export async function POST(request: Request) {
     });
     const cookies = result.headers.getSetCookie();
     if (!result.ok || cookies.length === 0) return back("unavailable");
+
+    // Keep the demo board meaningful all day (lib/demo-freshen.ts): at most once per 10 minutes, times only.
+    // Never throws; during a demo reset it gives up after 3 to 3.5 s and the sign-in goes on.
+    await freshenDemoBySlug(DEMO_CONFIG.slug);
 
     const slug = encodeURIComponent(DEMO_CONFIG.slug);
     const target = role === "owner" ? `/${locale}/kitchen/${slug}/stats` : `/${locale}/kitchen/${slug}`;
