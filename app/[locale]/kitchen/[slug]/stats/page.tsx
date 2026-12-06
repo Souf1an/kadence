@@ -7,11 +7,9 @@ import { statsAccess } from "@/lib/stats-access";
 import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core";
 import { addDays, parseRange, RANGE_KEYS, resolveRange } from "@/lib/stats-range";
 import { formatChange, formatLocalDay, formatNumber, formatPrice, formatShare } from "@/lib/format";
-import { StaffTools } from "@/components/staff-tools";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { BarChart } from "./charts";
-import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -77,16 +75,8 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
 
   return (
     <>
-      <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link href={`/kitchen/${slug}`} className="link inline-flex min-h-11 items-center">
-            {t("back")}
-          </Link>
-          <StaffTools />
-        </div>
-      </header>
+      {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
+      <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
       <p className="mt-2 text-sm text-muted">{t("salesNote")}</p>
 
       {/* Range picker: plain GET links */}

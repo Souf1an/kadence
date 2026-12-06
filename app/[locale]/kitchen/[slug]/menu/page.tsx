@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
@@ -16,8 +15,6 @@ import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/rec
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 import { loadStockDetails } from "@/lib/stock-availability";
 import { toSafeNumber } from "@/lib/stats-core";
-import { StaffTools } from "@/components/staff-tools";
-import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
@@ -105,18 +102,10 @@ async function MenuEditor({ params }: { params: Params }) {
 
   return (
     <>
-      <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <h1 className="text-2xl font-bold">
+      {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
+      <h1 className="text-2xl font-bold">
           {t("title", { restaurant: isolate(staff.restaurant.name) })}
         </h1>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <Link href={`/kitchen/${slug}`} className="link inline-flex min-h-11 items-center">
-            {t("back")}
-          </Link>
-          <StaffTools />
-        </div>
-      </header>
 
       <section className="mt-8">
         <h2 className="font-semibold">{t("categories")}</h2>

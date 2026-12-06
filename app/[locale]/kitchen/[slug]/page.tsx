@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -6,15 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
 import { KitchenLive } from "@/components/kitchen-live";
 import { NewOrdersAnnouncer } from "@/components/new-orders-announcer";
-import { StaffTools } from "@/components/staff-tools";
-import { SignOutButton } from "@/components/sign-out-button";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
-import { countLowStock } from "@/lib/inventory-core";
 import { getStaffContext } from "@/lib/staff";
 import { isolate } from "@/lib/bidi";
-import { DemoBanner } from "@/components/demo-banner";
 
 type Params = Promise<{ slug: string }>;
 
@@ -55,11 +50,7 @@ export default async function KitchenPage({ params }: { params: Params }) {
 
 async function Board({ params }: { params: Params }) {
   const { slug } = await params;
-  const [t, tRoles, locale] = await Promise.all([
-    getTranslations("Kitchen"),
-    getTranslations("Roles"),
-    getLocale(),
-  ]);
+  const [t, locale] = await Promise.all([getTranslations("Kitchen"), getLocale()]);
 
   const staff = await getStaffContext(slug);
   if (staff.status === "anonymous") redirect("/sign-in");
@@ -106,49 +97,14 @@ async function Board({ params }: { params: Params }) {
 
   // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
   const offsetOf = await getLocalOffsets(orders.map((o) => o.createdAt));
-  // Low-stock badge for the owner's Inventory link (one count query; owners only).
-  const lowStock = staff.role === "OWNER" ? await countLowStock(staff.restaurant.id) : 0;
 
   return (
     <>
       <KitchenLive restaurantId={staff.restaurant.id} />
       {/* Screen readers: "N new orders" when new orders arrive (never on load, never twice). */}
       <NewOrdersAnnouncer pendingIds={orders.filter((o) => o.status === "PENDING").map((o) => o.id)} />
-      <DemoBanner isDemo={staff.restaurant.isDemo} />
-      <header className="glass flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
-          <span className="badge text-sm">{tRoles(staff.role)}</span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {staff.role === "OWNER" && (
-            <nav aria-label={t("title", { restaurant: isolate(staff.restaurant.name) })} className="flex flex-wrap items-center gap-x-1">
-              <Link href={`/kitchen/${slug}/menu`} className="btn btn-ghost btn-sm">
-                {t("menu")}
-              </Link>
-              <Link href={`/kitchen/${slug}/team`} className="btn btn-ghost btn-sm">
-                {t("team")}
-              </Link>
-              <Link href={`/kitchen/${slug}/tables`} className="btn btn-ghost btn-sm">
-                {t("tables")}
-              </Link>
-              <Link href={`/kitchen/${slug}/stats`} className="btn btn-ghost btn-sm">
-                {t("stats")}
-              </Link>
-              <Link href={`/kitchen/${slug}/inventory`} className="btn btn-ghost btn-sm">
-                {t("inventory")}
-                {lowStock > 0 && (
-                  <span className="badge badge-warning" aria-label={t("lowStockBadge", { count: lowStock })}>
-                    {lowStock}
-                  </span>
-                )}
-              </Link>
-            </nav>
-          )}
-          <StaffTools />
-          <SignOutButton />
-        </div>
-      </header>
+      {/* Navigation, tools, sign-out and the demo notice: the staff shell (./layout.tsx). */}
+      <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
 
       {/* Legibility first: large type, dense surfaces (NO blur) for the order cards, status in TEXT. */}
       <div className="mt-6 grid gap-6 md:grid-cols-3">

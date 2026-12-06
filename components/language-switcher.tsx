@@ -11,8 +11,9 @@ const LABELS = LOCALE_LABELS;
 const SHORT = { en: "EN", fr: "FR", ar: "ع" } as const;
 
 // Segmented look from the design tokens (globals.css .segmented/.segment, 44 px targets). The current
-// language is a disabled, highlighted segment. `className` (optional) is added to the group.
-export function LanguageSwitcher({ className = "" }: { className?: string } = {}) {
+// language is a disabled, highlighted segment. `className` (optional) is added to the group. `compact`
+// shows the short labels at every width (the owner sidebar is narrow).
+export function LanguageSwitcher({ className = "", compact = false }: { className?: string; compact?: boolean } = {}) {
   const locale = useLocale();
   const pathname = usePathname();
   const router = useRouter();
@@ -29,8 +30,8 @@ export function LanguageSwitcher({ className = "" }: { className?: string } = {}
           className="segment"
           onClick={() => router.replace(pathname, { locale: l })}
         >
-          <span className="sm:hidden" aria-hidden="true">{SHORT[l]}</span>
-          <span className="max-sm:sr-only">{LABELS[l]}</span>
+          <span className={compact ? "" : "sm:hidden"} aria-hidden="true">{SHORT[l]}</span>
+          <span className={compact ? "sr-only" : "max-sm:sr-only"}>{LABELS[l]}</span>
         </button>
       ))}
     </div>

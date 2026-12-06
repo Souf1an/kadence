@@ -61,6 +61,18 @@
     "choice": "{group}: {choice}",
     "note": "Note:"
   },
+  "Shell": {
+    "navLabel": "Restaurant",
+    "service": "Service",
+    "menu": "Menu",
+    "stock": "Stock",
+    "tables": "Tables",
+    "team": "Team",
+    "sales": "Sales",
+    "more": "More",
+    "lowStock": "{count, plural, one {# ingredient low on stock} other {# ingredients low on stock}}",
+    "demo": "Demo: shared data, reset daily"
+  },
   "Team": {
     "loading": "Loading team…",
     "title": "{restaurant} · Team",
@@ -447,10 +459,6 @@
     "estimatedCost": "Estimated cost",
     "estimatedMargin": "Estimated margin",
     "costUnknown": "cost unknown"
-  },
-  "Demo": {
-    "bannerTitle": "Demo restaurant",
-    "bannerBody": "This is a shared demo: anyone can sign in with these accounts, the data is reset every day, and some actions (regenerating or deleting tables, invitations) are disabled."
   },
   "Landing": {
     "metaTitle": "Kadence by {org}: QR ordering for restaurants",

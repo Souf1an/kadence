@@ -453,11 +453,11 @@ async function testHttp(rid: string) {
     ownerStats.status === 200 && !nf(ownerStats.body) && !ownerStats.body.includes(">No sales in this period") && coverage >= 85 && coverage <= 97);
   for (const p of ["inventory", "menu"]) {
     const page = await get(`/en/kitchen/${s}/${p}`, cookies.owner);
-    check(`owner: ${p} page opens, with the demo banner`, page.status === 200 && !nf(page.body) && page.body.includes(">Demo restaurant<"));
+    check(`owner: ${p} page opens, with the demo notice`, page.status === 200 && !nf(page.body) && page.body.includes(">Demo: shared data, reset daily<"));
   }
   for (const role of ["kitchen", "waiter"] as const) {
     const board = await get(`/en/kitchen/${s}`, cookies[role]);
-    check(`${role}: kitchen board opens, with the demo banner and active orders`, board.status === 200 && !nf(board.body) && board.body.includes(">Demo restaurant<"));
+    check(`${role}: kitchen board opens, with the demo notice and active orders`, board.status === 200 && !nf(board.body) && board.body.includes(">Demo: shared data, reset daily<"));
     for (const p of ["stats", "inventory", "menu", "team", "tables"]) {
       check(`${role}: /${p} is a streamed 404`, nf((await get(`/en/kitchen/${s}/${p}`, cookies[role])).body));
     }
