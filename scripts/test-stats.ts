@@ -80,7 +80,7 @@ async function makeRestaurant(label: string) {
 
 async function order(restaurantId: string, tableId: string, status: Status, createdAt: Date, lines: Line[]) {
   await prisma.order.create({
-    data: { restaurantId, tableId, status, createdAt, items: { create: lines } },
+    data: { restaurantId, tableId, status, createdAt, statusChangedAt: status === "PENDING" ? null : createdAt, items: { create: lines } },
     select: { id: true },
   });
 }
@@ -369,7 +369,8 @@ async function testPerformance() {
     const id = randomUUID();
     const r = rnd();
     const status: Status = r < 0.88 ? "SERVED" : r < 0.94 ? "CANCELLED" : r < 0.96 ? "PENDING" : r < 0.98 ? "PREPARING" : "READY";
-    orders.push({ id, restaurantId: p.id, tableId: tableIds[i % tableIds.length], status, createdAt: new Date(startMs + Math.floor(rnd() * spanMs)) });
+    const createdAt = new Date(startMs + Math.floor(rnd() * spanMs));
+    orders.push({ id, restaurantId: p.id, tableId: tableIds[i % tableIds.length], status, createdAt, statusChangedAt: status === "PENDING" ? null : createdAt });
     for (let j = 0; j < 1 + Math.floor(rnd() * 3); j++) {
       const d = Math.floor(rnd() * dishes.length);
       items.push({ orderId: id, menuItemId: dishes[d].id, name: `Dish ${d}`, unitPrice: 1000 + d * 500, quantity: 1 + Math.floor(rnd() * 3) });

@@ -1,5 +1,6 @@
 import { MenuWithCart } from "@/components/menu-with-cart";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -25,6 +26,10 @@ async function Menu({ params }: { params: Params }) {
   const { slug, code } = await params;
   // Reject malformed codes before touching the database.
   if (!isValidTableCode(code)) notFound();
+  // Request time from here on (connection.md): the menu is per table and per moment (stock flags), and the
+  // database pool reads Date.now() when it connects, which Cache Components refuses during a prerender
+  // ("blocking-prerender-current-time", found in the Dec 6 UI audit).
+  await connection();
   const [t, locale] = await Promise.all([getTranslations("Menu"), getLocale()]);
 
   const restaurant = await prisma.restaurant.findUnique({

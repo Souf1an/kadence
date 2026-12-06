@@ -432,12 +432,26 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
       events.push({ kind: "waste", at: fixed[slots.length + i], ing: w.ing, qty: ceilGrid((base * BigInt(w.share)) / BigInt(100), unit) });
     });
     events.push({ kind: "stocktake", at: fixed[slots.length + wastePlan.length], ing: ingredientId.get("oil")! });
+    const startedAt = new Map<string, number>(); // when preparation started (= consumption), per order
     for (const o of consumed) {
       const delay = o.status === "SERVED" ? (2 + Math.floor(rand() * 6)) * 60_000 : 60_000;
       // Never before the order itself (only matters for an active order clamped next to asOf).
       const at = Math.max(o.at!.getTime(), Math.min(o.at!.getTime() + delay, asOf.getTime() - 1_000));
+      startedAt.set(o.id, at);
       events.push({ kind: "consume", at: new Date(at), order: o });
     }
+    // Order.statusChangedAt: when the order entered its CURRENT status (kitchen board tempo). Derived from
+    // the times above with NO extra random draws, so the seed stays deterministic. PENDING: NULL (never
+    // moved; the board uses createdAt). PREPARING: the start. READY: 11 minutes after the order was placed,
+    // clamped to [start, asOf - 1 min], so the board shows a mix of fresh and late tickets. SERVED: 15
+    // minutes after the start, never after asOf.
+    const statusChangedAt = (o: SeedOrder): number | null => {
+      const start = startedAt.get(o.id);
+      if (start === undefined) return null;
+      if (o.status === "PREPARING") return start;
+      if (o.status === "READY") return Math.max(start, Math.min(o.at!.getTime() + 11 * 60_000, asOf.getTime() - 60_000));
+      return Math.max(start, Math.min(start + 15 * 60_000, asOf.getTime() - 1_000));
+    };
     const order = { restock: 0, stocktake: 1, waste: 2, consume: 3 };
     const live = events.filter((e) => e.at.getTime() <= asOf.getTime());
     live.sort((a, b) => a.at.getTime() - b.at.getTime() || order[a.kind] - order[b.kind]);
@@ -487,7 +501,7 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
     // ---- Bulk inserts ----
     const t1 = Date.now();
     const tableId = new Map(tables.map((t) => [t.number, t.id]));
-    const orderRows = allOrders.map((o) => ({ id: o.id, restaurantId: rid, tableId: tableId.get(o.table)!, status: o.status, createdAt: o.at!, costComplete: costComplete.get(o.id) ?? null }));
+    const orderRows = allOrders.map((o) => ({ id: o.id, restaurantId: rid, tableId: tableId.get(o.table)!, status: o.status, createdAt: o.at!, statusChangedAt: statusChangedAt(o), costComplete: costComplete.get(o.id) ?? null }));
     const lineRows: Prisma.OrderItemCreateManyInput[] = [];
     const choiceSnapshots: Prisma.OrderItemChoiceCreateManyInput[] = [];
     for (const o of allOrders) {
@@ -511,11 +525,13 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
     const big = (v: unknown) => (v === null || v === undefined ? null : String(v));
     await timed("ordersMs", async () => {
       for (const c of chunks(orderRows)) {
-        const json = JSON.stringify(c.map((o) => [o.id, o.tableId, o.status, o.createdAt.getTime(), o.costComplete]));
+        const json = JSON.stringify(c.map((o) => [o.id, o.tableId, o.status, o.createdAt.getTime(), o.costComplete, o.statusChangedAt]));
+        // statusChangedAt is set in the SAME insert as the status (NULL for PENDING).
         await tx.$executeRaw`
-          INSERT INTO "Order" ("id", "restaurantId", "tableId", "status", "createdAt", "costComplete")
+          INSERT INTO "Order" ("id", "restaurantId", "tableId", "status", "createdAt", "costComplete", "statusChangedAt")
           SELECT x->>0, ${rid}, x->>1, (x->>2)::"OrderStatus",
-                 (to_timestamp((x->>3)::numeric / 1000) AT TIME ZONE 'UTC')::timestamp(3), (x->>4)::boolean
+                 (to_timestamp((x->>3)::numeric / 1000) AT TIME ZONE 'UTC')::timestamp(3), (x->>4)::boolean,
+                 (to_timestamp((x->>5)::numeric / 1000) AT TIME ZONE 'UTC')::timestamp(3)
           FROM jsonb_array_elements(${json}::jsonb) AS x`;
       }
     });

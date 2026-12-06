@@ -32,7 +32,10 @@ export async function advanceOrderAs(staff: Staff, orderId: unknown, from: unkno
   if (!canAdvance(staff.role as keyof typeof CAN_ADVANCE, from)) return { ok: false, error: "NOT_ALLOWED" };
   const restaurantId = staff.restaurant.id;
   const where = { id: orderId, restaurantId, status: from as From };
-  const data = { status: NEXT[from as From] };
+  // statusChangedAt travels in the SAME update as the status (kitchen board tempo): one statement, so the
+  // double-tap guard above covers both, and a tap that matches 0 rows writes neither. App-server clock:
+  // Prisma cannot write the database's now() here; hosted clocks are NTP-synced (createdAt uses now()).
+  const data = { status: NEXT[from as From], statusChangedAt: new Date() };
 
   try {
     let moved: boolean;

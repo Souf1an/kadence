@@ -249,7 +249,7 @@ async function testConsumption(a: R, users: { owner: { id: string }; kitchen: { 
   await advanceOrderAs(kitchen, o4, "PENDING");
   check("a chosen choice deleted before the start -> costComplete = FALSE", (await prisma.order.findUniqueOrThrow({ where: { id: o4 } })).costComplete === false);
   const o5 = await order(a, [{ id: pasta.id, quantity: 1, choiceIds: [spaghetti] }]);
-  await prisma.$executeRaw`UPDATE "Order" SET "status" = 'SERVED' WHERE "id" = ${o5}`; // never started
+  await prisma.$executeRaw`UPDATE "Order" SET "status" = 'SERVED', "statusChangedAt" = now() WHERE "id" = ${o5}`; // never started
   check("an order never started keeps costComplete = NULL", (await prisma.order.findUniqueOrThrow({ where: { id: o5 } })).costComplete === null);
 
   // Each costComplete condition on its own (one line per order), the positive case with an option
@@ -281,7 +281,7 @@ async function testConsumption(a: R, users: { owner: { id: string }; kitchen: { 
   check("mixed: one complete line (Bread) + one line without a recipe (Water) -> costComplete = FALSE (order o3 above)", (await flag(o3)) === false);
   // Started before cost tracking: consumption already ran (PREPARING) with costComplete NULL.
   const oP = await order(a, [{ id: bread.id, quantity: 1 }]);
-  await prisma.$executeRaw`UPDATE "Order" SET "status" = 'PREPARING' WHERE "id" = ${oP}`;
+  await prisma.$executeRaw`UPDATE "Order" SET "status" = 'PREPARING', "statusChangedAt" = now() WHERE "id" = ${oP}`;
   const ownerStaff = { status: "ok" as const, role: "OWNER", restaurant: { id: a.id }, user: kitchen.user };
   await advanceOrderAs(ownerStaff, oP, "PREPARING");
   await advanceOrderAs(ownerStaff, oP, "READY");
@@ -299,7 +299,7 @@ async function testConsumption(a: R, users: { owner: { id: string }; kitchen: { 
 async function testPeriodStats(a: R, c: Awaited<ReturnType<typeof testConsumption>>) {
   console.log("\n== Period stats (cost of goods, margin, coverage) on the 2026-09-20 clock-change day");
   // Fresh, deterministic orders; moved to fixed instants around Morocco's change to UTC+0 (2026-09-20).
-  const at = async (orderId: string, iso: string) => prisma.$executeRaw`UPDATE "Order" SET "status" = 'SERVED', "createdAt" = ${new Date(iso)} WHERE "id" = ${orderId}`;
+  const at = async (orderId: string, iso: string) => prisma.$executeRaw`UPDATE "Order" SET "status" = 'SERVED', "createdAt" = ${new Date(iso)}, "statusChangedAt" = ${new Date(iso)} WHERE "id" = ${orderId}`;
   const start = (id: string) => advanceOrderAs(c.kitchen, id, "PENDING");
   const complete = await order(a, [{ id: c.bread.id, quantity: 3 }]); // 3 x 30.00 = 90.00
   await start(complete);
@@ -379,7 +379,7 @@ async function testWasteAndDishes(a: R, owner: { id: string }, c: Awaited<Return
     await order(d, [{ id: gone.id, quantity: 2 }]),
   ];
   for (const id of ids) await advanceOrderAs(kitchenD, id, "PENDING");
-  await prisma.order.updateMany({ where: { id: { in: ids } }, data: { status: "SERVED" } });
+  await prisma.order.updateMany({ where: { id: { in: ids } }, data: { status: "SERVED", statusChangedAt: new Date() } });
   await prisma.menuItem.delete({ where: { id: gone.id } });
   const ds = await getCostStats(d.id, resolveRange("today", await getLocalToday()));
   const row = (prefix: string) => ds.dishes.find((x) => x.name.startsWith(prefix));
@@ -597,7 +597,7 @@ async function testPerformance(owner: { id: string }) {
   const midnights = await prisma.$queryRaw<{ at: Date }[]>`
     SELECT ((${PERF_DAY}::date - g) AT TIME ZONE 'Africa/Casablanca') AS at FROM generate_series(0, 29) AS g ORDER BY g`;
   const at = (dayBack: number, minutes: number) => new Date(midnights[dayBack].at.getTime() + (10 * 60 + minutes) * 60_000);
-  const orders = Array.from({ length: 5_000 }, (_, i) => ({ id: `perf-${suffix}-${i}`, restaurantId: p.id, tableId: t.id, status: "SERVED" as const, costComplete: i % 10 !== 0, createdAt: at(i % 30, i % 600) }));
+  const orders = Array.from({ length: 5_000 }, (_, i) => ({ id: `perf-${suffix}-${i}`, restaurantId: p.id, tableId: t.id, status: "SERVED" as const, costComplete: i % 10 !== 0, createdAt: at(i % 30, i % 600), statusChangedAt: at(i % 30, i % 600) }));
   for (let i = 0; i < orders.length; i += 1000) await prisma.order.createMany({ data: orders.slice(i, i + 1000) });
   const items = orders.flatMap((o) => [0, 1].map((j) => ({ orderId: o.id, menuItemId: menu.id, name: "PerfDish", unitPrice: 4000, quantity: 1 + j })));
   for (let i = 0; i < items.length; i += 2000) await prisma.orderItem.createMany({ data: items.slice(i, i + 2000) });

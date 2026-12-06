@@ -59,7 +59,13 @@
     "lowStockBadge": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}",
     "newOrdersAnnounce": "{count, plural, one {# nouvelle commande} other {# nouvelles commandes}}",
     "choice": "{group} : {choice}",
-    "note": "Note :"
+    "note": "Note :",
+    "tempo": {
+      "minutes": "{count} min",
+      "drift": "Ralentit",
+      "off": "Hors tempo +{count} min"
+    },
+    "placedAt": "Passée à {time}"
   },
   "Shell": {
     "navLabel": "Restaurant",

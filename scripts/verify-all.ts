@@ -108,6 +108,7 @@ export const PLAN: Step[] = [
   db("test-prisma-guard"),
   db("test-gate-timeout"),
   db("test-order-limits"),
+  db("test-status-changed-at"),
   db("test-tables"),
   db("test-authz-matrix"),
   // Production build, then the server suites

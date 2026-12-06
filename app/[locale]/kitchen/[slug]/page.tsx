@@ -9,31 +9,27 @@ import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { getStaffContext } from "@/lib/staff";
+import { byStepStart, stepStart } from "@/lib/tempo";
+import { TempoTicket } from "@/components/tempo-ticket";
 import { isolate } from "@/lib/bidi";
 
 type Params = Promise<{ slug: string }>;
 
 const STATUSES = ["PENDING", "PREPARING", "READY"] as const;
-// Status shown as TEXT inside a badge (never color alone).
-// New = tomato, Preparing = saffron, Ready = olive, with different lightness (globals.css --status-*).
-const STATUS_BADGE = { PENDING: "badge-new", PREPARING: "badge-prep", READY: "badge-ready" } as const;
 const STATUS_ICON = {
   PENDING: ["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z", "M10 20a2 2 0 0 0 4 0"],
   PREPARING: ["M12 3c1 3 4.5 5 4.5 9.5a4.5 4.5 0 0 1-9 0c0-2.2 1-3.6 2.2-4.7 0 2 1 3.2 2.3 3.2 0-3.2-1-5.2 0-8z"],
   READY: ["M5 12.5l4.5 4.5L19 7.5"],
 } as const;
 
-// Status = text + icon + color (tomato / saffron / olive at different lightness): never color alone.
-function StatusBadge({ status, label, className = "" }: { status: (typeof STATUSES)[number]; label: string; className?: string }) {
+// Column status = heading text + icon (the Tempo board has no coloured status badges).
+function StatusIcon({ status }: { status: (typeof STATUSES)[number] }) {
   return (
-    <span className={`badge ${STATUS_BADGE[status]} ${className}`}>
-      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        {STATUS_ICON[status].map((d) => (
-          <path key={d} d={d} />
-        ))}
-      </svg>
-      {label}
-    </span>
+    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {STATUS_ICON[status].map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
   );
 }
 
@@ -46,6 +42,12 @@ export default async function KitchenPage({ params }: { params: Params }) {
       </Suspense>
     </main>
   );
+}
+
+// The request time, read once per request on the server (a Server Component never re-renders), so the
+// purity rule about unstable values across re-renders does not apply. It is the clock the tickets hydrate with.
+function requestTime() {
+  return Date.now();
 }
 
 async function Board({ params }: { params: Params }) {
@@ -61,7 +63,7 @@ async function Board({ params }: { params: Params }) {
       restaurantId: staff.restaurant.id,
       status: { in: [...STATUSES] },
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: { createdAt: "asc" }, // re-sorted below by time in the current step (tempo)
     // Staff see table numbers only; the table's code is never loaded here.
     // Option snapshots (default-language names) in the dish's group order, never by id.
     include: {
@@ -97,6 +99,10 @@ async function Board({ params }: { params: Params }) {
 
   // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
   const offsetOf = await getLocalOffsets(orders.map((o) => o.createdAt));
+  // Tempo: the request time AFTER the request-time data above (headers, database), so this never runs during a
+  // prerender. Each column lists the longest-waiting order in its step first: an off-tempo ticket is on top.
+  const serverNow = requestTime();
+  orders.sort(byStepStart);
 
   return (
     <>
@@ -106,29 +112,34 @@ async function Board({ params }: { params: Params }) {
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (./layout.tsx). */}
       <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
 
-      {/* Legibility first: large type, dense surfaces (NO blur) for the order cards, status in TEXT. */}
-      <div className="mt-6 grid gap-6 md:grid-cols-3">
+      {/* Legibility first: large type, opaque tickets, status and tempo in TEXT (never colour alone). */}
+      <div className="board mt-6 grid gap-6 md:grid-cols-3">
         {STATUSES.map((status) => {
           const columnOrders = orders.filter((o) => o.status === status);
           return (
             <section key={status} aria-labelledby={`col-${status}`}>
-              <h2 id={`col-${status}`} className="flex items-center gap-2 text-lg font-bold">
-                <StatusBadge status={status} label={t(`columns.${status}`)} className="text-sm" />
-                <span className="text-muted" dir="ltr">({columnOrders.length})</span>
+              <h2 id={`col-${status}`} className="board-col-head">
+                <StatusIcon status={status} />
+                {t(`columns.${status}`)}
+                <span className="board-col-n" dir="ltr">{columnOrders.length}</span>
               </h2>
               <div className="mt-3 space-y-3">
                 {columnOrders.map((order) => (
-                  <article key={order.id} className="surface p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xl font-bold">{t("table", { number: order.table.number })}</span>
-                      <span className="flex items-center gap-2">
-                        <StatusBadge status={status} label={t(`status.${status}`)} />
-                        <span className="text-base font-medium text-muted" dir="ltr">
-                          {formatTime(order.createdAt, locale, offsetOf(order.createdAt))}
+                  <TempoTicket
+                    key={order.id}
+                    step={status}
+                    startMs={stepStart(order).getTime()}
+                    serverNow={serverNow}
+                    head={
+                      <div className="ticket-head">
+                        <span className="ticket-table">{t("table", { number: order.table.number })}</span>
+                        <span className="ticket-placed">
+                          {t("placedAt", { time: formatTime(order.createdAt, locale, offsetOf(order.createdAt)) })}
                         </span>
-                      </span>
-                    </div>
-                    <ul className="mt-2 space-y-2 text-base">
+                      </div>
+                    }
+                  >
+                    <ul className="ticket-items">
                       {order.items.map((item) => {
                         const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
                         return (
@@ -144,7 +155,7 @@ async function Board({ params }: { params: Params }) {
                             {/* Customer note: plain text (React escapes it), highlighted. dir="auto"
                                 so an Arabic note reads correctly on an English board. */}
                             {item.note && (
-                              <p className="ms-4 mt-1 rounded-md border-s-4 border-warning bg-warning-bg px-2 py-1 text-base font-semibold text-ink">
+                              <p className="ticket-note">
                                 {t("note")} <span dir="auto">{item.note}</span>
                               </p>
                             )}
@@ -166,7 +177,7 @@ async function Board({ params }: { params: Params }) {
                         label={t(`actions.${status}`)}
                       />
                     )}
-                  </article>
+                  </TempoTicket>
                 ))}
               </div>
             </section>

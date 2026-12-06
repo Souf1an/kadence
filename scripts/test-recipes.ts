@@ -369,7 +369,7 @@ async function testConsumption(a: R, users: Record<"owner" | "kitchen" | "waiter
   await advanceOrderAs(waiter, o6, "READY");
   check("started before its recipe existed: later steps deduct nothing", eq(await consumption(o6), {}));
   const pre = await order(a, [{ id: toast.id, quantity: 1 }]);
-  await prisma.order.update({ where: { id: pre }, data: { status: "PREPARING" } }); // as if started before this shipped
+  await prisma.order.update({ where: { id: pre }, data: { status: "PREPARING", statusChangedAt: new Date() } }); // as if started before this shipped
   await advanceOrderAs(kitchen, pre, "PREPARING");
   check("an order already PREPARING when this shipped is never deducted (no backfill)", eq(await consumption(pre), {}));
 
@@ -563,7 +563,7 @@ async function testDatabase(a: R) {
   check("both CHECK constraints exist", cons.length === 2);
 
   // Stats: consumption never changes sales.
-  await prisma.order.updateMany({ where: { restaurantId: a.id }, data: { status: "SERVED" } });
+  await prisma.order.updateMany({ where: { restaurantId: a.id }, data: { status: "SERVED", statusChangedAt: new Date() } });
   const items = await prisma.orderItem.findMany({ where: { order: { restaurantId: a.id } }, select: { unitPrice: true, quantity: true } });
   const k = await getKpis(a.id, resolveRange("today", await getLocalToday()));
   check("stats sales = SUM(unitPrice x quantity), unaffected by stock movements", k.current.sales === items.reduce((s, i) => s + i.unitPrice * i.quantity, 0));

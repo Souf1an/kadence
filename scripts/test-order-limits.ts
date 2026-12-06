@@ -125,7 +125,7 @@ async function main() {
     const first = await prisma.order.findFirstOrThrow({
       where: { restaurantId: r.id, tableId: tableId(3), status: "PENDING" },
     });
-    await prisma.order.update({ where: { id: first.id }, data: { status: "PREPARING" } });
+    await prisma.order.update({ where: { id: first.id }, data: { status: "PREPARING", statusChangedAt: new Date() } });
     check("after one moves to PREPARING, next succeeds", await order(slug, 3, one), "ok");
 
     // ---- 4. Hourly per table -----------------------------------------------
@@ -136,6 +136,7 @@ async function main() {
         tableId: tableId(4),
         status: "SERVED" as const,
         createdAt: ago(5 * MINUTE),
+        statusChangedAt: ago(5 * MINUTE),
       })),
     });
     check("10 orders in the last hour -> TOO_MANY_ORDERS", await order(slug, 4, one), "TOO_MANY_ORDERS");
@@ -205,7 +206,7 @@ async function main() {
     // Move every earlier order out of all windows so only the orders below count.
     await prisma.order.updateMany({
       where: { restaurantId: r.id },
-      data: { status: "SERVED", createdAt: ago(3 * HOUR_MS) },
+      data: { status: "SERVED", createdAt: ago(3 * HOUR_MS), statusChangedAt: ago(3 * HOUR_MS) },
     });
     // 39 recent PENDING orders, at most 2 per table (tables 20-39), so no table cap trips.
     const seeded = MAX_PENDING_PER_RESTAURANT - 1;

@@ -432,7 +432,7 @@ async function testSnapshotsAndStats(a: Awaited<ReturnType<typeof makeRestaurant
     kept.length === cheeseSnaps.length && kept.every((s) => s.choiceName === "Extra cheese" && s.groupName === "Extras" && s.priceDelta === 300 && s.optionChoiceId === null));
 
   // Stats: SALES = SUM(unitPrice x quantity), deltas included, no stats change needed.
-  await prisma.order.updateMany({ where: { restaurantId: rid }, data: { status: "SERVED" } });
+  await prisma.order.updateMany({ where: { restaurantId: rid }, data: { status: "SERVED", statusChangedAt: new Date() } });
   const items = await prisma.orderItem.findMany({ where: { order: { restaurantId: rid } }, select: { unitPrice: true, quantity: true, menuItemId: true } });
   const expected = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   const range = resolveRange("today", await getLocalToday());
@@ -442,7 +442,7 @@ async function testSnapshotsAndStats(a: Awaited<ReturnType<typeof makeRestaurant
   const bolo = top.find((d) => d.name === o.bolognese.name);
   const boloExpected = items.filter((i) => i.menuItemId === o.bolognese.id).reduce((s, i) => s + i.unitPrice * i.quantity, 0);
   check("top dishes: Bolognese sales include its option prices", bolo?.sales === boloExpected, `${bolo?.sales} vs ${boloExpected}`);
-  await prisma.order.updateMany({ where: { id: o.boardOrderId }, data: { status: "PENDING" } });
+  await prisma.order.updateMany({ where: { id: o.boardOrderId }, data: { status: "PENDING", statusChangedAt: null } });
 
   // Deleting a dish cascades to its options; order snapshots stay.
   const boloSnaps = await prisma.orderItemChoice.count({ where: { orderItem: { menuItemId: o.bolognese.id } } });

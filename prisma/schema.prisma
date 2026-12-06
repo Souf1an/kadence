@@ -95,19 +95,23 @@ enum OrderStatus {
 }
 
 model Order {
-  id           String      @id @default(cuid())
-  status       OrderStatus @default(PENDING)
-  note         String?
-  createdAt    DateTime    @default(now())
+  id              String      @id @default(cuid())
+  status          OrderStatus @default(PENDING)
+  note            String?
+  createdAt       DateTime    @default(now())
+  // When the order entered its CURRENT status (kitchen board tempo). Every status write sets it in the
+  // same update (lib/advance-order-core.ts, the demo seed/reset, test fixtures). NULL = never moved: the
+  // board then uses createdAt. No backfill (migration order_status_changed_at).
+  statusChangedAt DateTime?
   // Set by consumeForOrder when preparation starts (same transaction): TRUE only if every line
   // has a live dish with a base recipe, live chosen choices, and known costs for every ingredient.
   // NULL = consumption has not run, or ran before cost tracking existed (never backfilled).
-  costComplete Boolean?
-  restaurantId String
-  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id])
-  tableId      String
-  table        DiningTable @relation(fields: [tableId], references: [id])
-  items        OrderItem[]
+  costComplete    Boolean?
+  restaurantId    String
+  restaurant      Restaurant  @relation(fields: [restaurantId], references: [id])
+  tableId         String
+  table           DiningTable @relation(fields: [tableId], references: [id])
+  items           OrderItem[]
 
   stockMovements StockMovement[]
 
