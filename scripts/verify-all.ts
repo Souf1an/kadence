@@ -24,6 +24,7 @@ import { dirname, join } from "node:path";
 import { parse } from "dotenv";
 import { Client } from "pg";
 import { DEMO_CONFIG } from "../lib/demo-config";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 const ROOT = process.cwd();
 const LOGS = "verify-logs";
@@ -236,7 +237,7 @@ const within = <T>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<ne
 async function gateOne(name: string, url: string | undefined): Promise<{ ok: boolean; line: string }> {
   const times: number[] = [];
   let failure = url ? "" : "not set";
-  const client = url ? new Client({ connectionString: url, connectionTimeoutMillis: 5_000 }) : null;
+  const client = url ? new Client({ connectionString: url, options: PG_SESSION_OPTIONS, connectionTimeoutMillis: 5_000 }) : null;
   client?.on("error", () => {});
   try {
     if (client) {

@@ -13,6 +13,7 @@ import { guardAdapter, guardClient } from "../lib/prisma-guard";
 import { addTables } from "../lib/tables-core";
 import { transactionLimitDetail } from "../lib/tx-options";
 import { purgeTestData } from "./test-cleanup";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -45,14 +46,14 @@ const expired = (operation: string, timeout: number) =>
 const shown = (e: DbError | undefined) => (e ? `${e.name} ${e.code}: ${String(e.message).split("\n").map((l) => l.trim()).filter(Boolean).pop()?.slice(0, 200)}` : "no error");
 
 const url = process.env.DATABASE_URL;
-const pools = () => new Pool({ connectionString: url, max: 1 });
+const pools = () => new Pool({ connectionString: url, options: PG_SESSION_OPTIONS, max: 1 });
 // The app's own guard on a pool of ONE connection (cross-request), and a client WITHOUT the guard (canary).
 const single = guardClient(new PrismaClient({ adapter: guardAdapter(new PrismaPg(pools(), { disposeExternalPool: true })) }));
 const unguarded = new PrismaClient({ adapter: new PrismaPg(pools(), { disposeExternalPool: true }) });
 
 async function main() {
   let restaurantId = "";
-  const side = new Client({ connectionString: url });
+  const side = new Client({ connectionString: url, options: PG_SESSION_OPTIONS });
   side.on("error", () => {});
   try {
     await side.connect();

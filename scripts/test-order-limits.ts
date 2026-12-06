@@ -8,6 +8,7 @@ import { isRemovedItemError } from "../lib/order-fk";
 import { placeOrder } from "../lib/place-order";
 import { HOUR_MS, MAX_PENDING_PER_RESTAURANT, PENDING_WINDOW_MS } from "../lib/order-limits";
 import { generateTableCode } from "../lib/table-code";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let failures = 0;
 function check(label: string, actual: unknown, expected: unknown) {
@@ -34,8 +35,8 @@ async function order(slug: string, tableNumber: number, items: Line[]) {
 // reads it; its insert then waits on the foreign-key check (seen through pg_blocking_pids), the delete
 // commits, and the insert fails. Returns the public response and whether the insert was seen waiting.
 async function orderDuringDelete(deleteSql: string, id: string, place: () => ReturnType<typeof placeOrder>) {
-  const deleter = new Client({ connectionString: process.env.DIRECT_URL });
-  const watcher = new Client({ connectionString: process.env.DIRECT_URL });
+  const deleter = new Client({ connectionString: process.env.DIRECT_URL, options: PG_SESSION_OPTIONS });
+  const watcher = new Client({ connectionString: process.env.DIRECT_URL, options: PG_SESSION_OPTIONS });
   await Promise.all([deleter.connect(), watcher.connect()]);
   try {
     const pid = (await deleter.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0].pid;

@@ -17,6 +17,7 @@ import { prisma } from "../lib/prisma";
 import { demoResettingCode, gateRestaurant, GATE_STATEMENT_TIMEOUT_MS, isGateTimeout, RestaurantBusy } from "../lib/restaurant-lock";
 import { purgeTestData } from "./test-cleanup";
 import { reportFailure } from "./test-report";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -90,7 +91,7 @@ async function real() {
   const sfx = randomBytes(4).toString("hex");
   const r = await prisma.restaurant.create({ data: { name: `Gate timeout ${sfx}`, slug: `demo-t-${sfx}`, isDemo: true }, select: { id: true } });
   restaurantIds.push(r.id);
-  const holder = new Client({ connectionString: process.env.DATABASE_URL });
+  const holder = new Client({ connectionString: process.env.DATABASE_URL, options: PG_SESSION_OPTIONS });
   await holder.connect();
   try {
     await holder.query("BEGIN");

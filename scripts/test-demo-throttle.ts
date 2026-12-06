@@ -43,6 +43,7 @@ import { scanDemoWrites } from "./demo-write-scan";
 import { purgeTestData } from "./test-cleanup";
 import { actionName, callAction, getPage, renderedActions, signIn } from "./action-form";
 import { noteServerLog, describeError, noteEnvironment, reportFailure, reportSuiteError, startStep, suiteExitCode } from "./test-report";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -98,7 +99,7 @@ const pinned = async () => (await prisma.$queryRaw<{ n: number }[]>`
 // covers every session that can execute this test's actions.
 const POOLED_APP = "Supavisor";
 async function lockSampler() {
-  const client = new Client({ connectionString: process.env.DIRECT_URL });
+  const client = new Client({ connectionString: process.env.DIRECT_URL, options: PG_SESSION_OPTIONS });
   let lost: unknown = null;
   client.on("error", (e) => { lost = e; });
   await client.connect();

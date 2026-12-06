@@ -70,6 +70,7 @@ function Reset-Database {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   Invoke-Psql "postgres" @("-c", "`"DROP DATABASE IF EXISTS $Target WITH (FORCE)`"") | Out-Null
   Invoke-Psql "postgres" @("-c", "`"CREATE DATABASE $Target ENCODING 'UTF8' TEMPLATE template0`"") | Out-Null
+  Invoke-Psql "postgres" @("-c", "`"ALTER DATABASE $Target SET timezone = 'UTC'`"") | Out-Null   # UTC sessions, as setup.ps1
   Invoke-Psql $Target @("-f", ('"' + $SetupSql + '"')) | Out-Null
   $sw.Stop(); return $sw.Elapsed.TotalSeconds
 }

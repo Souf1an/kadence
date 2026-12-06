@@ -21,6 +21,7 @@ import { STAFF_TX_OPTIONS, transactionLimitDetail } from "../lib/tx-options";
 import { addTables } from "../lib/tables-core";
 import { runAsOwner } from "../lib/inventory-run";
 import { scanDemoWrites, type WriteKind } from "./demo-write-scan";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -188,7 +189,7 @@ async function main() {
   check("plain Error, null, undefined, a string -> nothing", [new Error("x"), null, undefined, "P2028"].every((v) => JSON.stringify(transactionLimitDetail(v)) === "{}"));
 
   // Real P2028 errors from Prisma 7.10.1 (read-only SELECTs, a private 1-connection pool).
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL, options: PG_SESSION_OPTIONS, max: 1 });
   const p = new PrismaClient({ adapter: new PrismaPg(pool, { disposeExternalPool: true }) });
   try {
     // Open the pool's connection first (a new connection to the pooler can take seconds from here), and

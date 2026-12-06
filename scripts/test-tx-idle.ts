@@ -8,6 +8,7 @@ import { Client } from "pg";
 import { prisma } from "../lib/prisma";
 import { boundIdleInTransaction, DEMO_RESET_IDLE_SECONDS, TX_IDLE_SECONDS } from "../lib/tx-idle";
 import { describeError, reportFailure, startStep } from "./test-report";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -37,7 +38,7 @@ process.on("unhandledRejection", (e) => { processFaults.push(`unhandledRejection
 
 async function main() {
   // Read-only observer on the session pooler (pg_locks / pg_stat_activity only).
-  const observer = new Client({ connectionString: process.env.DIRECT_URL });
+  const observer = new Client({ connectionString: process.env.DIRECT_URL, options: PG_SESSION_OPTIONS });
   await observer.connect();
   const lockHeld = async (key: string) =>
     (await observer.query("SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND objid::bigint = (hashtext($1)::bigint & 4294967295)", [key])).rows[0].n > 0;

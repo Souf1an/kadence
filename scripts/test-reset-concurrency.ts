@@ -36,6 +36,7 @@ import { verifyInventory } from "../lib/inventory-integrity";
 import { purgeTestData } from "./test-cleanup";
 import { actionName, callAction, getPage, renderedActions, signIn } from "./action-form";
 import { noteServerLog, describeError, noteEnvironment, reportFailure, reportSuiteError, startStep, suiteExitCode } from "./test-report";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 let checks = 0;
 let failures = 0;
@@ -458,7 +459,7 @@ class LockSampler {
   private busy = false;
   samples: Sample[] = [];
   evidence: string[] = [];
-  async open() { this.client = new Client({ connectionString: process.env.DATABASE_URL }); await wait("the lock sampler to connect", this.client.connect()); }
+  async open() { this.client = new Client({ connectionString: process.env.DATABASE_URL, options: PG_SESSION_OPTIONS }); await wait("the lock sampler to connect", this.client.connect()); }
   start() {
     this.samples = [];
     if (!this.client) return;

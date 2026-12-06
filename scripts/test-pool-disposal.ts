@@ -6,6 +6,7 @@
 // builds the same pool WITHOUT disposeExternalPool: it must stay open noticeably longer, which proves this
 // test can detect the regression. Read-only (SELECT 1).
 import { spawn } from "node:child_process";
+import { PG_SESSION_OPTIONS } from "../lib/db-session";
 
 const MODE = process.argv[2];
 const PROMPT_MS = 3_000; // lib/prisma.ts: the process must be gone this soon after $disconnect()
@@ -17,7 +18,7 @@ async function child(control: boolean) {
     const { Pool } = await import("pg");
     const { PrismaPg } = await import("@prisma/adapter-pg");
     const { PrismaClient } = await import("../app/generated/prisma/client");
-    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, options: PG_SESSION_OPTIONS });
     const p = new PrismaClient({ adapter: new PrismaPg(pool) }); // no disposeExternalPool
     await p.$queryRaw`SELECT 1`;
     await p.$disconnect();

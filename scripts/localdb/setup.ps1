@@ -47,6 +47,10 @@ try {
       Invoke-LocalPsql "postgres" @("-q", "-c", "CREATE DATABASE $($db.Name) ENCODING 'UTF8' TEMPLATE template0") | Out-Null
       Write-Host "created database $($db.Name)"
     } else { Write-Host "database $($db.Name) exists" }
+    # Sessions in UTC like Supabase (initdb copies the machine's zone, here Africa/Casablanca, into
+    # postgresql.conf). The app also asks for UTC per connection (lib/db-session.ts); this covers psql,
+    # pg_dump/pg_restore and any client that does not. Idempotent.
+    Invoke-LocalPsql "postgres" @("-q", "-c", "ALTER DATABASE $($db.Name) SET timezone = 'UTC'") | Out-Null
     Invoke-LocalPsql $db.Name @("-q", "-f", $SqlFile) | Out-Null
     if ($db.Name -eq "kadence_test") {
       $migrated = ("" + (Invoke-LocalPsql $db.Name @("-At", "-c", "SELECT to_regclass('public._prisma_migrations') IS NOT NULL"))).Trim()
