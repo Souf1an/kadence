@@ -65,7 +65,8 @@
       "drift": "يتباطأ",
       "off": "خارج الإيقاع +{count} د"
     },
-    "placedAt": "طُلب {time}"
+    "placedAt": "طُلب {time}",
+    "waitingForService": "بانتظار التقديم"
   },
   "Shell": {
     "navLabel": "المطعم",

@@ -65,7 +65,8 @@
       "drift": "Drifting",
       "off": "Off tempo +{count} min"
     },
-    "placedAt": "Placed {time}"
+    "placedAt": "Placed {time}",
+    "waitingForService": "Waiting for service"
   },
   "Shell": {
     "navLabel": "Restaurant",

@@ -169,14 +169,22 @@ async function Board({ params }: { params: Params }) {
                         );
                       })}
                     </ul>
-                    {canAdvance(staff.role, status) && (
+                    {canAdvance(staff.role, status) ? (
                       <AdvanceButton
                         slug={slug}
                         orderId={order.id}
                         from={status}
                         label={t(`actions.${status}`)}
                       />
-                    )}
+                    ) : status === "READY" ? (
+                      // The kitchen has no Ready action by design (lib/order-rules.ts): say who the order waits for.
+                      <p className="ticket-waiting">
+                        <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false">
+                          <path d="M2 9h7M6 5.5 9.5 9 6 12.5M11.5 3.5v11" fill="none" stroke="currentColor" strokeWidth={1.6} />
+                        </svg>
+                        {t("waitingForService")}
+                      </p>
+                    ) : null}
                   </TempoTicket>
                 ))}
               </div>

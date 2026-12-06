@@ -987,6 +987,17 @@
   .tempo-scale .tk.on {
     fill: currentColor;
   }
+  /* Kitchen, Ready column: no action by design; a quiet line says who the order waits for. Words + glyph,
+     no colour of its own (currentColor, so it also reads on an off-tempo ticket). */
+  .ticket-waiting {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding-top: 0.5rem;
+    border-top: 1px dashed currentColor;
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
   .ticket-state {
     display: flex;
     align-items: center;
