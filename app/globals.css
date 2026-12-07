@@ -76,6 +76,21 @@
   --l-status-prep-ink: #ffffff;
   --l-status-ready-bg: #dde0e4;
   --l-status-ready-ink: #121417;
+  /* Tokens added for warm mono (Dec 7); Tempo values so the customer and public pages stay consistent. */
+  --l-panel: #e9ebed;
+  --l-sunk: #f3f4f6;
+  --l-accent-ink: #121417;
+  --l-accent-soft: #e9ebed;
+  --l-off-tint: #eef1fd;
+  --l-status-served-bg: #dde0e4;
+  --l-status-served-ink: #121417;
+  --l-up-bg: #e3efe7;
+  --l-up-ink: #1d6b38;
+  --l-down-bg: #f7e3e2;
+  --l-down-ink: #b3261e;
+  --l-chart-bar: #c3c8ce;
+  --l-chart-edge: #545b64;
+  --l-chart-peak: #1a3fd6;
 
   /* dark: white on graphite */
   --d-bg-top: #15171a;
@@ -123,6 +138,139 @@
   --d-status-prep-ink: #15171a;
   --d-status-ready-bg: #33383f;
   --d-status-ready-ink: #eef0f3;
+  --d-panel: #1a1d20;
+  --d-sunk: #1a1d20;
+  --d-accent-ink: #eef0f3;
+  --d-accent-soft: #272b30;
+  --d-off-tint: #1b2347;
+  --d-status-served-bg: #33383f;
+  --d-status-served-ink: #eef0f3;
+  --d-up-bg: #1d2f24;
+  --d-up-ink: #7dd3a0;
+  --d-down-bg: #3a2120;
+  --d-down-ink: #ff8b80;
+  --d-chart-bar: #3a4048;
+  --d-chart-edge: #a6adb6;
+  --d-chart-peak: #7b93ff;
+
+  /* Warm mono (staff pages, Dec 7): warm off-white, one burgundy accent. --wl-<name> light, --wd-<name> dark;
+     every raw name above has a warm value (scripts/test-theme.ts checks it). Used only through the block below. */
+  --wl-bg-top: #f6f0ed;
+  --wl-bg-bottom: #f6f0ed;
+  --wl-blob-1: rgb(246 240 237 / 0);
+  --wl-blob-2: rgb(246 240 237 / 0);
+  --wl-blob-3: rgb(246 240 237 / 0);
+  --wl-glass-1: #fffdfc;
+  --wl-glass-2: #fffdfc;
+  --wl-surface: #fffdfc;
+  --wl-surface-solid: #fffdfc;
+  --wl-field: #fffdfc;
+  --wl-hairline: #e6d8d4;
+  --wl-highlight: rgb(255 255 255 / 0);
+  --wl-shadow-color: rgb(43 23 27 / 0);
+  --wl-ink: #2b171b;
+  --wl-muted: #6a5155;
+  --wl-placeholder: #6a5155;
+  --wl-link: #2b171b;
+  --wl-accent: #7b1e30;
+  --wl-accent-hover: #651626;
+  --wl-on-accent: #ffffff;
+  --wl-secondary: #4f3b3f;
+  --wl-selected: #2b171b;
+  --wl-on-selected: #fffdfc;
+  --wl-input-border: #94767b;
+  --wl-focus: #2b171b;
+  --wl-tempo: #7b1e30;
+  --wl-on-tempo: #ffffff;
+  --wl-success: #2c5737;
+  --wl-warning: #6a4710;
+  --wl-danger: #a0301f;
+  --wl-info: #4f3b3f;
+  --wl-success-bg: #e2eee4;
+  --wl-warning-bg: #f6e9d6;
+  --wl-danger-bg: #f5e3e4;
+  --wl-info-bg: #eee6e3;
+  --wl-scrim: rgb(43 23 27 / 0.5);
+  --wl-disabled-bg: #f1eae8;
+  --wl-disabled-ink: #6f6062;
+  --wl-status-new-bg: #f5e3e4;
+  --wl-status-new-ink: #7b1e30;
+  --wl-status-prep-bg: #f6e9d6;
+  --wl-status-prep-ink: #6a4710;
+  --wl-status-ready-bg: #e2eee4;
+  --wl-status-ready-ink: #2c5737;
+  --wl-panel: #eee4e0;
+  --wl-sunk: #f7f1ef;
+  --wl-accent-ink: #7b1e30;
+  --wl-accent-soft: #f5e3e4;
+  --wl-off-tint: #f8ebec;
+  --wl-status-served-bg: #eee6e3;
+  --wl-status-served-ink: #4f3b3f;
+  --wl-up-bg: #e2eee4;
+  --wl-up-ink: #2c5737;
+  --wl-down-bg: #f5e3e4;
+  --wl-down-ink: #7b1e30;
+  --wl-chart-bar: #f2cbc1;
+  --wl-chart-edge: #a95446;
+  --wl-chart-peak: #7b1e30;
+  --wd-bg-top: #161012;
+  --wd-bg-bottom: #161012;
+  --wd-blob-1: rgb(22 16 18 / 0);
+  --wd-blob-2: rgb(22 16 18 / 0);
+  --wd-blob-3: rgb(22 16 18 / 0);
+  --wd-glass-1: #291d21;
+  --wd-glass-2: #291d21;
+  --wd-surface: #291d21;
+  --wd-surface-solid: #291d21;
+  --wd-field: #21181b;
+  --wd-hairline: #3b2b2f;
+  --wd-highlight: rgb(255 255 255 / 0);
+  --wd-shadow-color: rgb(0 0 0 / 0);
+  --wd-ink: #f5eae7;
+  --wd-muted: #c6adb1;
+  --wd-placeholder: #c6adb1;
+  --wd-link: #f5eae7;
+  --wd-accent: #c2475e;
+  --wd-accent-hover: #ad3b51;
+  --wd-on-accent: #ffffff;
+  --wd-secondary: #dccacd;
+  --wd-selected: #f5eae7;
+  --wd-on-selected: #161012;
+  --wd-input-border: #93757a;
+  --wd-focus: #f5eae7;
+  --wd-tempo: #c2475e;
+  --wd-on-tempo: #ffffff;
+  --wd-success: #afd8b7;
+  --wd-warning: #edcb8f;
+  --wd-danger: #f2917f;
+  --wd-info: #dccacd;
+  --wd-success-bg: #1f3326;
+  --wd-warning-bg: #3a2b15;
+  --wd-danger-bg: #43242c;
+  --wd-info-bg: #33262a;
+  --wd-scrim: rgb(0 0 0 / 0.62);
+  --wd-disabled-bg: #2e2226;
+  --wd-disabled-ink: #b3a0a3;
+  --wd-status-new-bg: #43242c;
+  --wd-status-new-ink: #f6c2ca;
+  --wd-status-prep-bg: #3a2b15;
+  --wd-status-prep-ink: #edcb8f;
+  --wd-status-ready-bg: #1f3326;
+  --wd-status-ready-ink: #afd8b7;
+  --wd-panel: #1f1619;
+  --wd-sunk: #21181b;
+  --wd-accent-ink: #f2a9b5;
+  --wd-accent-soft: #43242c;
+  --wd-off-tint: #36202a;
+  --wd-status-served-bg: #33262a;
+  --wd-status-served-ink: #dccacd;
+  --wd-up-bg: #1f3326;
+  --wd-up-ink: #afd8b7;
+  --wd-down-bg: #43242c;
+  --wd-down-ink: #f6c2ca;
+  --wd-chart-bar: #55303a;
+  --wd-chart-edge: #e3958a;
+  --wd-chart-peak: #e07a8e;
 
   /* theme-independent: square geometry, no blur */
   --radius-sm: 2px;
@@ -134,6 +282,131 @@
   --saturate: 1;
   --motion: 120ms;
   --line-w: 1.5px;
+  --face-sans: var(--font-archivo);
+  --face-mono: var(--font-geist-mono);
+}
+
+/* ---- 1b. Warm mono switch ------------------------------------------------------------------- */
+/* The staff layout (app/[locale]/kitchen/[slug]/layout.tsx) renders data-ui="warm". Re-pointing the RAW names
+   here keeps the three mapping blocks below untouched (light, dark, no-JS dark, pinned subtrees). Only var()
+   mappings, never values. Without :has() support the staff pages keep the Tempo palette. */
+:root:has([data-ui="warm"]) {
+  --l-bg-top: var(--wl-bg-top);
+  --l-bg-bottom: var(--wl-bg-bottom);
+  --l-blob-1: var(--wl-blob-1);
+  --l-blob-2: var(--wl-blob-2);
+  --l-blob-3: var(--wl-blob-3);
+  --l-glass-1: var(--wl-glass-1);
+  --l-glass-2: var(--wl-glass-2);
+  --l-surface: var(--wl-surface);
+  --l-surface-solid: var(--wl-surface-solid);
+  --l-field: var(--wl-field);
+  --l-hairline: var(--wl-hairline);
+  --l-highlight: var(--wl-highlight);
+  --l-shadow-color: var(--wl-shadow-color);
+  --l-ink: var(--wl-ink);
+  --l-muted: var(--wl-muted);
+  --l-placeholder: var(--wl-placeholder);
+  --l-link: var(--wl-link);
+  --l-accent: var(--wl-accent);
+  --l-accent-hover: var(--wl-accent-hover);
+  --l-on-accent: var(--wl-on-accent);
+  --l-secondary: var(--wl-secondary);
+  --l-selected: var(--wl-selected);
+  --l-on-selected: var(--wl-on-selected);
+  --l-input-border: var(--wl-input-border);
+  --l-focus: var(--wl-focus);
+  --l-tempo: var(--wl-tempo);
+  --l-on-tempo: var(--wl-on-tempo);
+  --l-success: var(--wl-success);
+  --l-warning: var(--wl-warning);
+  --l-danger: var(--wl-danger);
+  --l-info: var(--wl-info);
+  --l-success-bg: var(--wl-success-bg);
+  --l-warning-bg: var(--wl-warning-bg);
+  --l-danger-bg: var(--wl-danger-bg);
+  --l-info-bg: var(--wl-info-bg);
+  --l-scrim: var(--wl-scrim);
+  --l-disabled-bg: var(--wl-disabled-bg);
+  --l-disabled-ink: var(--wl-disabled-ink);
+  --l-status-new-bg: var(--wl-status-new-bg);
+  --l-status-new-ink: var(--wl-status-new-ink);
+  --l-status-prep-bg: var(--wl-status-prep-bg);
+  --l-status-prep-ink: var(--wl-status-prep-ink);
+  --l-status-ready-bg: var(--wl-status-ready-bg);
+  --l-status-ready-ink: var(--wl-status-ready-ink);
+  --l-panel: var(--wl-panel);
+  --l-sunk: var(--wl-sunk);
+  --l-accent-ink: var(--wl-accent-ink);
+  --l-accent-soft: var(--wl-accent-soft);
+  --l-off-tint: var(--wl-off-tint);
+  --l-status-served-bg: var(--wl-status-served-bg);
+  --l-status-served-ink: var(--wl-status-served-ink);
+  --l-up-bg: var(--wl-up-bg);
+  --l-up-ink: var(--wl-up-ink);
+  --l-down-bg: var(--wl-down-bg);
+  --l-down-ink: var(--wl-down-ink);
+  --l-chart-bar: var(--wl-chart-bar);
+  --l-chart-edge: var(--wl-chart-edge);
+  --l-chart-peak: var(--wl-chart-peak);
+  --d-bg-top: var(--wd-bg-top);
+  --d-bg-bottom: var(--wd-bg-bottom);
+  --d-blob-1: var(--wd-blob-1);
+  --d-blob-2: var(--wd-blob-2);
+  --d-blob-3: var(--wd-blob-3);
+  --d-glass-1: var(--wd-glass-1);
+  --d-glass-2: var(--wd-glass-2);
+  --d-surface: var(--wd-surface);
+  --d-surface-solid: var(--wd-surface-solid);
+  --d-field: var(--wd-field);
+  --d-hairline: var(--wd-hairline);
+  --d-highlight: var(--wd-highlight);
+  --d-shadow-color: var(--wd-shadow-color);
+  --d-ink: var(--wd-ink);
+  --d-muted: var(--wd-muted);
+  --d-placeholder: var(--wd-placeholder);
+  --d-link: var(--wd-link);
+  --d-accent: var(--wd-accent);
+  --d-accent-hover: var(--wd-accent-hover);
+  --d-on-accent: var(--wd-on-accent);
+  --d-secondary: var(--wd-secondary);
+  --d-selected: var(--wd-selected);
+  --d-on-selected: var(--wd-on-selected);
+  --d-input-border: var(--wd-input-border);
+  --d-focus: var(--wd-focus);
+  --d-tempo: var(--wd-tempo);
+  --d-on-tempo: var(--wd-on-tempo);
+  --d-success: var(--wd-success);
+  --d-warning: var(--wd-warning);
+  --d-danger: var(--wd-danger);
+  --d-info: var(--wd-info);
+  --d-success-bg: var(--wd-success-bg);
+  --d-warning-bg: var(--wd-warning-bg);
+  --d-danger-bg: var(--wd-danger-bg);
+  --d-info-bg: var(--wd-info-bg);
+  --d-scrim: var(--wd-scrim);
+  --d-disabled-bg: var(--wd-disabled-bg);
+  --d-disabled-ink: var(--wd-disabled-ink);
+  --d-status-new-bg: var(--wd-status-new-bg);
+  --d-status-new-ink: var(--wd-status-new-ink);
+  --d-status-prep-bg: var(--wd-status-prep-bg);
+  --d-status-prep-ink: var(--wd-status-prep-ink);
+  --d-status-ready-bg: var(--wd-status-ready-bg);
+  --d-status-ready-ink: var(--wd-status-ready-ink);
+  --d-panel: var(--wd-panel);
+  --d-sunk: var(--wd-sunk);
+  --d-accent-ink: var(--wd-accent-ink);
+  --d-accent-soft: var(--wd-accent-soft);
+  --d-off-tint: var(--wd-off-tint);
+  --d-status-served-bg: var(--wd-status-served-bg);
+  --d-status-served-ink: var(--wd-status-served-ink);
+  --d-up-bg: var(--wd-up-bg);
+  --d-up-ink: var(--wd-up-ink);
+  --d-down-bg: var(--wd-down-bg);
+  --d-down-ink: var(--wd-down-ink);
+  --d-chart-bar: var(--wd-chart-bar);
+  --d-chart-edge: var(--wd-chart-edge);
+  --d-chart-peak: var(--wd-chart-peak);
 }
 
 /* ---- 2. Semantic tokens: light (default and pinned subtrees) ------------------------------------ */
@@ -184,6 +457,20 @@
   --status-prep-ink: var(--l-status-prep-ink);
   --status-ready-bg: var(--l-status-ready-bg);
   --status-ready-ink: var(--l-status-ready-ink);
+  --panel: var(--l-panel);
+  --sunk: var(--l-sunk);
+  --accent-ink: var(--l-accent-ink);
+  --accent-soft: var(--l-accent-soft);
+  --off-tint: var(--l-off-tint);
+  --status-served-bg: var(--l-status-served-bg);
+  --status-served-ink: var(--l-status-served-ink);
+  --up-bg: var(--l-up-bg);
+  --up-ink: var(--l-up-ink);
+  --down-bg: var(--l-down-bg);
+  --down-ink: var(--l-down-ink);
+  --chart-bar: var(--l-chart-bar);
+  --chart-edge: var(--l-chart-edge);
+  --chart-peak: var(--l-chart-peak);
 }
 
 /* ---- dark (set by the head script) ---- */
@@ -233,6 +520,20 @@
   --status-prep-ink: var(--d-status-prep-ink);
   --status-ready-bg: var(--d-status-ready-bg);
   --status-ready-ink: var(--d-status-ready-ink);
+  --panel: var(--d-panel);
+  --sunk: var(--d-sunk);
+  --accent-ink: var(--d-accent-ink);
+  --accent-soft: var(--d-accent-soft);
+  --off-tint: var(--d-off-tint);
+  --status-served-bg: var(--d-status-served-bg);
+  --status-served-ink: var(--d-status-served-ink);
+  --up-bg: var(--d-up-bg);
+  --up-ink: var(--d-up-ink);
+  --down-bg: var(--d-down-bg);
+  --down-ink: var(--d-down-ink);
+  --chart-bar: var(--d-chart-bar);
+  --chart-edge: var(--d-chart-edge);
+  --chart-peak: var(--d-chart-peak);
 }
 
 /* ---- no-JS fallback: no data-theme on <html> and the OS is dark ---- */
@@ -283,6 +584,20 @@
     --status-prep-ink: var(--d-status-prep-ink);
     --status-ready-bg: var(--d-status-ready-bg);
     --status-ready-ink: var(--d-status-ready-ink);
+    --panel: var(--d-panel);
+    --sunk: var(--d-sunk);
+    --accent-ink: var(--d-accent-ink);
+    --accent-soft: var(--d-accent-soft);
+    --off-tint: var(--d-off-tint);
+    --status-served-bg: var(--d-status-served-bg);
+    --status-served-ink: var(--d-status-served-ink);
+    --up-bg: var(--d-up-bg);
+    --up-ink: var(--d-up-ink);
+    --down-bg: var(--d-down-bg);
+    --down-ink: var(--d-down-ink);
+    --chart-bar: var(--d-chart-bar);
+    --chart-edge: var(--d-chart-edge);
+    --chart-peak: var(--d-chart-peak);
   }
 }
 
@@ -313,8 +628,14 @@
   --color-info-bg: var(--info-bg);
   --color-selected: var(--selected);
   --color-on-selected: var(--on-selected);
-  --font-sans: var(--font-archivo);
-  --font-mono: var(--font-geist-mono);
+  --color-panel: var(--panel);
+  --color-sunk: var(--sunk);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-off-tint: var(--off-tint);
+  /* Faces come from --face-sans / --face-mono, which the warm frame switches to IBM Plex. */
+  --font-sans: var(--face-sans);
+  --font-mono: var(--face-mono);
   /* Tailwind rounded-xl/2xl/3xl follow the square geometry too (rounded-full stays round). */
   --radius-xl: 2px;
   --radius-2xl: 2px;
@@ -406,6 +727,24 @@
   }
   [dir="rtl"] :where(h1, h2) {
     letter-spacing: 0;
+  }
+  /* Warm mono type (staff pages). The Plex variables are set on this same element by next/font. */
+  [data-ui="warm"] {
+    --face-sans: var(--font-plex-sans);
+    --face-mono: var(--font-plex-mono), var(--font-arabic);
+    font-family: var(--font-plex-sans), system-ui, sans-serif;
+  }
+  [dir="rtl"] [data-ui="warm"] {
+    font-family: var(--font-arabic), var(--font-plex-sans), sans-serif;
+  }
+  [data-ui="warm"] :where(h1, h2) {
+    font-stretch: normal;
+  }
+  /* Numbers, times and counts in mono; Arabic letters inside them fall back to Plex Sans Arabic. */
+  [data-ui="warm"] :where(.num, .ticket-age-n, .ticket-placed, .board-col-n) {
+    font-family: var(--face-mono);
+    font-stretch: normal;
+    letter-spacing: -0.01em;
   }
   :focus-visible {
     outline: 3px solid var(--focus);

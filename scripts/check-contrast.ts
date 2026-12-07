@@ -10,9 +10,8 @@
 //
 // Thresholds: normal text 4.5:1, non-text UI (field borders, focus ring, toggle state) 3:1.
 // Exit code 1 if any pair fails. Prints the full table.
-import { backgrounds, contrast, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
-
-const palette = readPalette();
+// Both palettes are measured: Tempo (public and customer pages) and warm mono (staff pages, data-ui="warm").
+import { backgrounds, contrast, PALETTE_SETS, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
 
 type Pair = { kind: "text" | "ui"; fg: string; on: string; layers: string[] };
 
@@ -28,6 +27,10 @@ const STACKS: Record<string, string[]> = {
   "field on page": ["field"],
   "field in glass-1": ["glass-1", "field"],
   "field in dialog": ["glass-2", "field"],
+  panel: ["panel"],
+  sunk: ["sunk"],
+  "surface in panel": ["panel", "surface"],
+  "off-tint": ["off-tint"],
 };
 
 const pairs: Pair[] = [];
@@ -69,18 +72,32 @@ ui("focus", "page", "glass-1", "glass-2 (dialog)", "surface", "surface in glass-
 pairs.push({ kind: "ui", fg: "selected", on: "segmented track (field in glass-1)", layers: ["glass-1", "field"] });
 pairs.push({ kind: "ui", fg: "selected", on: "segmented track (field on page)", layers: ["field"] });
 ui("danger", "glass-1", "surface"); // danger button border
+// Added for warm mono (Dec 7): side panel, sunk rows, off-tempo tint, accent as text, tempo fill, pills, chart.
+text("ink", "panel", "sunk", "surface in panel", "off-tint");
+text("muted", "panel", "sunk", "surface in panel", "off-tint");
+text("accent-ink", "page", "surface", "panel", "surface in panel", "off-tint");
+ui("accent", "page", "surface", "panel", "off-tint"); // filled buttons, off-tempo border, current-page tick
+ui("accent-ink", "surface", "off-tint"); // reached tempo ticks, drifting edge
+ui("input-border", "panel", "sunk", "off-tint");
+ui("focus", "panel", "off-tint");
+pairs.push({ kind: "text", fg: "on-tempo", on: "tempo (off-tempo pill)", layers: ["tempo"] });
+for (const [ink, bg] of [["status-served-ink", "status-served-bg"], ["up-ink", "up-bg"], ["down-ink", "down-bg"], ["accent-ink", "accent-soft"], ["ink", "accent-soft"]]) {
+  for (const parent of ["page", "surface", "surface in panel"]) pairs.push({ kind: "text", fg: ink, on: `${bg} on ${parent}`, layers: [...STACKS[parent], bg] });
+}
+ui("chart-edge", "surface"); // chart bar outline (the soft fill is decoration)
+ui("chart-peak", "surface"); // busiest-hour bar
 
 let failures = 0;
 const rows: string[] = [];
-for (const theme of ["light", "dark"] as Theme[]) {
-  const p = palette[theme];
+for (const set of PALETTE_SETS) for (const theme of ["light", "dark"] as Theme[]) {
+  const p = readPalette(undefined, set)[theme];
   const bgs = backgrounds(p);
   for (const pair of pairs) {
     const fg: RGBA | undefined = p[pair.fg];
     const missing = [pair.fg, ...pair.layers].filter((n) => !p[n]);
     if (!fg || missing.length) {
       failures++;
-      rows.push(`FAIL  ${theme.padEnd(5)}  ${pair.fg} on ${pair.on}: missing token(s) ${missing.join(", ")}`);
+      rows.push(`FAIL  ${set.padEnd(5)} ${theme.padEnd(5)}  ${pair.fg} on ${pair.on}: missing token(s) ${missing.join(", ")}`);
       continue;
     }
     let min = Infinity;
@@ -96,7 +113,7 @@ for (const theme of ["light", "dark"] as Theme[]) {
     const need = pair.kind === "text" ? 4.5 : 3;
     const ok = min >= need;
     if (!ok) failures++;
-    rows.push(`${ok ? "PASS" : "FAIL"}  ${theme.padEnd(5)}  ${pair.kind.padEnd(4)}  ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${pair.fg} on ${pair.on}  [worst: ${worst}]`);
+    rows.push(`${ok ? "PASS" : "FAIL"}  ${set.padEnd(5)} ${theme.padEnd(5)}  ${pair.kind.padEnd(4)}  ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${pair.fg} on ${pair.on}  [worst: ${worst}]`);
   }
 }
 for (const r of rows) console.log(r);

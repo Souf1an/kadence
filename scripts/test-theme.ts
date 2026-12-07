@@ -3,7 +3,7 @@
 //   npx tsx scripts/test-theme.ts                       unit checks (contrast math, token parser, head script)
 //   npx tsx scripts/with-server.ts scripts/test-theme.ts   + checks on the served landing HTML
 import { readFileSync } from "node:fs";
-import { backgrounds, contrast, over, parseColor, readMappings, readPalette, REQUIRED_TOKENS } from "./contrast-lib";
+import { backgrounds, contrast, over, parseColor, readMappings, readPalette, readWarmSwitch, REQUIRED_TOKENS } from "./contrast-lib";
 import { currentTheme, THEME_COLORS, THEME_INIT_SCRIPT, THEME_STORAGE_KEY, themeFor } from "../lib/theme";
 
 let passed = 0;
@@ -34,6 +34,20 @@ async function main() {
     const missing = REQUIRED_TOKENS.filter((t) => !palette[theme][t]);
     check(`all ${REQUIRED_TOKENS.length} required tokens parsed for ${theme}`, missing.length === 0, missing.join(", "));
   }
+  // Warm mono (staff pages): a complete second palette, and a switch that re-points every raw name.
+  const warm = readPalette(css, "warm");
+  for (const theme of ["light", "dark"] as const) {
+    const missing = Object.keys(palette[theme]).filter((n) => !warm[theme][n]);
+    check(`warm palette has a value for every raw ${theme} name`, missing.length === 0, missing.join(", "));
+  }
+  const sw = readWarmSwitch(css);
+  const raw = [...Object.keys(palette.light).map((n) => `l-${n}`), ...Object.keys(palette.dark).map((n) => `d-${n}`)];
+  const unswitched = raw.filter((n) => sw[n] !== `w${n}`);
+  check("warm switch re-points every raw name to --w<same name>", unswitched.length === 0, unswitched.join(", "));
+  check("warm switch holds no color values", !/:root:has\(\[data-ui="warm"\]\)\s*\{[^}]*#[0-9a-f]{3,6}/i.test(css));
+  const staffLayout = readFileSync("app/[locale]/kitchen/[slug]/layout.tsx", "utf8");
+  check('the staff layout renders data-ui="warm" with the Plex font variables',
+    staffLayout.includes('data-ui="warm"') && staffLayout.includes("plexSans.variable") && staffLayout.includes("plexMono.variable"));
   const maps = readMappings(css);
   for (const [block, prefix] of [["light", "l"], ["dark", "d"], ["noJsDark", "d"]] as const) {
     const map = maps[block];

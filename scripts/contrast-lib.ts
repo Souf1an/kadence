@@ -17,14 +17,24 @@ export function parseColor(value: string): RGBA | null {
   return null;
 }
 
-// Raw palette: --l-<name> and --d-<name> in app/globals.css.
-export function readPalette(css = readFileSync("app/globals.css", "utf8")): Record<Theme, Record<string, RGBA>> {
+// Raw palettes in app/globals.css: Tempo is --l-<name> / --d-<name>; warm mono (staff pages) is
+// --wl-<name> / --wd-<name>. The warm switch block only holds var() mappings, which do not parse as colors.
+export type PaletteSet = "tempo" | "warm";
+export const PALETTE_SETS: PaletteSet[] = ["tempo", "warm"];
+export function readPalette(css = readFileSync("app/globals.css", "utf8"), set: PaletteSet = "tempo"): Record<Theme, Record<string, RGBA>> {
   const out: Record<Theme, Record<string, RGBA>> = { light: {}, dark: {} };
-  for (const m of css.matchAll(/--([ld])-([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    const color = parseColor(m[3]);
-    if (color) out[m[1] === "l" ? "light" : "dark"][m[2]] = color;
+  for (const m of css.matchAll(/--(w?)([ld])-([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    if ((m[1] === "w") !== (set === "warm")) continue;
+    const color = parseColor(m[4]);
+    if (color) out[m[2] === "l" ? "light" : "dark"][m[3]] = color;
   }
   return out;
+}
+
+// The warm switch (:root:has([data-ui="warm"])): raw name -> the warm name it points to.
+export function readWarmSwitch(css = readFileSync("app/globals.css", "utf8")): Record<string, string> {
+  const body = /:root:has\(\[data-ui="warm"\]\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  return Object.fromEntries([...body.matchAll(/--([ld]-[a-z0-9-]+)\s*:\s*var\(--(w[ld]-[a-z0-9-]+)\)/g)].map((m) => [m[1], m[2]]));
 }
 
 // The three mapping blocks (light, dark, no-JS dark): token -> raw name, to prove they are complete.
@@ -69,6 +79,9 @@ export const REQUIRED_TOKENS = [
   "secondary", "selected", "on-selected", "input-border", "focus", "success", "warning", "danger", "info",
   "success-bg", "warning-bg", "danger-bg", "info-bg", "scrim", "disabled-bg", "disabled-ink",
   "status-new-bg", "status-new-ink", "status-prep-bg", "status-prep-ink", "status-ready-bg", "status-ready-ink",
+  // Added for warm mono (Dec 7); both palettes define them.
+  "panel", "sunk", "accent-ink", "accent-soft", "off-tint", "status-served-bg", "status-served-ink",
+  "up-bg", "up-ink", "down-bg", "down-ink", "chart-bar", "chart-edge", "chart-peak",
 ];
 
 // Worst-case page backgrounds behind a surface: both gradient stops, and each blob at full strength
