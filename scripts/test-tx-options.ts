@@ -76,7 +76,7 @@ async function main() {
   const interactive = sites.filter((s) => s.interactive);
   check(`interactive transactions found: ${interactive.length} (22 at the time of writing)`, interactive.length >= 22, String(interactive.length));
   for (const s of interactive) check(`${s.file}:${s.line} ${s.fn}: explicit options (${s.options ?? "NONE"})`, s.options !== null);
-  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/menu-items.ts", "deleteItem"], ["lib/place-order.ts", "placeOrder"], ["lib/tables-core.ts", "addTables"], ["lib/menu-reorder.ts", "moveCategoryIn"], ["lib/menu-reorder.ts", "moveItemIn"]];
+  const mustUseStaff = [["lib/menu-categories.ts", "saveCategory"], ["lib/menu-items.ts", "saveDish"], ["lib/dish-photo-core.ts", "deleteDishWithPhoto"], ["lib/dish-photo-core.ts", "setDishPhotoAs"], ["lib/dish-photo-core.ts", "removeDishPhotoAs"], ["lib/place-order.ts", "placeOrder"], ["lib/tables-core.ts", "addTables"], ["lib/menu-reorder.ts", "moveCategoryIn"], ["lib/menu-reorder.ts", "moveItemIn"]];
   for (const [file, fn] of mustUseStaff) {
     const s = interactive.find((x) => x.file === file && x.fn === fn);
     check(`${file} ${fn}: uses STAFF_TX_OPTIONS`, s?.options === "STAFF_TX_OPTIONS", s?.options ?? "not found");
@@ -226,7 +226,7 @@ async function main() {
   }
 
   console.log("\n== 4. Log sites");
-  const sitesWithTx = ["lib/menu-categories.ts", "lib/menu-items.ts", "lib/tables.ts", "lib/inventory-run.ts", "lib/advance-order-core.ts", "lib/advance-order.ts", "app/api/demo-reset/route.ts"];
+  const sitesWithTx = ["lib/menu-categories.ts", "lib/menu-items.ts", "lib/tables.ts", "lib/inventory-run.ts", "lib/advance-order-core.ts", "lib/advance-order.ts", "app/api/demo-reset/route.ts", "lib/dish-photo-core.ts"];
   for (const f of sitesWithTx) {
     const src = readFileSync(join(ROOT, f), "utf8");
     const calls = [...src.matchAll(/console\.error\(([^;]*)\);/g)].map((m) => m[1]);

@@ -27,6 +27,8 @@ import { ownerFrom } from "../lib/owner";
 import { statsAccess } from "../lib/stats-access";
 import { CAN_ADVANCE, canAdvance, canSeeRecipes } from "../lib/order-rules";
 import { runAsOwner } from "../lib/inventory-run";
+import { deleteDishWithPhoto, removeDishPhotoAs, setDishPhotoAs, type PhotoStaff } from "../lib/dish-photo-core";
+import { mockBlobStore } from "./blob-mock";
 import { advanceOrderAs } from "../lib/advance-order-core";
 import { placeOrder } from "../lib/place-order";
 import { generateTableCode } from "../lib/table-code";
@@ -159,7 +161,8 @@ function testSource() {
   // is how two full-error logs slipped through): every console call in app code logs fixed text, or a
   // template whose values are on an allowlist, optionally followed by exactly { name: e?.name, code: e?.code }.
   console.log("\n== A. Source: every console call logs only fixed text and { name, code }");
-  const ALLOWED_VALUES = new Set(["label", "input.slug", "table.number", 'tripped.join(",")']);
+  // s.listed ... s.missing: the dish photo sweep's counts (numbers only, app/api/keep-alive/route.ts).
+  const ALLOWED_VALUES = new Set(["label", "input.slug", "table.number", 'tripped.join(",")', "s.listed", "s.orphans", "s.deleted", "s.missing"]);
   const appFiles = files.filter((f) => /^(lib|app|components|i18n)[\\/]|^proxy\.ts$/.test(relative(ROOT, f)));
   let calls = 0;
   for (const f of appFiles) {
@@ -303,6 +306,17 @@ async function testLive() {
     ["inventory: recordWaste(B's)", () => recordWaste(A, b.ingredient.id, { quantity: "1", note: "", idempotencyKey: key(), userId: ownerA }), "NOT_FOUND"],
     ["inventory: stocktake(B's)", () => stocktake(A, b.ingredient.id, { counted: "0", note: "", idempotencyKey: key(), userId: ownerA }), "NOT_FOUND"],
   ];
+  // Dish photos (lib/dish-photo-core.ts) on the in-memory Blob store: no Vercel Blob operation.
+  const photoStore = mockBlobStore();
+  const photoFull = new Uint8Array(readFileSync("scripts/fixtures/photos/full.webp"));
+  const photoThumb = new Uint8Array(readFileSync("scripts/fixtures/photos/thumb.webp"));
+  const photoAs = (role: string, isDemo = false): PhotoStaff => ({ status: "ok", role, restaurant: { id: A, isDemo } });
+  const deleted = async (n: Promise<number>) => ((await n) > 0 ? { ok: true } : { ok: false, error: "NOT_FOUND" });
+  ops.push(
+    ["photos: upload to B's dish", () => setDishPhotoAs(photoAs("OWNER"), b.dish.id, photoFull, photoThumb, photoStore), "NOT_FOUND"],
+    ["photos: remove B's photo", () => removeDishPhotoAs(photoAs("OWNER"), b.dish.id, photoStore), "NOT_FOUND"],
+    ["photos: delete B's dish with its photo", () => deleted(deleteDishWithPhoto({ id: A, isDemo: false }, b.dish.id, photoStore)), "NOT_FOUND"],
+  );
   for (const [label, op, want] of ops) {
     startStep(label);
     const got = errOf(await op());
@@ -329,6 +343,16 @@ async function testLive() {
   check("advance as anonymous / forbidden -> NOT_ALLOWED",
     errOf(await advanceOrderAs({ status: "anonymous" }, a.order.id, "PENDING")) === "NOT_ALLOWED"
     && errOf(await advanceOrderAs({ status: "forbidden" }, a.order.id, "PENDING")) === "NOT_ALLOWED");
+  startStep("photos: roles and demo");
+  for (const role of ["KITCHEN", "WAITER", "ADMIN"]) {
+    check(`photo upload on A's own dish as ${role} -> NOT_ALLOWED`, errOf(await setDishPhotoAs(photoAs(role), a.dish.id, photoFull, photoThumb, photoStore)) === "NOT_ALLOWED");
+    check(`photo remove on A's own dish as ${role} -> NOT_ALLOWED`, errOf(await removeDishPhotoAs(photoAs(role), a.dish.id, photoStore)) === "NOT_ALLOWED");
+  }
+  check("photo upload as anonymous / forbidden -> NOT_ALLOWED",
+    errOf(await setDishPhotoAs({ status: "anonymous" }, a.dish.id, photoFull, photoThumb, photoStore)) === "NOT_ALLOWED"
+    && errOf(await setDishPhotoAs({ status: "forbidden" }, a.dish.id, photoFull, photoThumb, photoStore)) === "NOT_ALLOWED");
+  check("photo upload in a demo restaurant -> DEMO_RESTRICTED", errOf(await setDishPhotoAs(photoAs("OWNER", true), a.dish.id, photoFull, photoThumb, photoStore)) === "DEMO_RESTRICTED");
+  check("...and nothing was uploaded", photoStore.files.size === 0, String(photoStore.files.size));
   const aStill = await prisma.order.findUniqueOrThrow({ where: { id: a.order.id }, select: { status: true } });
   check("A's order is still PENDING after the refusals", aStill.status === "PENDING", aStill.status);
 
@@ -355,6 +379,8 @@ async function testLive() {
   check("control: restock(A's ingredient) -> ok", errOf(await restock(A, a.ingredient.id, { quantity: "1", cost: "", note: "", idempotencyKey: key(), userId: ownerA })) === "ok");
   check("control: A's OWNER starts A's order -> ok", errOf(await advanceOrderAs(staffA("OWNER"), a.order.id, "PENDING")) === "ok");
   check("control: setAutoHideOutOfStock(A) -> ok", errOf(await setAutoHideOutOfStock(A, true)) === "ok");
+  check("control: A's OWNER uploads a photo to A's dish -> ok", errOf(await setDishPhotoAs(photoAs("OWNER"), a.dish.id, photoFull, photoThumb, photoStore)) === "ok" && photoStore.files.size === 2);
+  await prisma.throttleBucket.deleteMany({ where: { key: { in: [`dish-photo:h:${A}`, `dish-photo:d:${A}`] } } }); // the photo upload budget used above
 
   startStep("demo restrictions");
   const demo = await prisma.restaurant.create({ data: { name: `Authz demo ${suffix}`, slug: `authz-test-d-${suffix}`, isDemo: true } });

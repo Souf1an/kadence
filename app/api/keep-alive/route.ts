@@ -4,6 +4,8 @@ import { isCronAuthorized } from "@/lib/cron-auth";
 import { cleanupThrottleBuckets } from "@/lib/throttle";
 import { deleteLongExpiredSessions } from "@/lib/session-cleanup";
 import { deleteStaleRateLimitRows } from "@/lib/rate-limit-cleanup";
+import { sweepDishPhotos } from "@/lib/dish-photo-sweep";
+import { vercelBlobStore } from "@/lib/blob-store";
 
 // Daily Vercel cron (vercel.json) that keeps the Supabase Free project from pausing for
 // inactivity. Vercel sends `Authorization: Bearer <CRON_SECRET>` when CRON_SECRET is set
@@ -31,6 +33,20 @@ export async function GET(request: Request) {
     await deleteLongExpiredSessions().catch(() => undefined);
     // Same rule: Better Auth rate-limit rows (raw IP in the key) idle for more than a day.
     await deleteStaleRateLimitRows().catch(() => undefined);
+    // Dish photo files no row references, older than an hour (lib/dish-photo-sweep.ts). The one log
+    // line holds counts only (no URLs): on production it is the orphan check, so no store token is
+    // ever needed on a local machine. Errors: name and code only.
+    // Only on Vercel: locally the dev store is shared by the local test database and Supabase dev, so a
+    // local sweep could delete files the other one references (use npm run check:photos, read-only).
+    if (process.env.VERCEL === "1") {
+      try {
+        const s = await sweepDishPhotos(vercelBlobStore);
+        console.log(`dish-photo sweep: listed ${s.listed}, orphans ${s.orphans}, deleted ${s.deleted}, missing ${s.missing}`);
+      } catch (error) {
+        const e = error as { name?: string; code?: string };
+        console.error("dish-photo sweep failed", { name: e?.name, code: e?.code });
+      }
+    }
     return json({ ok: true }, 200);
   } catch (error) {
     // Name and code only: Prisma/pg messages can include host names or query details.

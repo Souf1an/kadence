@@ -72,6 +72,12 @@ model MenuItem {
   recipeNotes  String?
   price        Int
   isAvailable  Boolean               @default(true)
+  // Dish photo (Vercel Blob or the demo's /public folder). All four set or all NULL: a SQL CHECK in the
+  // menu_item_photo migration. Images never live in Postgres.
+  imageUrl     String?
+  thumbUrl     String?
+  imageWidth   Int?
+  imageHeight  Int?
   restaurantId String
   restaurant   Restaurant            @relation(fields: [restaurantId], references: [id])
   categoryId   String

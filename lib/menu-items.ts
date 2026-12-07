@@ -12,6 +12,8 @@ import { STAFF_TX_OPTIONS, transactionLimitDetail } from "@/lib/tx-options";
 import { moveItemIn } from "@/lib/menu-reorder";
 import { demoResettingCode, gateRestaurant } from "@/lib/restaurant-lock";
 import { CapReached, capsFor } from "@/lib/size-caps";
+import { deleteDishWithPhoto } from "@/lib/dish-photo-core";
+import { vercelBlobStore } from "@/lib/blob-store";
 
 export type DishError =
   | "NOT_ALLOWED"
@@ -225,16 +227,10 @@ export async function deleteItem(slug: string, itemId: string): Promise<MenuActi
   const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
   if (!staff) return { ok: false, error: "NOT_ALLOWED" };
   if (staff.status === "refused") return { ok: false, error: staff.error };
-  // Order lines keep their copied name and price; their link to the dish is cleared. A transaction
-  // only for the gate: that cascade touches order lines a running demo reset may already hold, while
-  // the reset still needs this dish (lib/restaurant-lock.ts).
+  // The transaction, then the photo files after the commit: lib/dish-photo-core.ts deleteDishWithPhoto.
   const restaurantId = staff.restaurant.id;
   try {
-    const deleted = await prisma.$transaction(async (tx) => {
-      await boundIdleInTransaction(tx); // lib/tx-idle.ts
-      await gateRestaurant(tx, restaurantId, "share", staff.restaurant.isDemo); // FIRST row lock (lib/restaurant-lock.ts); nothing unless a demo
-      return (await tx.menuItem.deleteMany({ where: { id: itemId, restaurantId } })).count;
-    }, STAFF_TX_OPTIONS);
+    const deleted = await deleteDishWithPhoto(staff.restaurant, itemId, vercelBlobStore);
     if (deleted === 0) return { ok: false, error: "NOT_FOUND" };
   } catch (error) {
     const resetting = await demoResettingCode(error, restaurantId); // a demo reset is running

@@ -21,12 +21,15 @@
     "check:contrast": "tsx scripts/check-contrast.ts",
     "check:styles": "tsx scripts/check-styles.ts",
     "check:db-size": "tsx scripts/check-db-size.ts",
+    "check:photos": "tsx scripts/check-photo-orphans.ts",
+    "test:blob-live": "tsx scripts/test-blob-live.ts",
     "verify": "tsx scripts/verify-all.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@supabase/supabase-js": "^2.119.2",
+    "@vercel/blob": "^2.9.0",
     "@vercel/functions": "3.11.3",
     "better-auth": "^1.7.25",
     "dotenv": "^18.0.10",

@@ -76,7 +76,8 @@ try {
       "NEXT_PUBLIC_CONTACT_EMAIL=",
       "NEXT_PUBLIC_CONTACT_PHONE=",
       "NEXT_PUBLIC_CONTACT_WHATSAPP=",
-      "NEXT_PUBLIC_PORTFOLIO_URL="
+      "NEXT_PUBLIC_PORTFOLIO_URL=",
+      "BLOB_READ_WRITE_TOKEN="
     )
     [IO.File]::WriteAllText($path, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
     Write-Host "  wrote $($db.File)"
