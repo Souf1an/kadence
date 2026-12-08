@@ -1431,6 +1431,375 @@
   }
 }
 
+/* ---- Warm slice 2: shell, buttons, pills, fields, radii (staff pages only) ---------------------------- */
+/* Mockup: kadence-handoff/ui-directions/warm-mono (frames C, A1, A2, D). Unlayered, scoped to data-ui="warm",
+   so the sign-in, invite, landing and customer pages keep their own look. Radii: 24 shell panels, 16 cards,
+   12 fields and rows, pill for buttons, badges, chips and segments. Every surface is opaque. */
+[data-ui="warm"] {
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+  background-color: var(--bg-bottom);
+}
+[data-ui="warm"] input[type="checkbox"] {
+  border-radius: 6px;
+}
+
+/* Buttons. Same hierarchy and classes; primary = burgundy pill, secondary = outline, ghost = underlined
+   link, danger = danger outline, disabled = dashed with a readable label (and a lock in the demo). */
+[data-ui="warm"] .btn {
+  border-width: 1.5px;
+  padding-inline: 1.25rem;
+}
+[data-ui="warm"] .btn-secondary,
+[data-ui="warm"] .btn-danger {
+  background-color: transparent;
+}
+[data-ui="warm"] .btn-ghost {
+  padding-inline: 0.375rem;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+/* A primary button can end in a round "stamp" holding the next step's icon (components/stamp.tsx). */
+[data-ui="warm"] .btn-primary:has(> .btn-stamp) {
+  justify-content: space-between;
+  padding-inline-end: 0.375rem;
+}
+.btn-stamp {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--on-accent);
+  color: var(--accent);
+}
+[data-ui="warm"] .btn:disabled .btn-stamp,
+[data-ui="warm"] .btn[aria-disabled="true"] .btn-stamp {
+  background-color: transparent;
+  color: inherit;
+}
+/* Disabled in the demo: a lock before the label (data-locked on the button), the reason said next to it. */
+[data-ui="warm"] .btn[data-locked]::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V8a4 4 0 0 1 8 0v3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Round 44 px icon buttons. */
+[data-ui="warm"] .btn-round {
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border-radius: 50%;
+}
+
+/* Fields: 12 px corners, the 1.5 px line, the panel-white card fill. */
+[data-ui="warm"] .input {
+  border-width: 1.5px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-solid);
+  padding-inline: 0.875rem;
+}
+
+/* Pills: mono, 28 px, an icon in the markup and never colour alone. */
+[data-ui="warm"] .badge {
+  min-height: 1.75rem;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  border-color: transparent;
+  font-family: var(--face-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+[data-ui="warm"] .badge-served {
+  background-color: var(--status-served-bg);
+  color: var(--status-served-ink);
+}
+[data-ui="warm"] .badge-cancelled {
+  background-color: transparent;
+  border: 1.5px dashed var(--input-border);
+  color: var(--muted);
+}
+[data-ui="warm"] .badge-up {
+  background-color: var(--up-bg);
+  color: var(--up-ink);
+}
+[data-ui="warm"] .badge-down {
+  background-color: var(--down-bg);
+  color: var(--down-ink);
+}
+
+/* Language segments and the theme switch: ink for the current language, one round 44 px theme button. */
+[data-ui="warm"] .segmented {
+  border-width: 1.5px;
+  background-color: transparent;
+  padding: 2px;
+  gap: 0;
+}
+[data-ui="warm"] .segment[aria-current="true"],
+[data-ui="warm"] .segment:disabled {
+  background-color: var(--ink);
+  color: var(--bg-bottom);
+}
+[data-ui="warm"] .theme-switch {
+  width: 2.75rem;
+  padding: 0;
+  justify-content: center;
+  border-width: 1.5px;
+  border-radius: 50%;
+  background-color: transparent;
+}
+[data-ui="warm"] .theme-switch-thumb,
+[data-ui="warm"] .theme-switch[aria-checked="true"] .theme-switch-thumb,
+[dir="rtl"] [data-ui="warm"] .theme-switch[aria-checked="true"] .theme-switch-thumb {
+  background-color: transparent;
+  color: var(--ink);
+  transform: none;
+}
+
+/* Shell: the panel colour for the sidebar and bars, the brand in a round burgundy mark. */
+.shell-brand {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+}
+.shell-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--accent);
+  color: var(--on-accent);
+}
+.shell-role {
+  font-family: var(--face-mono);
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+[dir="rtl"] .shell-role {
+  font-family: var(--font-arabic), sans-serif;
+}
+[data-ui="warm"] .shell-bar,
+[data-ui="warm"] .shell-top,
+[data-ui="warm"] .shell-tabs,
+[data-ui="warm"] .nav-more-panel {
+  background-color: var(--panel);
+  border-color: var(--hairline);
+}
+[data-ui="warm"] .shell-demo {
+  font-family: var(--face-mono);
+  font-size: 0.75rem;
+}
+[dir="rtl"] [data-ui="warm"] .shell-demo {
+  font-family: var(--font-arabic), sans-serif;
+}
+[data-ui="warm"] .nav-item {
+  border-radius: 14px;
+  min-height: 2.875rem;
+  padding-inline: 0.75rem;
+}
+[data-ui="warm"] .nav-item:hover {
+  text-decoration: none;
+  background-color: var(--sunk);
+}
+[data-ui="warm"] .nav-item[aria-current="page"],
+[data-ui="warm"] .nav-item[data-current] {
+  background-color: var(--surface-solid);
+  font-weight: 600;
+}
+[data-ui="warm"] .nav-item[aria-current="page"]::before,
+[data-ui="warm"] .nav-item[data-current]::before {
+  background-color: var(--accent);
+}
+[data-ui="warm"] .nav-count {
+  min-width: 1.375rem;
+  height: 1.375rem;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 0.375rem;
+  background-color: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--face-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+/* Phone tab bar: muted labels, the current tab in ink on the card colour (no top tick). */
+[data-ui="warm"] .shell-tabs {
+  gap: 0.25rem;
+  padding: 0.375rem 0.375rem calc(0.625rem + env(safe-area-inset-bottom));
+}
+[data-ui="warm"] .shell-tabs > .nav-item,
+[data-ui="warm"] .shell-tabs .nav-more > .nav-item {
+  min-height: 3.375rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+[data-ui="warm"] .shell-tabs > .nav-item[aria-current="page"],
+[data-ui="warm"] .shell-tabs .nav-more > .nav-item[data-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+[data-ui="warm"] .shell-tabs > .nav-item::before,
+[data-ui="warm"] .shell-tabs .nav-more > .nav-item::before {
+  display: none;
+}
+[data-ui="warm"] .shell-tabs > .nav-item .nav-count {
+  inset-inline-start: calc(50% + 0.375rem);
+}
+[data-ui="warm"] .nav-more-panel {
+  border-radius: var(--radius-lg);
+  padding: 0.75rem;
+}
+[data-ui="warm"] .nav-more-panel > .nav-item::before {
+  inset-inline-start: 0;
+  border-radius: 4px;
+}
+
+/* Sidebar cards (owner, desktop): Kitchen now or Today so far, then Running low. */
+.side-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.side-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-solid);
+}
+.side-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.side-card-head .grow {
+  flex: 1;
+}
+.side-at {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.side-live {
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: none;
+  border-radius: 50%;
+  background-color: var(--status-ready-ink);
+}
+.side-ico {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.side-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+.side-lines > div {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.side-lines dt {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+.side-lines dt .side-ico {
+  color: var(--muted);
+}
+.side-lines dd {
+  margin-inline-start: auto;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.side-off,
+.side-warn {
+  color: var(--accent-ink);
+}
+.side-off {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.side-more {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.side-link {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (min-width: 1024px) {
+  [data-ui="warm"] .shell-side {
+    gap: 0.25rem;
+    padding: 1.25rem 0.875rem;
+    background-color: var(--panel);
+    border-inline-end: 0;
+  }
+  [data-ui="warm"] .shell-side > .shell-brand {
+    padding: 0.25rem 0.625rem 1.25rem;
+  }
+  [data-ui="warm"] .nav-side {
+    margin: 0 0 0.75rem;
+  }
+  [data-ui="warm"] .nav-side > .nav-item::before {
+    inset-block: 0.75rem;
+    inset-inline-start: -0.875rem;
+    width: 4px;
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+  }
+  [data-ui="warm"] .side-cards {
+    margin-inline: 0.25rem;
+  }
+  .shell-foot {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.75rem 0.5rem 0;
+    border-top: 1px solid var(--hairline);
+  }
+}
+/* The phone top bar and the kitchen/waiter bar never show the cards. */
+.shell-top .side-cards,
+.shell-bar .side-cards {
+  display: none;
+}
+
 /* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
 /* No backdrop-filter: opaque-ish surfaces. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

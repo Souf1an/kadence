@@ -262,7 +262,7 @@ export async function getLocalToday(): Promise<LocalDate> {
   return rows[0].today;
 }
 
-async function getTotals(restaurantId: string, p: Period): Promise<Totals> {
+export async function getTotals(restaurantId: string, p: Period): Promise<Totals> {
   const [row] = await prisma.$queryRaw<{ orders: bigint; sales: bigint; items: bigint }[]>(
     statsSql.totals(restaurantId, p),
   );

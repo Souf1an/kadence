@@ -82,7 +82,16 @@
     "sales": "Sales",
     "more": "More",
     "lowStock": "{count, plural, one {# ingredient low on stock} other {# ingredients low on stock}}",
-    "demo": "Demo: shared data, reset daily"
+    "demo": "Demo: shared data, reset daily",
+    "kitchenNow": "Kitchen now",
+    "todaySoFar": "Today so far",
+    "salesToday": "Sales today",
+    "ordersServed": "Orders served",
+    "offTempo": "{count} off tempo",
+    "openBoard": "Open the board",
+    "runningLow": "Running low",
+    "goToStock": "Go to stock",
+    "moreLow": "{count, plural, one {and # more} other {and # more}}"
   },
   "Team": {
     "loading": "Loading team…",

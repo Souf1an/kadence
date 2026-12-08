@@ -73,6 +73,7 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Public", id: "invite", title: "Invitation page" },
   { group: "Kitchen", id: "kitchen-board", title: "Kitchen board (as kitchen)" },
   { group: "Owner", id: "owner-board", title: "Kitchen board as owner (the owner's navigation)" },
+  { group: "Owner", id: "owner-board-ar", title: "Kitchen board as owner, Arabic (the sidebar in RTL)" },
   { group: "Owner", id: "owner-stats", title: "Stats" },
   { group: "Owner", id: "owner-menu", title: "Menu editor" },
   { group: "Owner", id: "owner-menu-dish", title: "Menu editor: a dish opened (options + recipe)" },
@@ -446,13 +447,14 @@ async function main() {
     }
 
     // 3) Owner pages.
-    const ownerScreens = ["owner-board", "owner-stats", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-tables", "owner-tables-print", "owner-team"];
+    const ownerScreens = ["owner-board", "owner-board-ar", "owner-stats", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-tables", "owner-tables-print", "owner-team"];
     if (ownerScreens.some(want)) {
       b = await browser();
       try {
         await demoLogin(b, "owner");
         const all = [PHONE, TABLET, DESKTOP];
         await page(b, "owner-board", `/en/kitchen/${slug}`, all);
+        await page(b, "owner-board-ar", `/ar/kitchen/${slug}`, all);
         await page(b, "owner-stats", `/en/kitchen/${slug}/stats`, all);
         await page(b, "owner-menu", `/en/kitchen/${slug}/menu`, all);
         if (want("owner-menu-dish")) {

@@ -29,7 +29,7 @@ const ICONS: Record<Key | "more", string[]> = {
 
 function Icon({ name }: { name: Key | "more" }) {
   return (
-    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="square" aria-hidden="true" focusable="false">
+    <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       {ICONS[name].map((d) => (
         <path key={d} d={d} strokeWidth={name === "more" ? 3 : undefined} />
       ))}

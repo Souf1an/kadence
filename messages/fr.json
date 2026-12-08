@@ -82,7 +82,16 @@
     "sales": "Ventes",
     "more": "Plus",
     "lowStock": "{count, plural, one {# ingrédient en stock bas} other {# ingrédients en stock bas}}",
-    "demo": "Démo : données partagées, remises à zéro chaque jour"
+    "demo": "Démo : données partagées, remises à zéro chaque jour",
+    "kitchenNow": "En cuisine",
+    "todaySoFar": "Aujourd’hui",
+    "salesToday": "Ventes du jour",
+    "ordersServed": "Commandes servies",
+    "offTempo": "{count} hors tempo",
+    "openBoard": "Ouvrir le tableau",
+    "runningLow": "Stock bas",
+    "goToStock": "Voir le stock",
+    "moreLow": "{count, plural, one {et # autre} other {et # autres}}"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
