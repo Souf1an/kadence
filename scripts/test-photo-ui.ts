@@ -193,6 +193,21 @@ async function main() {
     check("an arrow key moves the crop (the preview changes)", before !== after);
     await b.evalJs(`${button(en.MenuEditor.photoCancel)}.click()`);
     check("Cancel closes the crop and keeps the tile", await b.waitFor(`!document.querySelector('${section} canvas') && !!document.querySelector('${section} [data-photo="tile"]')`));
+    // Files the browser cannot decode: a HEIC (the iPhone format; desktop Chromium/Edge cannot decode it)
+    // and a text file named .jpg. A clear message, no crop, nothing sent (owner, Dec 8).
+    for (const [label, name, bytes] of [
+      ["a HEIC photo", "IMG_0001.HEIC", Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic    mif1heic", "latin1"), randomBytes(4096)])],
+      ["a text file named .jpg", "notes.jpg", Buffer.from("not an image at all", "utf8")],
+    ] as [string, string, Buffer][]) {
+      const file = join(mkdtempSync(join(tmpdir(), "kadence-photo-in-")), name);
+      writeFileSync(file, bytes);
+      const { result } = await b.send<{ result: { objectId: string } }>("Runtime.evaluate", { expression: `document.querySelector('${section} input[type=file]')` });
+      await b.send("DOM.setFileInputFiles", { files: [file], objectId: result.objectId });
+      const shown = await b.waitFor(`(document.querySelector('${section} [role=alert]')?.textContent ?? '') === ${JSON.stringify(en.Errors.PHOTO_UNSUPPORTED)}`, 10000);
+      const state = await b.evalJs<{ canvas: boolean; tile: boolean }>(`({ canvas: !!document.querySelector('${section} canvas'), tile: !!document.querySelector('${section} [data-photo="tile"]') })`);
+      check(`${label}: "${en.Errors.PHOTO_UNSUPPORTED}", no crop, the tile stays`, shown && !state.canvas && state.tile, JSON.stringify(state));
+    }
+    check("unsupported files: no upload was attempted (no throttle token taken)", (await prisma.throttleBucket.count({ where: { key: { startsWith: `dish-photo:` , endsWith: r.id } } })) === 0);
     // A camera JPEG carrying EXIF/GPS: saved through the real button.
     check("choosing a camera JPEG (with EXIF/GPS) shows the square crop preview", await choose(jpegWithExif()));
     await b.evalJs(`[...document.querySelectorAll('${section} button')].find((x) => x.textContent.trim() === ${JSON.stringify(en.MenuEditor.photoSave)}).click()`);

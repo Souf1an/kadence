@@ -751,6 +751,14 @@ Vercel's current docs (CLI firewall reference, checked 28 Nov 2026) list the hea
    | **Demo reset on Vercel** | Trigger `/api/demo-reset` by hand (step 5); read its duration in the logs | status 200, well under 120 s (the transaction limit); record the seconds in section 10c |
    | **Deployment protection** | Section 8c | the production domain is public |
 
+8. **Dish photos on production** (owner account of a REAL restaurant, never the demo; the store is C5b's `kadence-prod`, OIDC):
+   - **iPhone (Safari):** owner menu editor → a dish → Edit → Add photo → take or pick a photo (iPhone photos are HEIC; Safari decodes them itself) → move the square → Save photo. *Pass:* "Photo saved.", the row shows the thumbnail, the customer menu still works.
+   - **Android (Chrome):** the same with a camera photo. *Pass:* the same.
+   - **Replace, then Remove** on one of them. *Pass:* "Photo removed.", the row shows the tinted tile again; the old file URLs answer 404 within a few minutes (the CDN may keep a copy up to a month by design; the URL is never reused).
+   - **A desktop browser with a HEIC file** (Edge or Chrome on Windows cannot decode HEIC). *Pass:* "This photo format isn't supported. Use JPEG, PNG or WebP.", nothing uploaded.
+   - **Logs:** the next keep-alive run prints `dish-photo sweep: listed …, orphans 0, …, missing 0`. Vercel → Storage → `kadence-prod` shows the files and the usage.
+   - Any failure: the photo stays off and menus show tiles; nothing else depends on it.
+
 ---
 
 ## 10. When something breaks

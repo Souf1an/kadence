@@ -1,0 +1,85 @@
+Third-party content shipped with Kadence
+
+Demo dish photos (public/demo/dishes/)
+Source: Pexels (https://www.pexels.com). Pexels License: free to use, attribution not required
+(https://www.pexels.com/license/). Cropped, resized and re-encoded by scripts/demo-photos.ts.
+
+harira.webp, harira-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/a-bowl-of-soup-with-carrots-celery-and-lemon-15108369/
+  Photographer: Shameel mukkath
+
+briouates.webp, briouates-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/crunchy-samosa-over-a-ceramic-plate-9027521/
+  Photographer: I Own My Food Art
+
+tajine-chicken.webp, tajine-chicken-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/yellow-corn-2287524/
+  Photographer: Zak Chapman
+
+tajine-kefta.webp, tajine-kefta-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/cooked-meat-with-red-sauce-on-white-ceramic-plate-5175606/
+  Photographer: Shameel mukkath
+
+tajine-lamb.webp, tajine-lamb-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/traditional-moroccan-lamb-tagine-with-prunes-30068445/
+  Photographer: Moussa Idrissi
+
+tajine-veg.webp, tajine-veg-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/traditional-moroccan-vegetable-tagine-36984667/
+  Photographer: abdellatif jellab
+
+couscous-veg.webp, couscous-veg-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/cooked-dish-1618929/
+  Photographer: Zak Chapman
+
+bolognese.webp, bolognese-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/delicious-plate-of-spaghetti-bolognese-on-wooden-table-30268860/
+  Photographer: Vano Pereira
+
+pesto.webp, pesto-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/delicious-rigatoni-pasta-with-pesto-sauce-38731672/
+  Photographer: Anya Dunes
+
+pomodoro.webp, pomodoro-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/delicious-spaghetti-pasta-with-fresh-tomatoes-36753771/
+  Photographer: Lidya Kohen
+
+orange-salad.webp, orange-salad-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/colorful-vegetables-and-fruits-on-plates-38173034/
+  Photographer: mizuho
+
+msemen.webp, msemen-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/delicious-flatbread-with-cream-spread-on-wooden-table-29473854/
+  Photographer: ABDELLAH ZIKI
+
+gazelle.webp, gazelle-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/traditional-moroccan-almond-cookies-on-wooden-board-30068449/
+  Photographer: Moussa Idrissi
+
+mint-tea.webp, mint-tea-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/traditional-moroccan-mint-tea-with-artisan-cups-30906050/
+  Photographer: Moussa Idrissi
+
+coffee.webp, coffee-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/cup-of-coffee-on-tray-on-table-19873648/
+  Photographer: Arda Kaykısız
+
+orange-juice.webp, orange-juice-400.webp
+  Source: Pexels
+  Photo page: https://www.pexels.com/photo/orange-fruits-on-the-table-4958856/
+  Photographer: ROMAN ODINTSOV

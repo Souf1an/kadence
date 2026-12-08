@@ -173,7 +173,7 @@
     "PHOTO_TOO_LARGE": "Cette photo est trop lourde. Choisissez-la à nouveau pour qu'elle soit redimensionnée.",
     "PHOTO_INVALID": "Cette photo ne peut pas être utilisée. Choisissez une photo JPEG, PNG ou WebP.",
     "PHOTO_STORE_UNAVAILABLE": "Le stockage des photos est indisponible pour le moment. Réessayez plus tard.",
-    "PHOTO_UNSUPPORTED": "Ce format de photo n'est pas pris en charge. Choisissez un JPEG, un PNG ou un WebP.",
+    "PHOTO_UNSUPPORTED": "Ce format de photo n'est pas pris en charge. Utilisez JPEG, PNG ou WebP.",
     "PHOTO_TOO_SMALL": "Cette photo est trop petite. Choisissez-en une d'au moins 200 pixels de large et de haut.",
     "PHOTO_ENCODE_FAILED": "Cette photo n'a pas pu être préparée. Essayez-en une autre."
   },

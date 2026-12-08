@@ -5,6 +5,12 @@ import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
 import { verifyInventory } from "@/lib/inventory-integrity";
 import { withOverrides, type DemoConfig } from "@/lib/demo-config";
 import { DEMO_CAPS } from "@/lib/size-caps";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { MENU } from "@/lib/demo-content";
+import { DEMO_PHOTOS, DEMO_PHOTO_SIDE, DEMO_THUMB_SIDE, demoPhotoUrls } from "@/lib/demo-photos";
+import { sniffPhoto } from "@/lib/photo-bytes";
+import { PHOTO_LIMITS } from "@/lib/dish-photo-rules";
 
 const ROLE_OF = { owner: "OWNER", kitchen: "KITCHEN", waiter: "WAITER" } as const;
 
@@ -54,6 +60,10 @@ export async function checkDemo(override?: Partial<DemoConfig>): Promise<string[
     problems.push(`history must cover 30 distinct local days ending today (${days.today}); found ${days.n}, last ${days.last ?? "none"}`);
   }
 
+  // Demo photos (owner, Dec 8): the rows point at the /public files, and the files are what an upload
+  // would produce (WebP, square, 1200 / 400 px, under the upload limits, no EXIF), credited in LICENSES.txt.
+  problems.push(...(await checkDemoPhotos(restaurant.id)));
+
   // Size caps (step 18): the seeded content must leave at least 25 % headroom under every demo cap
   // (the reset and the seed write directly and bypass the caps; visitors are capped).
   for (const row of await demoSizeReport(restaurant.id)) {
@@ -79,4 +89,30 @@ export async function demoSizeReport(restaurantId: string): Promise<DemoSizeRow[
     const allowed = Math.floor(cap * 0.75);
     return { label, count, cap, allowed, withinHeadroom: count <= allowed };
   });
+}
+
+/** The demo photo rows and files (lib/demo-photos.ts). Reads the files from the repo (run from its root). */
+export async function checkDemoPhotos(restaurantId: string): Promise<string[]> {
+  const problems: string[] = [];
+  const dishKeys = new Set(MENU.flatMap((c) => c.dishes.map((d) => d.key)));
+  const expected = new Map(Object.keys(DEMO_PHOTOS).map((key) => [demoPhotoUrls(key).imageUrl, key]));
+  const rows = await prisma.menuItem.findMany({ where: { restaurantId, imageUrl: { not: null } }, select: { imageUrl: true, thumbUrl: true, imageWidth: true, imageHeight: true } });
+  if (rows.length !== expected.size) problems.push(`photos: ${rows.length} demo dish(es) have a photo, expected ${expected.size}`);
+  for (const r of rows) {
+    const key = expected.get(r.imageUrl ?? "");
+    if (!key || r.thumbUrl !== demoPhotoUrls(key).thumbUrl || r.imageWidth !== DEMO_PHOTO_SIDE || r.imageHeight !== DEMO_PHOTO_SIDE) problems.push(`photos: unexpected photo columns on a demo dish (${r.imageUrl})`);
+  }
+  let licenses = "";
+  try { licenses = readFileSync(join(process.cwd(), "LICENSES.txt"), "utf8"); } catch { problems.push("photos: LICENSES.txt is missing"); }
+  for (const [key, photo] of Object.entries(DEMO_PHOTOS)) {
+    if (!dishKeys.has(key)) problems.push(`photos: ${key} is not a demo dish`);
+    for (const [url, side, maxBytes] of [[demoPhotoUrls(key).imageUrl, DEMO_PHOTO_SIDE, PHOTO_LIMITS.fullMaxBytes], [demoPhotoUrls(key).thumbUrl, DEMO_THUMB_SIDE, PHOTO_LIMITS.thumbMaxBytes]] as const) {
+      let bytes: Buffer;
+      try { bytes = readFileSync(join(process.cwd(), "public", url)); } catch { problems.push(`photos: ${url} is missing`); continue; }
+      const s = sniffPhoto(bytes);
+      if (!s.ok || s.type !== "webp" || s.width !== side || s.height !== side || bytes.length > maxBytes) problems.push(`photos: ${url} is not a ${side} px square WebP under ${maxBytes} bytes without EXIF`);
+    }
+    if (!licenses.includes(`${key}.webp, ${key}-400.webp`) || !licenses.includes(photo.page) || !licenses.includes(photo.photographer)) problems.push(`photos: LICENSES.txt does not credit ${key}`);
+  }
+  return problems;
 }

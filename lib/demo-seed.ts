@@ -35,6 +35,7 @@ import { restockAverage, snapshotValue } from "@/lib/cost-math";
 import { verifyInventory } from "@/lib/inventory-integrity";
 import { DEMO_NAMES, demoPassword, demoResetLockKey, withOverrides, type DemoConfig } from "@/lib/demo-config";
 import { INGREDIENTS, MENU, NOTES, type DemoChoice, type Tr } from "@/lib/demo-content";
+import { DEMO_PHOTOS, DEMO_PHOTO_SIDE, demoPhotoUrls } from "@/lib/demo-photos";
 import { boundIdleInTransaction, DEMO_RESET_IDLE_SECONDS } from "@/lib/tx-idle";
 import { withDeadlockRetry } from "@/lib/deadlock-retry";
 
@@ -274,13 +275,15 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
     const choiceTr: Prisma.OptionChoiceTranslationCreateManyInput[] = [];
     const recipeRows: Prisma.RecipeLineCreateManyInput[] = [];
     const choiceRecipeRows: Prisma.ChoiceRecipeLineCreateManyInput[] = [];
+    // Demo photos (lib/demo-photos.ts): /public files, all four columns or none (CHECK MenuItem_photo_all_or_none).
+    const photoColumns = (key: string) => DEMO_PHOTOS[key] ? { ...demoPhotoUrls(key), imageWidth: DEMO_PHOTO_SIDE, imageHeight: DEMO_PHOTO_SIDE } : {};
     MENU.forEach((cat, ci) => {
       const cid = id("c");
       categoryRows.push({ id: cid, restaurantId: rid, name: cat.name.fr, sortOrder: ci });
       categoryTr.push(...tr(cat.name).map((t) => ({ ...t, categoryId: cid })));
       cat.dishes.forEach((d, di) => {
         const did = id("d");
-        itemRows.push({ id: did, restaurantId: rid, categoryId: cid, name: d.name.fr, description: d.description.fr, price: d.price, sortOrder: di, recipeNotes: d.recipeNotes ?? null, isAvailable: true });
+        itemRows.push({ id: did, restaurantId: rid, categoryId: cid, name: d.name.fr, description: d.description.fr, price: d.price, sortOrder: di, recipeNotes: d.recipeNotes ?? null, isAvailable: true, ...photoColumns(d.key) });
         itemTr.push(...LOCALES.map((locale) => ({ locale, name: d.name[locale], description: d.description[locale], menuItemId: did })));
         const recipe = recipeOf(d.recipe);
         recipeRows.push(...recipe.map((r) => ({ ...r, id: id("r"), menuItemId: did })));
