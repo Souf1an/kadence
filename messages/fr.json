@@ -169,7 +169,13 @@
     "ALREADY_MOVED": "Quelqu'un d'autre a déjà fait avancer cette commande.",
     "DEMO_RESTRICTED": "Cette action est désactivée dans la démo.",
     "RATE_LIMITED": "Trop de modifications en peu de temps. Attendez une minute puis réessayez.",
-    "DEMO_RESETTING": "La démo est en cours de réinitialisation. Réessayez dans une minute."
+    "DEMO_RESETTING": "La démo est en cours de réinitialisation. Réessayez dans une minute.",
+    "PHOTO_TOO_LARGE": "Cette photo est trop lourde. Choisissez-la à nouveau pour qu'elle soit redimensionnée.",
+    "PHOTO_INVALID": "Cette photo ne peut pas être utilisée. Choisissez une photo JPEG, PNG ou WebP.",
+    "PHOTO_STORE_UNAVAILABLE": "Le stockage des photos est indisponible pour le moment. Réessayez plus tard.",
+    "PHOTO_UNSUPPORTED": "Ce format de photo n'est pas pris en charge. Choisissez un JPEG, un PNG ou un WebP.",
+    "PHOTO_TOO_SMALL": "Cette photo est trop petite. Choisissez-en une d'au moins 200 pixels de large et de haut.",
+    "PHOTO_ENCODE_FAILED": "Cette photo n'a pas pu être préparée. Essayez-en une autre."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -204,7 +210,20 @@
     "translationName": "{language} : nom",
     "translationDescription": "{language} : description",
     "recipeNotes": "Ingrédients et notes de recette (privé : jamais visible par les clients)",
-    "recipeHint": "Ingrédients, quantités, étapes. Visible uniquement par vous et votre équipe de cuisine. Écrivez dans la langue de votre équipe ; ce champ n'est pas traduit."
+    "recipeHint": "Ingrédients, quantités, étapes. Visible uniquement par vous et votre équipe de cuisine. Écrivez dans la langue de votre équipe ; ce champ n'est pas traduit.",
+    "photoHeading": "Photo",
+    "photoNone": "Pas encore de photo. Le menu affiche une vignette à la place.",
+    "photoAdd": "Ajouter une photo",
+    "photoReplace": "Remplacer la photo",
+    "photoRemove": "Retirer la photo",
+    "photoSave": "Enregistrer la photo",
+    "photoCancel": "Annuler",
+    "photoCropHint": "Faites glisser la photo, ou utilisez les flèches du clavier, pour choisir le carré affiché sur le menu.",
+    "photoCropLabel": "Cadrage de la photo. Utilisez les flèches pour le déplacer.",
+    "photoPreparing": "Préparation de la photo…",
+    "photoSaving": "Enregistrement…",
+    "photoSaved": "Photo enregistrée.",
+    "photoRemoved": "Photo retirée."
   },
   "Tables": {
     "title": "{restaurant} · Tables",

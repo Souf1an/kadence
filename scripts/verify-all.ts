@@ -118,6 +118,8 @@ export const PLAN: Step[] = [
   server("test-theme"),
   server("test-action-post-guard"),
   server("test-menu-crud"),
+  // No Blob credential on the server: zero Blob operations (the browser answers the photo URLs itself).
+  server("test-photo-ui", { serverEnv: ["BLOB_READ_WRITE_TOKEN="] }),
   server("test-invitations"),
   server("test-reorder"),
   server("test-options"),

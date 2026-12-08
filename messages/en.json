@@ -169,7 +169,13 @@
     "ALREADY_MOVED": "Someone else already moved this order.",
     "DEMO_RESTRICTED": "This action is disabled in the demo.",
     "RATE_LIMITED": "Too many changes in a short time. Wait a minute and try again.",
-    "DEMO_RESETTING": "The demo is being reset. Try again in a minute."
+    "DEMO_RESETTING": "The demo is being reset. Try again in a minute.",
+    "PHOTO_TOO_LARGE": "This photo is too large. Choose it again so it can be resized.",
+    "PHOTO_INVALID": "This photo can't be used. Choose a JPEG, PNG or WebP photo.",
+    "PHOTO_STORE_UNAVAILABLE": "Photo storage is unavailable right now. Try again later.",
+    "PHOTO_UNSUPPORTED": "This photo format isn't supported. Choose a JPEG, PNG or WebP.",
+    "PHOTO_TOO_SMALL": "This photo is too small. Choose one at least 200 pixels wide and high.",
+    "PHOTO_ENCODE_FAILED": "This photo could not be prepared. Try another one."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -204,7 +210,20 @@
     "translationName": "{language}: name",
     "translationDescription": "{language}: description",
     "recipeNotes": "Ingredients & recipe notes (private: customers never see this)",
-    "recipeHint": "Ingredients, quantities, steps. Visible only to you and your kitchen staff. Write it in your staff's language; it isn't translated."
+    "recipeHint": "Ingredients, quantities, steps. Visible only to you and your kitchen staff. Write it in your staff's language; it isn't translated.",
+    "photoHeading": "Photo",
+    "photoNone": "No photo yet. The menu shows a tile instead.",
+    "photoAdd": "Add photo",
+    "photoReplace": "Replace photo",
+    "photoRemove": "Remove photo",
+    "photoSave": "Save photo",
+    "photoCancel": "Cancel",
+    "photoCropHint": "Drag the photo, or use the arrow keys, to choose the square shown on the menu.",
+    "photoCropLabel": "Photo crop. Use the arrow keys to move it.",
+    "photoPreparing": "Preparing the photo…",
+    "photoSaving": "Saving…",
+    "photoSaved": "Photo saved.",
+    "photoRemoved": "Photo removed."
   },
   "Tables": {
     "title": "{restaurant} · Tables",

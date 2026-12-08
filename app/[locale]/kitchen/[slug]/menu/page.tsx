@@ -10,6 +10,8 @@ import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
 import { CategoryForm } from "@/components/category-form";
 import { DishForm } from "@/components/dish-form";
 import { DishOptions } from "@/components/dish-options";
+import { DishPhoto } from "@/components/dish-photo";
+import { DishPhotoEditor } from "@/components/dish-photo-editor";
 import { MenuActionButton } from "@/components/menu-action-button";
 import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/recipe-editor";
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
@@ -160,9 +162,12 @@ async function MenuEditor({ params }: { params: Params }) {
 
                 <ul className="mt-2 space-y-3">
                   {c.items.map((item, i) => (
-                    <li key={item.id} className="surface p-3">
+                    <li key={item.id} className="surface p-3" data-dish-row={item.id}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
+                        <div className="flex items-center gap-3">
+                          {/* The photo, or the tinted tile (also when the photo fails to load). */}
+                          <DishPhoto src={item.thumbUrl} size={56} />
+                          <div>
                           <p className="font-medium">
                             {item.name}
                             {!item.isAvailable && (
@@ -175,6 +180,7 @@ async function MenuEditor({ params }: { params: Params }) {
                           <p className="text-sm text-muted">
                             {formatPrice(item.price, currency, locale)}
                           </p>
+                          </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <MenuActionButton action={setAvailability.bind(null, slug, item.id, !item.isAvailable)} className={button}>
@@ -216,7 +222,8 @@ async function MenuEditor({ params }: { params: Params }) {
                               ),
                             }}
                           />
-                          {/* A sibling of the dish form, never inside it (no nested forms). */}
+                          {/* Siblings of the dish form, never inside it (no nested forms). */}
+                          <DishPhotoEditor slug={slug} dishId={item.id} thumbUrl={item.thumbUrl} demo={staff.restaurant.isDemo} />
                           <DishOptions
                             slug={slug}
                             dishId={item.id}
