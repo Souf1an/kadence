@@ -88,6 +88,8 @@ async function main() {
     "lib/menu-options-core.ts": "{ maxWait: 10_000, timeout: 10_000 }",
     "lib/recipes-core.ts": "{ maxWait: 10_000, timeout: 10_000 }",
     "lib/demo-seed.ts": "{ maxWait: 15_000, timeout: 120_000 }",
+    // Demo freshness (902f0ec): the same values as STAFF_TX_OPTIONS; its gate (3 s lock, 3.5 s statement) fits inside.
+    "lib/demo-freshen.ts": "{ maxWait: 10_000, timeout: 10_000 }",
   };
   for (const s of interactive.filter((x) => x.options === "TX")) {
     const decl = /const TX = (\{[^}]*\}) as const;/.exec(readFileSync(join(ROOT, s.file), "utf8"))?.[1];

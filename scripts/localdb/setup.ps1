@@ -62,6 +62,10 @@ try {
     $path = Join-Path $Root $db.File
     if ((Test-Path $path) -and -not $Rewrite) { Write-Host "  $($db.File) kept (use -Rewrite to regenerate)"; continue }
     $url = "postgresql://postgres:$enc@localhost:5432/$($db.Name)"
+    # The DEV Blob store's token (kadence-dev), copied as one line from .env (read only; never printed),
+    # so local runs keep the same names as .env (with-localdb requires it). Empty when .env has none.
+    $blobLine = Get-Content (Join-Path $Root ".env") -ErrorAction SilentlyContinue | Where-Object { $_ -match '^BLOB_READ_WRITE_TOKEN=' } | Select-Object -First 1
+    if (-not $blobLine) { $blobLine = "BLOB_READ_WRITE_TOKEN=" }
     $lines = @(
       "# LOCAL database only (scripts/localdb/setup.ps1). Gitignored. Used through scripts/with-localdb.ts.",
       "# Mirrors the names in .env; the Supabase values are dummies on purpose.",
@@ -77,7 +81,7 @@ try {
       "NEXT_PUBLIC_CONTACT_PHONE=",
       "NEXT_PUBLIC_CONTACT_WHATSAPP=",
       "NEXT_PUBLIC_PORTFOLIO_URL=",
-      "BLOB_READ_WRITE_TOKEN="
+      $blobLine
     )
     [IO.File]::WriteAllText($path, (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
     Write-Host "  wrote $($db.File)"
