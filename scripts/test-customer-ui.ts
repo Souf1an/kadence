@@ -89,7 +89,8 @@ async function main() {
     check("placing the order opens the confirmation screen", await until("!!document.querySelector('[data-confirmation]') && !document.querySelector('dialog[open]')"));
     check("nothing is fixed over the confirmation (no toast, no cart bar)", await js<boolean>(`!document.querySelector(".cg-cartbar") && document.querySelector(".cg-menu").hidden`));
     const order = await prisma.order.findFirstOrThrow({ where: { restaurantId } });
-    check("it shows the order's reference", (await js<string>("document.querySelector('[data-order-ref]').textContent")) === order.id.slice(-6));
+    const shown = await js<string>("document.querySelector('[data-confirmation]').textContent");
+    check("it shows the table, the order time and the items, and no order reference", shown.includes("Table 4") && /[0-9]{1,2}:[0-9]{2}/.test(shown) && shown.includes((await prisma.orderItem.findFirstOrThrow({ where: { orderId: order.id } })).name) && !shown.includes(order.id.slice(-6)) && !/reference/i.test(shown), shown.slice(0, 200));
 
     const current = `document.querySelector('[data-confirmation] [aria-current="step"]')?.textContent ?? ""`;
     const done = `document.querySelector('[data-confirmation] .cg-step[data-state="done"]')?.textContent ?? ""`;

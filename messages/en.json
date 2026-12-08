@@ -596,7 +596,6 @@
   "Confirmation": {
     "sent": "Order sent",
     "sentHint": "The kitchen has it. Follow it here.",
-    "reference": "Reference",
     "statusLabel": "Order status",
     "received": "Received",
     "preparing": "Preparing",

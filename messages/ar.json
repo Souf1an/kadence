@@ -596,7 +596,6 @@
   "Confirmation": {
     "sent": "أُرسل الطلب",
     "sentHint": "وصل طلبك إلى المطبخ. تابعه من هنا.",
-    "reference": "المرجع",
     "statusLabel": "حالة الطلب",
     "received": "استُلم",
     "preparing": "قيد التحضير",

@@ -596,7 +596,6 @@
   "Confirmation": {
     "sent": "Commande envoyée",
     "sentHint": "La cuisine l’a reçue. Suivez-la ici.",
-    "reference": "Référence",
     "statusLabel": "État de la commande",
     "received": "Reçue",
     "preparing": "En préparation",

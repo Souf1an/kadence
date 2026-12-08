@@ -102,13 +102,7 @@ export function Confirmation({
             <p className="text-muted">{t("sentHint")}</p>
           </div>
         </div>
-        <div className="cg-ref">
-          <div>
-            <span className="block text-sm text-muted">{t("reference")}</span>
-            <strong dir="ltr" data-order-ref>{order.orderId.slice(-6)}</strong>
-          </div>
-          <span className="font-semibold">{tMenu("table", { number: tableNumber })}</span>
-        </div>
+        <p className="cg-table-line">{tMenu("table", { number: tableNumber })}</p>
       </section>
 
       <section className="cg-section cg-card" aria-label={t("statusLabel")}>
