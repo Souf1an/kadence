@@ -6,6 +6,7 @@
 //   npx tsx scripts/with-server.ts --server-env DEMO_PASSWORD=short scripts/test-landing.ts
 //       (--server-env NAME=VALUE, repeatable: for the server process only; values never printed)
 //
+// - No real Blob store unless BLOB_LIVE=1: the Blob credentials are blanked for the server and the test.
 // - Refuses to start if port 3000 (a dev server: ask before touching anything) or 3100 is in use.
 // - Starts `next start -p 3100` as a direct child (no npx/shell layer), waits until it answers.
 // - Runs the test with BASE_URL=http://localhost:3100 and --env-file=.env.
@@ -117,6 +118,13 @@ async function main() {
   console.log(`port ${DEV_PORT} free, port ${PORT} free before the run`);
   if (overrideNames.length > 0) console.log(`server-only environment overrides: ${overrideNames.join(", ")} (values not shown)`);
 
+  // Empty, not deleted: neither Next's .env loader nor --env-file overrides a variable that is present.
+  const testEnv: Record<string, string> = { KADENCE_TEST: "1" };
+  if (process.env.BLOB_LIVE !== "1") {
+    for (const name of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "VERCEL_OIDC_TOKEN"]) testEnv[name] = serverEnv[name] = "";
+  }
+  console.log(process.env.BLOB_LIVE === "1" ? "BLOB_LIVE=1: the real Blob store is reachable" : "Blob credentials blanked (set BLOB_LIVE=1 for real operations)");
+
   const next = join(ROOT, "node_modules", "next", "dist", "bin", "next");
   // A file, not a pipe: the server's writes are there as soon as it answers, with no relay in between.
   const logDir = mkdtempSync(join(tmpdir(), "kadence-server-log-"));
@@ -124,7 +132,7 @@ async function main() {
   const logFd = openSync(serverLog, "a");
   const server = spawn(process.execPath, [next, "start", "-p", String(PORT)], {
     cwd: ROOT,
-    env: { ...process.env, ...serverEnv },
+    env: { ...process.env, ...testEnv, ...serverEnv },
     stdio: ["ignore", logFd, logFd],
     detached: process.platform !== "win32", // own process group, so the group can be killed
   });
@@ -151,6 +159,7 @@ async function main() {
     const tsx = join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
     code = await run(process.execPath, [tsx, "--env-file=.env", script], {
       ...process.env,
+      ...testEnv,
       BASE_URL,
       WITH_SERVER_ENV_NAMES: overrideNames.join(","),
       SERVER_LOG: serverLog,

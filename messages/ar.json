@@ -391,7 +391,6 @@
     "noteLabel": "ملاحظة للمطبخ (اختياري)",
     "noteHelp": "مثلًا: بدون ملح.",
     "noteCounter": "{used}/{max}",
-    "price": "السعر: {price}",
     "chooseRequired": "اختر خيارًا واحدًا في كل مجموعة إلزامية.",
     "cancel": "إلغاء",
     "addToOrder": "إضافة إلى الطلب"

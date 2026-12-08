@@ -1792,13 +1792,26 @@
   font-family: var(--font-arabic);
 }
 .cg-cats {
-  display: flex;
-  gap: 0.375rem;
   margin-top: 0.5rem;
   padding: 0.375rem;
   border-radius: 999px;
+}
+.cg-cats-strip {
+  --fade-left: #000;
+  --fade-right: #000;
+  display: flex;
+  gap: 0.375rem;
+  border-radius: 999px;
   overflow-x: auto;
   scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, var(--fade-left), #000 40px, #000 calc(100% - 40px), var(--fade-right));
+  mask-image: linear-gradient(to right, var(--fade-left), #000 40px, #000 calc(100% - 40px), var(--fade-right));
+}
+.cg-cats-strip[data-more-left] {
+  --fade-left: transparent;
+}
+.cg-cats-strip[data-more-right] {
+  --fade-right: transparent;
 }
 .cg-cat {
   flex: none;

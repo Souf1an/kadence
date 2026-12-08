@@ -2,7 +2,7 @@
 // outside verify (owner, Dec 7: most tests use the in-memory mock to spare monthly operations).
 // About 4 operations: one put, two listings, one delete (deletes are free).
 //
-//   npm run test:blob-live
+//   $env:BLOB_LIVE="1"; npm run test:blob-live
 //
 // Checks: put() through lib/blob-store.ts returns an https URL that passes the action's URL rule
 // (validStoredPhotoUrl), with the random suffix; the file is served publicly with the right type and
@@ -25,6 +25,10 @@ function check(label: string, ok: boolean) {
 async function main() {
   if (process.env.VERCEL) {
     console.error("STOP  test:blob-live runs locally against the dev store only");
+    process.exit(2);
+  }
+  if (process.env.BLOB_LIVE !== "1") {
+    console.error("STOP  test:blob-live makes real Blob operations: set BLOB_LIVE=1");
     process.exit(2);
   }
   if (!process.env.BLOB_READ_WRITE_TOKEN) {

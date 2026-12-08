@@ -391,7 +391,6 @@
     "noteLabel": "Note for the kitchen (optional)",
     "noteHelp": "For example: no salt.",
     "noteCounter": "{used}/{max}",
-    "price": "Price: {price}",
     "chooseRequired": "Choose one option in each required group.",
     "cancel": "Cancel",
     "addToOrder": "Add to order"

@@ -219,7 +219,14 @@ const COLLECT = (scopeSel: string | null) => `(() => {
       let scroller = false;
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
         const cs = getComputedStyle(a);
-        if (/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) { scroller = true; break; }
+        if (/(auto|scroll)/.test(cs.overflowX + cs.overflowY)) {
+          scroller = true;
+          // A strip that fades its edges (data-more-*, 40 px): what lies under a fade is announced by it and is
+          // not measured here. Without the cue it is measured, and fails, like anything else.
+          const ar = a.getBoundingClientRect();
+          if ((a.hasAttribute("data-more-right") && r.right > ar.right - 40) || (a.hasAttribute("data-more-left") && r.left < ar.left + 40)) problem = "outside the capture";
+          break;
+        }
         if (/(hidden|clip)/.test(cs.overflowX + cs.overflowY)) {
           const ar = a.getBoundingClientRect();
           if (r.right <= ar.left + 1 || r.left >= ar.right - 1 || r.bottom <= ar.top + 1 || r.top >= ar.bottom - 1) { problem = "clipped by container"; break; }
@@ -406,6 +413,7 @@ async function main() {
           ] as const) {
             if (!(await b.evalJs<boolean>(`(() => { const x = ${find}; if (!x) return false; x.click(); return true; })()`))) throw new Error(`${id}: no dish to open`);
             await sleep(900);
+            for (let i = 0; i < 40 && !(await b.evalJs<boolean>(`[...document.querySelectorAll("dialog[open] img")].every((i) => i.complete)`)); i++) await sleep(250);
             for (const t of THEMES) { await b.setTheme(t); await b.capture(`${id}${sfx}`, t, { full: false, scope: "dialog[open]" }); }
             await b.evalJs(`document.querySelector("dialog[open]")?.close(); true`); await sleep(400);
           }
@@ -492,6 +500,7 @@ async function main() {
     const sessionWhere = { createdAt: { gte: started }, user: { memberships: { some: { restaurantId: demo.id } } } };
     await prisma.session.deleteMany({ where: sessionWhere });
     const keys = ["demo-login", "demo-write", "order-status"].map((p) => `${p}:ip:${hashClientIp(IP)}`).concat("order-status:global");
+    await prisma.throttleBucket.deleteMany({ where: { key: { startsWith: "order-status:order:" } } });
     await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
     await prisma.invitation.deleteMany({ where: { email: inviteEmail } });
     if (spreadExtra.length) await prisma.order.deleteMany({ where: { id: { in: spreadExtra } } });

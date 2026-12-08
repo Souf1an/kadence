@@ -113,6 +113,37 @@ async function main() {
     await open();
     const low = await look();
     check("solid on a low-end device (4 threads)", low.blur === "none" && !low.alpha && low.photo === "none", JSON.stringify(low));
+    // Enough categories to overflow the bar; dishes tall enough that the page can scroll to the last one.
+    for (const [i, name] of ["Starters and salads", "Tajines and couscous", "Grilled meats", "Fresh juices", "Desserts"].entries()) {
+      const c = await prisma.category.create({ data: { restaurantId, name, sortOrder: i + 1 } });
+      for (const n of [1, 2, 3]) await prisma.menuItem.create({ data: { restaurantId, categoryId: c.id, name: `${name} ${n}`, price: 4000 } });
+    }
+    await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: 8 });
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
+    await open();
+    const strip = () => js<{ left: boolean; right: boolean; mask: string; lastIn: boolean; activeIn: boolean; active: string }>(`(() => {
+      const bar = document.querySelector(".cg-cats-strip"), b = bar.getBoundingClientRect();
+      const inside = (el) => { const r = el.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; };
+      const active = bar.querySelector('[aria-current="true"]');
+      return { left: bar.hasAttribute("data-more-left"), right: bar.hasAttribute("data-more-right"), mask: getComputedStyle(bar).maskImage, lastIn: inside(bar.lastElementChild), activeIn: inside(active), active: active.textContent };
+    })()`);
+    const start = await strip();
+    check("categories overflow: a fade on the far edge only", !start.left && start.right && !start.lastIn && start.mask.includes("gradient"), JSON.stringify(start));
+    await js(`(() => { window.scrollTo(0, document.documentElement.scrollHeight); return true; })()`);
+    await sleep(700);
+    const end = await strip();
+    check("at the bottom of the page the last category is active, scrolled into view, with the fade on the near edge", end.active === "Desserts" && end.activeIn && end.left && !end.right, JSON.stringify(end));
+    await js(`(() => { window.scrollTo(0, 0); document.querySelector(".cg-open").click(); return true; })()`);
+    await until("!!document.querySelector('dialog[open]')");
+    const prices = await js<number>(`document.querySelector("dialog[open]").textContent.split("50.00").length - 1`);
+    check("dish detail shows the price once", prices === 1, String(prices));
+    await js(`(() => { document.querySelector("dialog[open]").close(); localStorage.clear(); return true; })()`);
+    const icon = `document.querySelector(".theme-switch path").getAttribute("d")`;
+    const light = await js<string>(icon);
+    await js(`(() => { document.querySelector(".theme-switch").click(); return true; })()`);
+    await sleep(300);
+    const dark = await js<string>(icon);
+    check("theme button: a moon on the light screen, a sun on the dark one", light.startsWith("M20 14.5") && dark.startsWith("M12 8a4"), `${light.slice(0, 8)} / ${dark.slice(0, 8)}`);
     check("no uncaught error in the pages", errors.length === 0, errors.slice(0, 2).join(" | "));
     ws.close();
   } finally {

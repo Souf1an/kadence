@@ -391,7 +391,6 @@
     "noteLabel": "Note pour la cuisine (facultative)",
     "noteHelp": "Par exemple : sans sel.",
     "noteCounter": "{used}/{max}",
-    "price": "Prix : {price}",
     "chooseRequired": "Choisissez une option dans chaque groupe obligatoire.",
     "cancel": "Annuler",
     "addToOrder": "Ajouter à la commande"

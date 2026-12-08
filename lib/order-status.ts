@@ -7,19 +7,33 @@ import { isValidTableCode } from "@/lib/table-code";
 import { clientIpFrom, hashClientIp, takeToken } from "@/lib/throttle";
 import type { OrderStatus } from "@/app/generated/prisma/client";
 
-// Every diner of a restaurant can share one address (its Wi-Fi): 120 a minute is 30 phones asking every 15 s.
+// Every diner of a restaurant can share one address (its Wi-Fi), so the tight limit is per address AND
+// order (a phone asks 4 times a minute); the address cap alone is generous (300 phones).
 export const ORDER_STATUS_LIMITS = {
-  client: { limit: 120, windowSeconds: 60 }, // per client (hashed IP), or all clients without one together
+  order: { limit: 12, windowSeconds: 60 }, // one client (hashed IP) following one order
+  client: { limit: 1200, windowSeconds: 60 }, // per client (hashed IP), or all clients without one together
   global: { limit: 3000, windowSeconds: 60 },
 } as const;
 
-// Same pattern as the demo sign-in: the client bucket first, so a throttled client never uses the global one.
-export async function orderStatusAllowed(headers: Headers): Promise<boolean> {
+// Neither the address nor the order id is stored: the keys hold keyed hashes (lib/throttle.ts).
+export function orderStatusKeys(headers: Headers, orderId: string) {
   const ip = clientIpFrom(headers);
-  const { client, global } = ORDER_STATUS_LIMITS;
-  const key = ip ? `order-status:ip:${hashClientIp(ip)}` : "order-status:unknown";
-  if (!(await takeToken(key, client.limit, client.windowSeconds))) return false;
-  return takeToken("order-status:global", global.limit, global.windowSeconds);
+  return {
+    client: ip ? `order-status:ip:${hashClientIp(ip)}` : "order-status:unknown",
+    order: `order-status:order:${hashClientIp(`${ip ?? "unknown"} ${orderId}`)}`,
+    global: "order-status:global",
+  };
+}
+
+// The address cap comes first, so one address cannot create rows without bound by inventing order ids.
+// A refused request never uses up the global budget.
+export async function orderStatusAllowed(headers: Headers, orderId: string): Promise<boolean> {
+  const keys = orderStatusKeys(headers, orderId);
+  for (const bucket of ["client", "order", "global"] as const) {
+    const { limit, windowSeconds } = ORDER_STATUS_LIMITS[bucket];
+    if (!(await takeToken(keys[bucket], limit, windowSeconds))) return false;
+  }
+  return true;
 }
 
 export type OrderStatusInput = { slug: string; tableCode: string; orderId: string };

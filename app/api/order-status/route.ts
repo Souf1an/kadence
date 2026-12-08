@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     } catch {}
     const input = parseOrderStatusInput(body);
     if (!input) return refuse(400, "bad_request");
-    if (!(await orderStatusAllowed(request.headers))) return refuse(429, "too_many_requests");
+    if (!(await orderStatusAllowed(request.headers, input.orderId))) return refuse(429, "too_many_requests");
     const order = await readOrderStatus(input);
     return order ? Response.json(order, { headers: NO_STORE }) : refuse(404, "not_found");
   } catch (error) {

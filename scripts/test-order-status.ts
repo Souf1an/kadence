@@ -5,12 +5,11 @@
 // On two THROWAWAY restaurants (deleted in `finally`, with proof of zero leftovers): the right caller gets
 // exactly { status, statusChangedAt }; a wrong table code, another table, another restaurant or a wrong id
 // get one identical 404; nothing else leaks; every answer is no-store; order ids from placeOrder are random
-// UUIDs; the per-client rate limit answers 429. Local only for the fake client addresses it uses.
+// UUIDs; the three rate limits (address + order, address, global) answer 429. Local only for the fake client addresses it uses.
 import { randomBytes } from "node:crypto";
 import { prisma } from "../lib/prisma";
 import { placeOrder } from "../lib/place-order";
-import { hashClientIp } from "../lib/throttle";
-import { ORDER_STATUS_LIMITS } from "../lib/order-status";
+import { ORDER_STATUS_LIMITS, orderStatusKeys } from "../lib/order-status";
 import { purgeTestData } from "./test-cleanup";
 
 const BASE = process.env.BASE_URL;
@@ -25,7 +24,12 @@ function check(label: string, ok: boolean, detail = "") {
 const suffix = randomBytes(4).toString("hex");
 const restaurantIds: string[] = [];
 const ips = ["203.0.113.71", "203.0.113.72", "203.0.113.73"]; // documentation range (RFC 5737)
-const keys = ips.map((ip) => `order-status:ip:${hashClientIp(ip)}`).concat("order-status:global", "order-status:unknown");
+const keysOf = (ip: string, orderId: string) => orderStatusKeys(new Headers({ "x-forwarded-for": ip }), orderId);
+const keys = new Set(["order-status:global", "order-status:unknown", ...ips.map((ip) => keysOf(ip, "-").client)]);
+/** Fills a bucket to its limit in the current window, instead of sending that many requests. */
+const fill = (key: string, count: number) =>
+  prisma.$executeRaw`INSERT INTO "ThrottleBucket" ("key", "count", "windowStart") VALUES (${key}, ${count}, now())
+    ON CONFLICT ("key") DO UPDATE SET "count" = ${count}, "windowStart" = now()`;
 const NOTE = `private-note-${suffix}`;
 
 async function make(n: number) {
@@ -50,12 +54,15 @@ async function ask(body: unknown, ip = ips[0]) {
 
 async function main() {
   if (!BASE) throw new Error("run through scripts/with-server.ts");
-  await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
+  await prisma.throttleBucket.deleteMany({ where: { key: { in: [...keys] } } });
   const a = await make(1);
   const b = await make(2);
   const placed = await placeOrder({ slug: a.slug, tableCode: a.t1, items: [{ id: a.dishId, quantity: 2, note: NOTE }] });
   if (!placed.ok) throw new Error(`placeOrder failed: ${placed.error}`);
   const id = placed.orderId;
+  const second = await placeOrder({ slug: a.slug, tableCode: a.t1, items: [{ id: a.dishId, quantity: 1 }] });
+  if (!second.ok) throw new Error(`placeOrder failed: ${second.error}`);
+  for (const ip of ips) for (const o of [id, second.orderId, "00000000-0000-4000-8000-000000000000"]) keys.add(keysOf(ip, o).order);
   check("order ids are random UUID v4 (122 random bits), not time-based", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id));
 
   const good = await ask({ slug: a.slug, tableCode: a.t1, orderId: id });
@@ -86,14 +93,23 @@ async function main() {
   const get = await fetch(`${BASE}/api/order-status`);
   check("GET -> 405", get.status === 405, String(get.status));
 
-  const { limit } = ORDER_STATUS_LIMITS.client;
+  const { order, client, global } = ORDER_STATUS_LIMITS;
   const body = { slug: a.slug, tableCode: a.t1, orderId: id };
+  const other = { ...body, orderId: second.orderId };
   const burst: number[] = [];
-  for (let i = 0; i < limit + 1; i++) burst.push((await ask(body, ips[1])).status);
-  check(`one client: ${limit} answered, the next is 429`, burst.slice(0, limit).every((s) => s === 200) && burst[limit] === 429, `last ${burst.at(-1)}`);
+  for (let i = 0; i < order.limit + 1; i++) burst.push((await ask(body, ips[1])).status);
+  check(`one client, one order: ${order.limit} answered, the next is 429`, burst.slice(0, order.limit).every((s) => s === 200) && burst[order.limit] === 429, burst.join());
   const limited = await ask(body, ips[1]);
   check("429 is no-store and says nothing about the order", limited.status === 429 && limited.noStore && limited.text === '{"error":"too_many_requests"}');
-  check("another client is still answered", (await ask(body, ips[2])).status === 200);
+  check("the same address following another order is still answered (shared Wi-Fi)", (await ask(other, ips[1])).status === 200);
+  check("another client is still answered for the first order", (await ask(body, ips[2])).status === 200);
+  const rows = await prisma.throttleBucket.findMany({ where: { key: { startsWith: "order-status:" } }, select: { key: true } });
+  check("no bucket key holds an address or an order id", rows.every((r) => !ips.some((ip) => r.key.includes(ip)) && !r.key.includes(id)));
+
+  await fill(keysOf(ips[2], id).client, client.limit);
+  check(`an address at ${client.limit} a minute: 429 even for a fresh order`, (await ask(other, ips[2])).status === 429);
+  await fill("order-status:global", global.limit);
+  check(`${global.limit} a minute in total: 429 for a fresh client`, (await ask(other, ips[0])).status === 429);
 }
 
 main()
@@ -103,7 +119,7 @@ main()
   })
   .finally(async () => {
     await purgeTestData(prisma, { restaurantIds });
-    await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
+    await prisma.throttleBucket.deleteMany({ where: { key: { in: [...keys] } } });
     const left = await prisma.restaurant.count({ where: { id: { in: restaurantIds } } });
     check("cleanup: no test restaurant left", left === 0, String(left));
     await prisma.$disconnect();

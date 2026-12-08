@@ -171,7 +171,7 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
             <p className="cg-table">{t("table", { number: tableNumber })}</p>
           </div>
           <LanguageSwitcher compact />
-          <ThemeToggle />
+          <ThemeToggle showsNext />
         </header>
         {!sent && categories.length > 1 && <CategoryBar categories={categories} label={t("categories")} />}
       </div>
@@ -307,6 +307,8 @@ function Stepper({ quantity, less, more, onLess, onMore }: { quantity: number; l
 }
 
 // Jump links to the categories; the one at the top of the screen is marked.
+const CATEGORY_FADE = 40; // px, as the mask in app/globals.css (.cg-cats-strip)
+
 function CategoryBar({ categories, label }: { categories: MenuCategory[]; label: string }) {
   const [current, setCurrent] = useState(categories[0]?.id);
   useEffect(() => {
@@ -316,29 +318,52 @@ function CategoryBar({ categories, label }: { categories: MenuCategory[]; label:
         const el = document.getElementById(`cat-${c.id}`);
         if (el && el.getBoundingClientRect().top <= 180) id = c.id;
       }
+      // A short last section never reaches the top: at the end of the page it is the current one.
+      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) id = categories[categories.length - 1]?.id;
       setCurrent(id);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [categories]);
-  const nav = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  // The edge fades: on a side only while chips continue past it (physical sides, so RTL needs nothing).
   useEffect(() => {
-    const bar = nav.current;
+    const bar = strip.current;
+    if (!bar) return;
+    const mark = () => {
+      const b = bar.getBoundingClientRect();
+      const links = [...bar.children].map((c) => c.getBoundingClientRect());
+      bar.toggleAttribute("data-more-left", links.some((l) => l.left < b.left - 1));
+      bar.toggleAttribute("data-more-right", links.some((l) => l.right > b.right + 1));
+    };
+    mark();
+    bar.addEventListener("scroll", mark, { passive: true });
+    const resized = new ResizeObserver(mark);
+    resized.observe(bar);
+    return () => {
+      bar.removeEventListener("scroll", mark);
+      resized.disconnect();
+    };
+  }, [categories]);
+  // The active category stays clear of the fades. Scroll the strip itself, never the page.
+  useEffect(() => {
+    const bar = strip.current;
     const link = bar?.querySelector<HTMLElement>('[aria-current="true"]');
     if (!bar || !link) return;
-    // Scroll the bar itself, never the page.
     const b = bar.getBoundingClientRect();
     const l = link.getBoundingClientRect();
-    if (l.left < b.left || l.right > b.right) bar.scrollBy({ left: l.left - b.left - 8 });
+    if (l.left < b.left + CATEGORY_FADE || l.right > b.right - CATEGORY_FADE) bar.scrollBy({ left: l.left + l.width / 2 - (b.left + b.width / 2) });
   }, [current]);
   return (
-    <nav ref={nav} className="cg-glass cg-cats" aria-label={label}>
-      {categories.map((c) => (
-        <a key={c.id} href={`#cat-${c.id}`} className="cg-cat" aria-current={c.id === current ? "true" : undefined}>
-          {c.name}
-        </a>
-      ))}
+    <nav className="cg-glass cg-cats" aria-label={label}>
+      <div ref={strip} className="cg-cats-strip">
+        {categories.map((c) => (
+          <a key={c.id} href={`#cat-${c.id}`} className="cg-cat" aria-current={c.id === current ? "true" : undefined}>
+            {c.name}
+          </a>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -413,7 +438,7 @@ function DishDialog({
       <DishHero src={dish.imageUrl} />
       <h2 id={`${uid}-title`} className="mt-3.5 text-xl font-bold">{dish.name}</h2>
       {dish.description && <p className="text-muted">{dish.description}</p>}
-      <p className="cg-price mt-1">{price(dish.price)}</p>
+      <p className="cg-price mt-1" aria-live="polite">{price(unit)}</p>
 
       <form
         method="dialog"
@@ -466,8 +491,7 @@ function DishDialog({
 
         <NoteField id={`${uid}-note`} value={note} onChange={setNote} />
 
-        <p className="mt-4 font-medium" aria-live="polite">{t("price", { price: price(unit) })}</p>
-        {missing && <p className="mt-1 text-sm text-muted">{t("chooseRequired")}</p>}
+        {missing && <p className="mt-3 text-sm text-muted">{t("chooseRequired")}</p>}
 
         <div className="mt-4 flex gap-2.5">
           <button type="button" onClick={close} className="btn btn-secondary min-h-[3.25rem] flex-1">

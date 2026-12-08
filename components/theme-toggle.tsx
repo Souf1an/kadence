@@ -32,7 +32,8 @@ function applyThemeColor(stored: Theme | null) {
 const SUN = ["M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 4.9l1.4 1.4", "M17.7 17.7l1.4 1.4", "M2 12h2", "M20 12h2", "M4.9 19.1l1.4-1.4", "M17.7 6.3l1.4-1.4"];
 const MOON = ["M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"];
 
-export function ThemeToggle({ className = "" }: { className?: string }) {
+// `showsNext` (the customer menu's single round button): the icon of the theme a tap switches to.
+export function ThemeToggle({ className = "", showsNext = false }: { className?: string; showsNext?: boolean }) {
   const t = useTranslations("Landing");
   const [dark, setDark] = useState(false);
 
@@ -69,7 +70,7 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
     >
       <span className="theme-switch-thumb" aria-hidden="true">
         <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" focusable="false">
-          {(dark ? MOON : SUN).map((d) => (
+          {(dark !== showsNext ? MOON : SUN).map((d) => (
             <path key={d} d={d} />
           ))}
         </svg>

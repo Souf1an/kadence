@@ -2,13 +2,13 @@
 // test). Edge headless over its DevTools protocol, like test-demo-browser.ts (no dependency, temporary
 // profile, only the processes this script started are killed), against a local production server:
 //
-//   npx tsx scripts/with-server.ts --server-env BLOB_READ_WRITE_TOKEN= scripts/test-photo-ui.ts
+//   npx tsx scripts/with-server.ts scripts/test-photo-ui.ts
 //
 // ZERO Vercel Blob operations in that form: photo URLs on https://photos.test/ are answered by the browser
 // itself (DevTools Fetch interception: a fixture for .../ok*, a 404 for .../missing*), and the server has
 // no Blob credential, so the upload ends at PHOTO_STORE_UNAVAILABLE AFTER the server's byte checks passed
-// (a file the server refused would answer PHOTO_INVALID). PHOTO_UI_LIVE=1 with the dev token on the server
-// (no --server-env) instead saves to the real dev store and removes it again (about 3 operations).
+// (a file the server refused would answer PHOTO_INVALID). BLOB_LIVE=1 instead saves to the real dev store
+// and removes it again (about 3 operations).
 //
 // Checks:
 //   A. Row thumbnails: no photo, a /public photo that 404s, an https photo that 404s, an http URL (refused
@@ -36,7 +36,7 @@ const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = (process.env.BASE_URL ?? "").replace(/\/+$/, "");
 const ORIGIN = (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, "");
 const PORT = 9343;
-const LIVE = process.env.PHOTO_UI_LIVE === "1";
+const LIVE = process.env.BLOB_LIVE === "1";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const en = JSON.parse(readFileSync("messages/en.json", "utf8")) as { Errors: Record<string, string>; MenuEditor: Record<string, string> };
 
