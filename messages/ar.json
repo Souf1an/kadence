@@ -7,10 +7,14 @@
     "cartSummary": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {{count} أطباق} many {{count} طبقًا} other {{count} طبق}} · {total}",
     "placeOrder": "إرسال الطلب",
     "sending": "جارٍ الإرسال…",
-    "orderSent": "تم إرسال الطلب! المرجع: {ref}",
     "unavailable": "غير متاح حاليًا",
     "inOrder": "{count, plural, zero {لا شيء في طلبك} one {طبق واحد في طلبك} two {طبقان في طلبك} few {{count} أطباق في طلبك} many {{count} طبقًا في طلبك} other {{count} طبق في طلبك}}",
-    "viewOrder": "عرض الطلب"
+    "viewOrder": "عرض الطلب",
+    "add": "أضف",
+    "choose": "اختر",
+    "chooseFor": "اختر خيارات {name}",
+    "items": "{count, plural, one {عنصر واحد} two {عنصران} few {# عناصر} many {# عنصرًا} other {# عنصر}}",
+    "categories": "الأقسام"
   },
   "Roles": {
     "OWNER": "المالك",
@@ -589,5 +593,21 @@
     "errorTitle": "حدث خطأ",
     "errorBody": "تعذّر عرض الصفحة. يرجى المحاولة مرة أخرى.",
     "retry": "إعادة المحاولة"
+  },
+  "Confirmation": {
+    "sent": "أُرسل الطلب",
+    "sentHint": "وصل طلبك إلى المطبخ. تابعه من هنا.",
+    "reference": "المرجع",
+    "statusLabel": "حالة الطلب",
+    "received": "استُلم",
+    "preparing": "قيد التحضير",
+    "preparingHint": "عادةً نحو 15 دقيقة",
+    "ready": "جاهز",
+    "readyHint": "يحضره النادل إلى طاولتك",
+    "now": "الآن",
+    "cancelled": "أُلغي هذا الطلب. يُرجى سؤال أحد العاملين.",
+    "summary": "في هذا الطلب",
+    "total": "المجموع",
+    "more": "اطلب المزيد"
   }
 }

@@ -101,7 +101,9 @@ enum OrderStatus {
 }
 
 model Order {
-  id              String      @id @default(cuid())
+  // Random UUID (client-side default, same TEXT column): the id is one half of what lets a customer read
+  // their order's status (lib/order-status.ts). cuid() is time-based and uses Math.random().
+  id              String      @id @default(uuid(4))
   status          OrderStatus @default(PENDING)
   note            String?
   createdAt       DateTime    @default(now())

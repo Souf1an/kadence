@@ -7,10 +7,14 @@
     "cartSummary": "{count, plural, one {# article} other {# articles}} · {total}",
     "placeOrder": "Commander",
     "sending": "Envoi…",
-    "orderSent": "Commande envoyée ! Réf. : {ref}",
     "unavailable": "Indisponible pour le moment",
     "inOrder": "{count} dans votre commande",
-    "viewOrder": "Voir la commande"
+    "viewOrder": "Voir la commande",
+    "add": "Ajouter",
+    "choose": "Choisir",
+    "chooseFor": "Choisir les options de {name}",
+    "items": "{count, plural, one {# article} other {# articles}}",
+    "categories": "Catégories"
   },
   "Roles": {
     "OWNER": "Propriétaire",
@@ -589,5 +593,21 @@
     "errorTitle": "Une erreur est survenue",
     "errorBody": "La page n'a pas pu s'afficher. Veuillez réessayer.",
     "retry": "Réessayer"
+  },
+  "Confirmation": {
+    "sent": "Commande envoyée",
+    "sentHint": "La cuisine l’a reçue. Suivez-la ici.",
+    "reference": "Référence",
+    "statusLabel": "État de la commande",
+    "received": "Reçue",
+    "preparing": "En préparation",
+    "preparingHint": "En général environ 15 min",
+    "ready": "Prête",
+    "readyHint": "Le serveur l’apporte à votre table",
+    "now": "En cours",
+    "cancelled": "Cette commande a été annulée. Adressez-vous au personnel.",
+    "summary": "Dans cette commande",
+    "total": "Total",
+    "more": "Commander autre chose"
   }
 }

@@ -1545,3 +1545,582 @@
   size: A4;
   margin: 10mm;
 }
+
+/* ---- Customer glass (slice 4, Dec 2026) -------------------------------------------------------- */
+/* The QR menu, cart and confirmation (app/[locale]/r/layout.tsx, data-surface="customer"). Values from the
+   approved mockup (kadence-handoff/ui-directions/customer-glass), measured by scripts/check-contrast.ts.
+   --cl-<name> light, --cd-<name> dark. Two glass weights: glass-a for panels content scrolls under,
+   section-a for panels with only the backdrop behind. "Solid" is the same colour at alpha 1. */
+:root {
+  --cl-base: #ecdfda;
+  --cl-wash: rgb(236 223 218 / 0.5);
+  --cl-glass: #fffdfc;
+  --cl-glass-panel: rgb(255 253 252 / 0.86);
+  --cl-glass-section: rgb(255 253 252 / 0.74);
+  --cl-edge: rgb(255 255 255 / 0.55);
+  --cl-chip: #f5ece9;
+  --cl-ink: #2b171b;
+  --cl-muted: #5a4246;
+  --cl-line: #7f6368;
+  --cl-hair: #e3d3ce;
+  --cl-primary: #7b1e30;
+  --cl-primary-hover: #651626;
+  --cl-on-primary: #ffffff;
+  --cl-danger: #8c2a1c;
+  --cl-scrim: rgb(43 23 27 / 0.32);
+
+  --cd-base: #120c0e;
+  --cd-wash: rgb(18 12 14 / 0.55);
+  --cd-glass: #291d21;
+  --cd-glass-panel: rgb(41 29 33 / 0.86);
+  --cd-glass-section: rgb(41 29 33 / 0.74);
+  --cd-edge: rgb(255 255 255 / 0.12);
+  --cd-chip: #33262a;
+  --cd-ink: #f5eae7;
+  --cd-muted: #cdb5b9;
+  --cd-line: #b0959a;
+  --cd-hair: #3b2b2f;
+  --cd-primary: #de6178;
+  --cd-primary-hover: #e77a8e;
+  --cd-on-primary: #1a0e11;
+  --cd-danger: #ff9c8c;
+  --cd-scrim: rgb(0 0 0 / 0.5);
+}
+[data-surface="customer"] {
+  --cg-base: var(--cl-base);
+  --cg-wash: var(--cl-wash);
+  --cg-glass: var(--cl-glass);
+  --cg-glass-panel: var(--cl-glass-panel);
+  --cg-glass-section: var(--cl-glass-section);
+  --cg-edge: var(--cl-edge);
+  --cg-chip: var(--cl-chip);
+  --ink: var(--cl-ink);
+  --muted: var(--cl-muted);
+  --link: var(--cl-ink);
+  --secondary: var(--cl-ink);
+  --input-border: var(--cl-line);
+  --hairline: var(--cl-hair);
+  --accent: var(--cl-primary);
+  --accent-hover: var(--cl-primary-hover);
+  --on-accent: var(--cl-on-primary);
+  --focus: var(--cl-ink);
+  --tempo: var(--cl-primary);
+  --on-tempo: var(--cl-on-primary);
+  --danger: var(--cl-danger);
+  --surface-solid: var(--cl-glass);
+  --field: var(--cl-glass);
+  --scrim: var(--cl-scrim);
+  color: var(--ink);
+}
+[data-theme="dark"] [data-surface="customer"] {
+  --cg-base: var(--cd-base);
+  --cg-wash: var(--cd-wash);
+  --cg-glass: var(--cd-glass);
+  --cg-glass-panel: var(--cd-glass-panel);
+  --cg-glass-section: var(--cd-glass-section);
+  --cg-edge: var(--cd-edge);
+  --cg-chip: var(--cd-chip);
+  --ink: var(--cd-ink);
+  --muted: var(--cd-muted);
+  --link: var(--cd-ink);
+  --secondary: var(--cd-ink);
+  --input-border: var(--cd-line);
+  --hairline: var(--cd-hair);
+  --accent: var(--cd-primary);
+  --accent-hover: var(--cd-primary-hover);
+  --on-accent: var(--cd-on-primary);
+  --focus: var(--cd-ink);
+  --tempo: var(--cd-primary);
+  --on-tempo: var(--cd-on-primary);
+  --danger: var(--cd-danger);
+  --surface-solid: var(--cd-glass);
+  --field: var(--cd-glass);
+  --scrim: var(--cd-scrim);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) [data-surface="customer"] {
+    --cg-base: var(--cd-base);
+    --cg-wash: var(--cd-wash);
+    --cg-glass: var(--cd-glass);
+    --cg-glass-panel: var(--cd-glass-panel);
+    --cg-glass-section: var(--cd-glass-section);
+    --cg-edge: var(--cd-edge);
+    --cg-chip: var(--cd-chip);
+    --ink: var(--cd-ink);
+    --muted: var(--cd-muted);
+    --link: var(--cd-ink);
+    --secondary: var(--cd-ink);
+    --input-border: var(--cd-line);
+    --hairline: var(--cd-hair);
+    --accent: var(--cd-primary);
+    --accent-hover: var(--cd-primary-hover);
+    --on-accent: var(--cd-on-primary);
+    --focus: var(--cd-ink);
+    --tempo: var(--cd-primary);
+    --on-tempo: var(--cd-on-primary);
+    --danger: var(--cd-danger);
+    --surface-solid: var(--cd-glass);
+    --field: var(--cd-glass);
+    --scrim: var(--cd-scrim);
+  }
+}
+
+/* Backdrop A: one restaurant photo, heavily blurred, under a wash of the base colour. The wash bounds every
+   pixel between "wash over black" and "wash over white". No text ever sits on the bare backdrop. */
+.cg-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--cg-base);
+}
+.cg-backdrop-photo {
+  position: absolute;
+  inset: -60px;
+  background-position: center;
+  background-size: cover;
+  filter: blur(36px) saturate(1.15);
+}
+.cg-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cg-wash);
+}
+
+.cg-glass,
+.cg-section,
+[data-surface="customer"] .dialog {
+  background-color: var(--cg-glass-panel);
+  -webkit-backdrop-filter: blur(22px) saturate(1.6);
+  backdrop-filter: blur(22px) saturate(1.6);
+  border: 1px solid var(--cg-edge);
+  box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.45);
+}
+.cg-section {
+  background-color: var(--cg-glass-section);
+  border-radius: 20px;
+}
+
+.cg-page {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 0 0.875rem 7.5rem;
+}
+.cg-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-top: 0.625rem;
+}
+.cg-head {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 20px;
+}
+.cg-mark {
+  color: var(--accent);
+}
+.cg-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.cg-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.cg-table {
+  font-family: var(--font-plex-mono), var(--font-arabic);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+[data-surface="customer"] .segmented {
+  flex: none;
+  flex-wrap: nowrap;
+  border: 1.5px solid var(--input-border);
+  border-radius: 999px;
+  background: transparent;
+  padding: 2px;
+  gap: 0;
+}
+[data-surface="customer"] .segment {
+  min-width: 2.25rem;
+  min-height: 2.5rem;
+  padding-inline: 0.375rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+[data-surface="customer"] .segment[aria-current="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+[data-surface="customer"] [data-photo] {
+  border-radius: 14px;
+}
+[data-surface="customer"] .theme-switch,
+[data-surface="customer"] .theme-switch-thumb {
+  border-radius: 999px;
+}
+[data-surface="customer"] .theme-switch {
+  flex: none;
+  border-color: var(--input-border);
+}
+/* One round button here (the header is narrow): the thumb is the icon of the current theme, and stays put. */
+[data-surface="customer"] .theme-switch {
+  width: 2.75rem;
+}
+[data-surface="customer"] .theme-switch[aria-checked="true"] .theme-switch-thumb,
+[dir="rtl"] [data-surface="customer"] .theme-switch[aria-checked="true"] .theme-switch-thumb {
+  transform: none;
+}
+[data-surface="customer"] .theme-switch {
+  background: transparent;
+}
+[data-surface="customer"] .theme-switch-thumb {
+  background: transparent;
+  color: var(--ink);
+}
+[data-surface="customer"] .input {
+  border-radius: 12px;
+}
+[dir="rtl"] .cg-table {
+  font-family: var(--font-arabic);
+}
+.cg-cats {
+  display: flex;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  padding: 0.375rem;
+  border-radius: 999px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.cg-cat {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.cg-cat[aria-current="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.cg-menu {
+  display: grid;
+  gap: 1.125rem;
+  padding-top: 0.875rem;
+}
+.cg-menu > section {
+  padding: 0.375rem 1rem 0.25rem;
+  scroll-margin-top: 9rem;
+}
+.cg-menu h2 {
+  margin: 0.625rem 0 0.125rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.cg-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.875rem 0;
+}
+.cg-row + .cg-row {
+  border-top: 1px solid var(--hairline);
+}
+.cg-open {
+  display: block;
+  text-align: start;
+  font-weight: 600;
+  font-size: 1.0625rem;
+  cursor: pointer;
+}
+/* The whole row opens the detail; the Add / stepper column sits above it. */
+.cg-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.cg-desc {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.cg-price {
+  font-family: var(--font-plex-mono), var(--font-arabic);
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.cg-act {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+}
+
+[data-surface="customer"] .btn {
+  border-radius: 999px;
+}
+[data-surface="customer"] .btn-secondary {
+  border-color: var(--input-border);
+}
+[data-surface="customer"] .btn-stamped {
+  gap: 0.625rem;
+  padding-inline-end: 0.3125rem;
+}
+.cg-stamp {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  color: var(--accent);
+  flex: none;
+}
+[dir="rtl"] .cg-stamp svg {
+  transform: scaleX(-1);
+}
+.cg-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--input-border);
+  border-radius: 999px;
+}
+.cg-stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cg-stepper button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.cg-stepper span {
+  min-width: 1.5rem;
+  text-align: center;
+  font-family: var(--font-plex-mono);
+  font-weight: 600;
+}
+
+.cg-cartbar {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: max(0.875rem, env(safe-area-inset-bottom));
+  z-index: 10;
+  max-width: 34rem;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem;
+  padding-inline-start: 1.125rem;
+  border-radius: 999px;
+}
+.cg-cartbar b {
+  display: block;
+  font-family: var(--font-plex-mono), var(--font-arabic);
+  font-size: 1.0625rem;
+}
+
+/* Sheets: the native dialog, docked at the bottom. */
+[data-surface="customer"] .dialog {
+  width: min(36rem, calc(100% - 1rem));
+  max-width: none;
+  max-height: calc(100dvh - 2.5rem);
+  margin: auto auto 0.5rem;
+  padding: 1.25rem 1.125rem 1.125rem;
+  border-radius: 26px;
+  color: var(--ink);
+  overflow-y: auto;
+}
+[data-surface="customer"] .dialog::backdrop {
+  background: var(--scrim);
+}
+[data-surface="customer"] .dialog fieldset {
+  border: 1.5px solid var(--input-border);
+  border-radius: 16px;
+  padding: 0.25rem 0.875rem 0.375rem;
+  background: transparent;
+}
+.cg-line {
+  border-top: 1px solid var(--hairline);
+  padding: 0.75rem 0;
+}
+.cg-line:first-child {
+  border-top: 0;
+}
+.cg-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  border-top: 2px solid var(--ink);
+  padding-top: 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+/* Confirmation: its own screen, nothing overlays it. */
+.cg-confirm {
+  display: grid;
+  gap: 1.125rem;
+  padding-top: 0.875rem;
+}
+.cg-card {
+  padding: 1.375rem 1.125rem;
+}
+.cg-check {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* The heading takes focus so it is announced; it is not a control, so no ring. */
+.cg-confirm h2:focus {
+  outline: none;
+}
+.cg-confirm h2 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cg-ref {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.75rem;
+  margin-top: 1.125rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--hairline);
+}
+.cg-ref strong {
+  display: block;
+  font-family: var(--font-plex-mono);
+  font-size: 2.375rem;
+  line-height: 1;
+}
+.cg-step {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+}
+.cg-step-mark {
+  display: grid;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--input-border);
+  font-family: var(--font-plex-mono);
+  font-weight: 600;
+}
+.cg-step[data-state="done"] .cg-step-mark {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.cg-step[data-state="current"] .cg-step-mark {
+  border: 2.5px solid var(--tempo);
+  color: var(--tempo);
+}
+.cg-now {
+  margin-inline-start: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: var(--tempo);
+  color: var(--on-tempo);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.cg-ticks {
+  display: flex;
+  align-items: end;
+  gap: 4px;
+  height: 16px;
+  margin-top: 0.5rem;
+}
+.cg-ticks i {
+  width: 3px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--input-border);
+}
+.cg-ticks i[data-on] {
+  height: 16px;
+  background: var(--tempo);
+}
+
+/* Solid fallback: same colours at full opacity, no filter, no blurred photo. Four triggers: low-end device
+   or slow first scroll (data-glass="off", components/customer/glass-guard.tsx), reduced transparency,
+   reduced motion, no backdrop-filter. */
+[data-glass="off"] :is(.cg-glass, .cg-section),
+[data-glass="off"] [data-surface="customer"] .dialog {
+  background-color: var(--cg-glass);
+  border-color: var(--hairline);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-glass="off"] .cg-backdrop-photo {
+  display: none;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce) {
+  .cg-glass,
+  .cg-section,
+  [data-surface="customer"] .dialog {
+    background-color: var(--cg-glass);
+    border-color: var(--hairline);
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .cg-backdrop-photo {
+    display: none;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cg-glass,
+  .cg-section,
+  [data-surface="customer"] .dialog {
+    background-color: var(--cg-glass);
+  }
+  .cg-backdrop-photo {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .cg-glass,
+  .cg-section {
+    background: Canvas;
+    border-color: CanvasText;
+    backdrop-filter: none;
+  }
+  .cg-backdrop {
+    display: none;
+  }
+  .cg-cat[aria-current="true"],
+  .cg-now {
+    background: Highlight;
+    color: HighlightText;
+  }
+}

@@ -71,11 +71,6 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Public", id: "landing-ar", title: "Landing (ar, RTL)" },
   { group: "Public", id: "sign-in", title: "Sign-in" },
   { group: "Public", id: "invite", title: "Invitation page" },
-  { group: "Customer (demo table 1)", id: "customer-menu", title: "Menu" },
-  { group: "Customer (demo table 1)", id: "customer-options", title: "Dish options dialog" },
-  { group: "Customer (demo table 1)", id: "customer-cart-bar", title: "Menu with one item in the cart" },
-  { group: "Customer (demo table 1)", id: "customer-cart", title: "Cart dialog" },
-  { group: "Customer (demo table 1)", id: "customer-confirmation", title: "Order confirmation" },
   { group: "Kitchen", id: "kitchen-board", title: "Kitchen board (as kitchen)" },
   { group: "Owner", id: "owner-board", title: "Kitchen board as owner (the owner's navigation)" },
   { group: "Owner", id: "owner-stats", title: "Stats" },
@@ -88,6 +83,9 @@ const SCREENS: { group: string; id: string; title: string }[] = [
 ];
 const SPREAD_ROLES = ["kitchen", "waiter", "owner"] as const;
 const SPREAD_LOCALES = ["en", "ar"] as const;
+const CUSTOMER_SCREENS = { "customer-menu": "Menu", "customer-menu-fold": "Menu, first screen", "customer-detail": "Dish detail", "customer-options": "Dish options dialog", "customer-cart-bar": "Menu with one item in the cart", "customer-cart": "Cart dialog", "customer-confirmation": "Order confirmation" };
+const CUSTOMER = Object.keys(CUSTOMER_SCREENS);
+for (const [id, title] of Object.entries(CUSTOMER_SCREENS)) for (const sfx of ["", "-ar"]) SCREENS.push({ group: "Customer (demo table 1)", id: `${id}${sfx}`, title: `${title}${sfx ? " (ar)" : ""}` });
 for (const r of SPREAD_ROLES) for (const l of SPREAD_LOCALES) SCREENS.push({ group: "Board spread (tempo states)", id: `board-spread-${r}-${l}`, title: `Board as ${r} (${l})` });
 const want = (id: string) => !ONLY || ONLY.has(id) || (ONLY.has("board-spread") && id.startsWith("board-spread-"));
 
@@ -393,30 +391,42 @@ async function main() {
       await page(b, "landing-ar", "/ar", [PHONE, DESKTOP]);
       await page(b, "sign-in", "/en/sign-in", [PHONE, DESKTOP]);
       await page(b, "invite", `/en/invite/${inviteToken}`, [PHONE, DESKTOP]);
-      if (["customer-menu", "customer-options", "customer-cart-bar", "customer-cart", "customer-confirmation"].some(want)) {
-        for (const v of [PHONE, DESKTOP]) {
-          await b.setViewport(v); await b.setTheme("light"); await b.go(`/en/r/${slug}/t/${DEMO_CONFIG.table1Code}`);
-          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-menu", t); }
-          // Options dialog of the first dish that has options.
-          const hasOptions = await b.evalJs<boolean>(`(() => { const x = [...document.querySelectorAll('main button[aria-haspopup="dialog"]')].find((x) => x.closest("li")); if (!x) return false; x.click(); return true; })()`);
-          if (hasOptions) {
-            await sleep(600);
-            for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-options", t, { full: false, scope: "dialog[open]" }); }
+      if (CUSTOMER.some((id) => want(id) || want(`${id}-ar`))) {
+        for (const [locale, sfx] of [["en", ""], ["ar", "-ar"]] as const) for (const v of [PHONE, DESKTOP]) {
+          await b.setViewport(v); await b.setTheme("light");
+          await b.evalJs("try{sessionStorage.clear()}catch(e){} true"); // a sent order would be restored
+          await prisma.order.deleteMany({ where: { restaurantId: demo.id, table: { code: DEMO_CONFIG.table1Code }, createdAt: { gte: started } } }); // the per-table limit
+          await b.go(`/${locale}/r/${slug}/t/${DEMO_CONFIG.table1Code}`);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture(`customer-menu${sfx}`, t); }
+          for (const t of THEMES) { await b.setTheme(t); await b.capture(`customer-menu-fold${sfx}`, t, { full: false }); }
+          // Dish detail (tap on a dish with a photo), then the options dialog of the first dish with options.
+          for (const [id, find] of [
+            ["customer-detail", `[...document.querySelectorAll("main li")].find((li) => li.querySelector('img[data-photo]') && li.querySelector('.cg-act button[aria-haspopup="dialog"]'))?.querySelector(".cg-open")`],
+            ["customer-options", `document.querySelector('main li .cg-act button[aria-haspopup="dialog"]')`],
+          ] as const) {
+            if (!(await b.evalJs<boolean>(`(() => { const x = ${find}; if (!x) return false; x.click(); return true; })()`))) throw new Error(`${id}: no dish to open`);
+            await sleep(900);
+            for (const t of THEMES) { await b.setTheme(t); await b.capture(`${id}${sfx}`, t, { full: false, scope: "dialog[open]" }); }
             await b.evalJs(`document.querySelector("dialog[open]")?.close(); true`); await sleep(400);
           }
           // One simple dish into the cart (an "add" button that opens no dialog).
-          await b.evalJs(`(() => { const x = [...document.querySelectorAll('main li button[aria-label]')].find((x) => !x.hasAttribute("aria-haspopup") && !x.disabled); x.click(); return true; })()`);
+          await b.evalJs(`(() => { document.querySelector('main li .cg-act button:not([aria-haspopup])').click(); return true; })()`);
           await sleep(600);
-          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-cart-bar", t); }
-          await b.evalJs(`(() => { [...document.querySelectorAll('button[aria-haspopup="dialog"]')].find((x) => !x.closest("li")).click(); return true; })()`);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture(`customer-cart-bar${sfx}`, t); }
+          await b.evalJs(`(() => { document.querySelector(".cg-cartbar button").click(); return true; })()`);
           await sleep(700);
-          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-cart", t, { full: false, scope: "dialog[open]" }); }
-          // Place the order (the dialog's last button), then the confirmation.
-          await b.evalJs(`(() => { const bs = [...document.querySelectorAll("dialog[open] button")].filter((x) => !x.disabled); bs[bs.length - 1].click(); return true; })()`);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture(`customer-cart${sfx}`, t, { full: false, scope: "dialog[open]" }); }
+          await b.evalJs(`(() => { document.querySelector("dialog[open] [data-place-order]").click(); return true; })()`);
           let ok = false;
-          for (let i = 0; i < 40 && !ok; i++) { await sleep(250); ok = await b.evalJs<boolean>(`!!document.querySelector('[role=alert]') && !document.querySelector("dialog[open]")`); }
+          for (let i = 0; i < 40 && !ok; i++) { await sleep(250); ok = await b.evalJs<boolean>(`!!document.querySelector('[data-confirmation]') && !document.querySelector("dialog[open]")`); }
           if (!ok) throw new Error("no order confirmation shown");
-          for (const t of THEMES) { await b.setTheme(t); await b.capture("customer-confirmation", t, { full: false }); }
+          // As in the mockup frame: the kitchen has started it (the screen polls every 15 s).
+          await prisma.order.updateMany({ where: { restaurantId: demo.id, table: { code: DEMO_CONFIG.table1Code }, createdAt: { gte: started } }, data: { status: "PREPARING", statusChangedAt: new Date() } });
+          let cooking = false;
+          for (let i = 0; i < 100 && !cooking; i++) { await sleep(250); cooking = await b.evalJs<boolean>(`!!document.querySelector('[data-confirmation] [aria-current="step"]')`); }
+          if (!cooking) throw new Error("the confirmation never showed the order in preparation");
+          await sleep(500);
+          for (const t of THEMES) { await b.setTheme(t); await b.capture(`customer-confirmation${sfx}`, t); }
         }
       }
     } finally { await b.close(); }
@@ -481,7 +491,7 @@ async function main() {
     await prisma.order.deleteMany({ where: orderWhere });
     const sessionWhere = { createdAt: { gte: started }, user: { memberships: { some: { restaurantId: demo.id } } } };
     await prisma.session.deleteMany({ where: sessionWhere });
-    const keys = ["demo-login", "demo-write"].map((p) => `${p}:ip:${hashClientIp(IP)}`);
+    const keys = ["demo-login", "demo-write", "order-status"].map((p) => `${p}:ip:${hashClientIp(IP)}`).concat("order-status:global");
     await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
     await prisma.invitation.deleteMany({ where: { email: inviteEmail } });
     if (spreadExtra.length) await prisma.order.deleteMany({ where: { id: { in: spreadExtra } } });

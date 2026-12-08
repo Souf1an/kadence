@@ -11,7 +11,7 @@
 // Thresholds: normal text 4.5:1, non-text UI (field borders, focus ring, toggle state) 3:1.
 // Exit code 1 if any pair fails. Prints the full table.
 // Both palettes are measured: Tempo (public and customer pages) and warm mono (staff pages, data-ui="warm").
-import { backgrounds, contrast, PALETTE_SETS, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
+import { backgrounds, contrast, PALETTE_SETS, readCustomerPalette, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
 
 type Pair = { kind: "text" | "ui"; fg: string; on: string; layers: string[] };
 
@@ -116,6 +116,36 @@ for (const set of PALETTE_SETS) for (const theme of ["light", "dark"] as Theme[]
     rows.push(`${ok ? "PASS" : "FAIL"}  ${set.padEnd(5)} ${theme.padEnd(5)}  ${pair.kind.padEnd(4)}  ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${pair.fg} on ${pair.on}  [worst: ${worst}]`);
   }
 }
+// Customer glass (the method of the approved mockup, kadence-handoff/ui-directions/customer-glass/contrast.mjs):
+// no credit for blur. Backdrop = the base wash over any photo pixel, bounded by black and white (or the plain
+// base). Section glass has only the backdrop behind it; panel glass (header, category bar, cart bar, sheets)
+// also has menu content and dish photos scrolling under it. The solid fallback is the same colour at alpha 1.
+const BLACK: RGBA = { r: 0, g: 0, b: 0, a: 1 };
+const WHITE: RGBA = { r: 255, g: 255, b: 255, a: 1 };
+for (const theme of ["light", "dark"] as Theme[]) {
+  const p = readCustomerPalette()[theme];
+  const back = [stack([p.wash], BLACK), stack([p.wash], WHITE), p.base];
+  const content = [p.ink, p.primary, p["on-primary"], p.muted, p.hair, p.glass, BLACK, WHITE];
+  const panels: [string, RGBA[]][] = [
+    ["customer section glass", back.map((b) => stack([p["glass-section"]], b))],
+    ["customer panel glass", [...back, ...content].map((b) => stack([p["glass-panel"]], b))],
+    ["customer panel glass over scrim", [...back, ...content].map((b) => stack([p.scrim, p["glass-panel"]], b))],
+    ["customer solid fallback", [p.glass]],
+  ];
+  const add = (kind: "text" | "ui", fg: string, on: string, behind: RGBA[]) => {
+    const min = Math.min(...behind.map((c) => contrast(p[fg], c)));
+    const need = kind === "text" ? 4.5 : 3;
+    if (min < need) failures++;
+    rows.push(`${min >= need ? "PASS" : "FAIL"}  cust  ${theme.padEnd(5)}  ${kind.padEnd(4)}  ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on ${on}`);
+  };
+  for (const [name, behind] of panels) {
+    for (const fg of ["ink", "muted", "danger"]) add("text", fg, name, behind);
+    for (const fg of ["line", "primary", "ink"]) add("ui", fg, name, behind);
+  }
+  add("text", "on-primary", "customer primary fill", [p.primary]);
+  add("text", "on-primary", "customer primary hover", [p["primary-hover"]]);
+}
+
 for (const r of rows) console.log(r);
 console.log(`\n${rows.length - failures} of ${rows.length} pairs pass${failures ? `, ${failures} FAIL` : ""}.`);
 process.exitCode = failures === 0 ? 0 : 1;

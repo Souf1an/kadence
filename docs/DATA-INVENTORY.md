@@ -15,7 +15,7 @@ What personal data Kadence stores, where, for how long, and how it can be delete
 | `account` | One credential row per user with a password **hash** (never the password); no third-party sign-in tokens | Staff |
 | `session` | Session token, client IP address, browser user-agent, expiry | Staff who signed in |
 | `rateLimit` | Sign-in rate-limit counter keyed by client IP address and path (Better Auth) | Anyone who calls the sign-in endpoints |
-| `ThrottleBucket` | Demo sign-in and demo write counters (keys `demo-login:ip:<hash>`, `demo-write:ip:<hash>`, the shared `…:unknown` buckets for clients without one trustworthy address, and the `…:global` totals), keyed by a keyed hash (HMAC-SHA256) of the client IP address, never the address itself; a count and the start of its one-minute window only | Visitors using the one-click demo (sign-in, and every change they make in the demo restaurant) |
+| `ThrottleBucket` | Demo sign-in, demo write and order status counters (keys `demo-login:ip:<hash>`, `demo-write:ip:<hash>`, `order-status:ip:<hash>`, the shared `…:unknown` buckets for clients without one trustworthy address, and the `…:global` totals), keyed by a keyed hash (HMAC-SHA256) of the client IP address, never the address itself; a count and the start of its one-minute window only | Visitors using the one-click demo (sign-in, and every change they make in the demo restaurant), and customers following an order they placed |
 | `Invitation` | Invitee email address, role, hash of the invitation token, who invited, dates | Invited staff |
 | `Membership` | Which user belongs to which restaurant, with which role | Staff |
 | `OrderItem.note` | Free text a customer may type for a dish | Whatever the customer writes |

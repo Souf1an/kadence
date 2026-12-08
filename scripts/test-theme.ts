@@ -3,7 +3,8 @@
 //   npx tsx scripts/test-theme.ts                       unit checks (contrast math, token parser, head script)
 //   npx tsx scripts/with-server.ts scripts/test-theme.ts   + checks on the served landing HTML
 import { readFileSync } from "node:fs";
-import { backgrounds, contrast, over, parseColor, readMappings, readPalette, readWarmSwitch, REQUIRED_TOKENS } from "./contrast-lib";
+import { backgrounds, contrast, over, parseColor, readCustomerPalette, readMappings, readPalette, readWarmSwitch, REQUIRED_TOKENS } from "./contrast-lib";
+import { GLASS_INIT_SCRIPT, looksLowEnd, probeFailed } from "../lib/glass";
 import { currentTheme, THEME_COLORS, THEME_INIT_SCRIPT, THEME_STORAGE_KEY, themeFor } from "../lib/theme";
 
 let passed = 0;
@@ -64,6 +65,25 @@ async function main() {
   check("transitions at 150 ms or less", !!motion && Number(motion[1]) <= 150, motion?.[1]);
   check("viewport theme colors equal the page background tokens", THEME_COLORS.light === "#e9ebed" && JSON.stringify(parseColor(THEME_COLORS.light)) === JSON.stringify(palette.light["bg-top"]) && JSON.stringify(parseColor(THEME_COLORS.dark)) === JSON.stringify(palette.dark["bg-bottom"]));
   check("worst-case backgrounds: 2 stops + 3 blobs x 2 stops = 8 per theme", backgrounds(palette.light).length === 8 && backgrounds(palette.dark).length === 8);
+
+  // Customer glass: tokens, mappings and the low-end rule.
+  const cust = readCustomerPalette(css);
+  check("customer palette: the same names in light and dark", Object.keys(cust.light).sort().join() === Object.keys(cust.dark).sort().join() && Object.keys(cust.light).length >= 16);
+  const surfaceBlocks = [...css.matchAll(/(?:\[data-theme="dark"\] |:root:not\(\[data-theme\]\) )?\[data-surface="customer"\] \{([^}]*--cg-base[^}]*)\}/g)].map((m) => m[1].replace(/--c[ld]-/g, "--c?-").replace(/\s+/g, "").replace("color:var(--ink);", ""));
+  check("customer mappings: light, dark and no-JS dark map the same tokens", surfaceBlocks.length === 3 && new Set(surfaceBlocks).size === 1, String(surfaceBlocks.length));
+  check('the customer layout renders data-ui="warm" data-surface="customer"', readFileSync("app/[locale]/r/layout.tsx", "utf8").includes('data-ui="warm" data-surface="customer"'));
+  check("solid fallback: low-end flag, reduced transparency or motion, no backdrop-filter",
+    css.includes('[data-glass="off"] :is(.cg-glass, .cg-section)') && css.includes("@media (prefers-reduced-transparency: reduce), (prefers-reduced-motion: reduce)"));
+  const devices: object[] = [{}, { deviceMemory: 2 }, { deviceMemory: 4 }, { hardwareConcurrency: 4 }, { hardwareConcurrency: 8 }, { connection: { saveData: true } }, { deviceMemory: 8, hardwareConcurrency: 8, connection: { saveData: false } }];
+  const glassScript = (device: object) => {
+    let off = false;
+    new Function("navigator", "sessionStorage", "document", GLASS_INIT_SCRIPT)(device, { getItem: () => null }, { documentElement: { setAttribute: () => (off = true) } });
+    return off;
+  };
+  check("glass head script and looksLowEnd() agree on every device case", devices.every((d) => glassScript(d) === looksLowEnd(d)));
+  check("low-end thresholds: 2 GB, 4 threads, Save-Data", devices.map((d) => looksLowEnd(d)).join() === "false,true,false,true,false,true,false");
+  check("scroll probe: more than a quarter of frames over 32 ms", !probeFailed([...Array(45).fill(16), ...Array(15).fill(40)]) && probeFailed([...Array(44).fill(16), ...Array(16).fill(40)]));
+
 
   console.log("\n-- head script --");
   check("under 1 KB", Buffer.byteLength(THEME_INIT_SCRIPT, "utf8") < 1024, `${Buffer.byteLength(THEME_INIT_SCRIPT)} bytes`);

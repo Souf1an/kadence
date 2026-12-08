@@ -2,10 +2,15 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { isolate } from "@/lib/bidi";
 import { placeOrder } from "@/lib/place-order";
 import { formatPrice } from "@/lib/format";
+import { isolate } from "@/lib/bidi";
 import { MAX_NOTE, normalizeNote } from "@/lib/order-note";
+import { BrandLogo } from "@/components/brand-logo";
+import { Confirmation, type SentOrder } from "@/components/customer/confirmation";
+import { DishHero, DishPhoto } from "@/components/dish-photo";
+import { LanguageSwitcher } from "@/components/language-switcher";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export type MenuChoice = { id: string; name: string; priceDelta: number; isAvailable: boolean };
 export type MenuGroup = { id: string; name: string; required: boolean; choices: MenuChoice[] };
@@ -16,10 +21,14 @@ export type MenuDish = {
   price: number;
   orderable: boolean;
   groups: MenuGroup[];
+  imageUrl: string | null;
+  thumbUrl: string | null;
 };
 export type MenuCategory = { id: string; name: string; items: MenuDish[] };
 
 type Props = {
+  restaurantName: string;
+  tableNumber: number;
   slug: string;
   tableCode: string;
   currency: string;
@@ -40,7 +49,10 @@ function lineKey(dishId: string, choiceIds: string[], note: string | null) {
   return JSON.stringify([dishId, [...choiceIds].sort(), note]);
 }
 
-export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
+// The sent order survives a reload or a language switch for two hours (this tab only).
+const KEEP_MS = 2 * 60 * 60_000;
+
+export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, currency, categories }: Props) {
   const t = useTranslations("Menu");
   const tErr = useTranslations("Errors");
   const locale = useLocale();
@@ -48,7 +60,26 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
   const [dialogDish, setDialogDish] = useState<MenuDish | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<SentOrder | null>(null);
+  const storageKey = `kadence-order:${slug}:${tableCode}`;
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as SentOrder | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage is only readable after mount
+      if (saved && Date.now() - saved.at < KEEP_MS) setSent(saved);
+    } catch {}
+  }, [storageKey]);
+
+  function keep(order: SentOrder | null) {
+    setSent(order);
+    try {
+      if (order) sessionStorage.setItem(storageKey, JSON.stringify(order));
+      else sessionStorage.removeItem(storageKey);
+    } catch {}
+    window.scrollTo(0, 0);
+  }
 
   const dishes = new Map(categories.flatMap((c) => c.items).map((d) => [d.id, d]));
   const price = (centimes: number) => formatPrice(centimes, currency, locale);
@@ -111,79 +142,106 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
         })),
       });
       if (result.ok) {
+        keep({
+          orderId: result.orderId,
+          at: Date.now(),
+          lines: lines.map((l) => ({ dishId: l.dishId, choiceIds: l.choiceIds, quantity: l.quantity, unitPrice: unitPrice(l) })),
+        });
         setLines([]);
         setOrderOpen(false);
-        setMessage({ ok: true, text: t("orderSent", { ref: result.orderId.slice(-6) }) });
+        setError(null);
       } else {
         // The cart is kept, so the customer can fix it and try again.
-        setMessage({ ok: false, text: tErr(result.error) });
+        setError(tErr(result.error));
+        setOrderOpen(true);
       }
     });
   }
 
   const plainLine = (dishId: string) => lines.find((l) => l.key === lineKey(dishId, [], null));
   const inOrder = (dishId: string) => lines.filter((l) => l.dishId === dishId).reduce((s, l) => s + l.quantity, 0);
-  const round = "btn btn-secondary btn-round";
 
   return (
     <>
-      {categories.map((category) => (
-        <section key={category.id} className="mt-8">
-          <h2 className="text-xl font-semibold">{category.name}</h2>
-          <ul className="surface mt-3 divide-y px-4">
-            {category.items.map((item) => {
-              const plain = plainLine(item.id)?.quantity ?? 0;
-              const n = inOrder(item.id);
-              return (
-                <li key={item.id} className="flex items-center justify-between gap-4 py-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{item.name}</p>
-                    {item.description && <p className="text-sm text-muted">{item.description}</p>}
-                    <p className="text-sm">{price(item.price)}</p>
-                    {!item.orderable && (
-                      <p className="badge mt-1">{t("unavailable")}</p>
-                    )}
-                    {item.orderable && item.groups.length > 0 && n > 0 && (
-                      <p className="mt-1 text-xs font-medium text-link">{t("inOrder", { count: n })}</p>
-                    )}
-                  </div>
-                  {item.orderable && item.groups.length === 0 && (
-                    <div className="flex shrink-0 items-center gap-3">
-                      <button
-                        aria-label={t("removeOne", { name: item.name })}
-                        className={round}
-                        onClick={() => changeQuantity(lineKey(item.id, [], null), -1)}
-                        disabled={plain === 0}
-                      >
-                        −
-                      </button>
-                      <span className="w-5 text-center" aria-live="polite">{plain}</span>
-                      <button
-                        aria-label={t("addOne", { name: item.name })}
-                        className={round}
-                        onClick={() => addLine(item.id, [], null)}
-                        disabled={plain >= MAX_LINE_QUANTITY}
-                      >
-                        +
-                      </button>
+      <div className="cg-top">
+        <header className="cg-glass cg-head">
+          <BrandLogo size={40} className="cg-mark" />
+          <div className="cg-head-text">
+            <h1 className="cg-name"><bdi>{restaurantName}</bdi></h1>
+            <p className="cg-table">{t("table", { number: tableNumber })}</p>
+          </div>
+          <LanguageSwitcher compact />
+          <ThemeToggle />
+        </header>
+        {!sent && categories.length > 1 && <CategoryBar categories={categories} label={t("categories")} />}
+      </div>
+
+      {sent && (
+        <Confirmation
+          slug={slug}
+          tableCode={tableCode}
+          tableNumber={tableNumber}
+          order={sent}
+          dishes={dishes}
+          price={price}
+          onMore={() => keep(null)}
+        />
+      )}
+
+      <div className="cg-menu" hidden={!!sent}>
+        {categories.map((category) => (
+          <section key={category.id} id={`cat-${category.id}`} aria-labelledby={`cat-title-${category.id}`} className="cg-section">
+            <h2 id={`cat-title-${category.id}`}>{category.name}</h2>
+            <ul>
+              {category.items.map((item) => {
+                const plain = plainLine(item.id)?.quantity ?? 0;
+                const n = inOrder(item.id);
+                return (
+                  <li key={item.id} className="cg-row">
+                    <DishPhoto src={item.thumbUrl} size={64} />
+                    <div className="min-w-0">
+                      {item.orderable ? (
+                        <button type="button" className="cg-open" aria-haspopup="dialog" onClick={() => setDialogDish(item)}>
+                          {item.name}
+                        </button>
+                      ) : (
+                        <p className="text-[1.0625rem] font-semibold">{item.name}</p>
+                      )}
+                      {item.description && <p className="cg-desc">{item.description}</p>}
+                      <p className="cg-price">{price(item.price)}</p>
+                      {!item.orderable && <p className="badge mt-1">{t("unavailable")}</p>}
+                      {item.orderable && item.groups.length > 0 && n > 0 && (
+                        <p className="mt-1 text-xs font-semibold">{t("inOrder", { count: n })}</p>
+                      )}
                     </div>
-                  )}
-                  {item.orderable && item.groups.length > 0 && (
-                    <button
-                      aria-label={t("addOne", { name: item.name })}
-                      aria-haspopup="dialog"
-                      className={`${round} shrink-0`}
-                      onClick={() => setDialogDish(item)}
-                    >
-                      +
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+                    <div className="cg-act">
+                      {item.orderable && item.groups.length === 0 && plain === 0 && (
+                        <button type="button" aria-label={t("addOne", { name: item.name })} className="btn btn-primary" onClick={() => addLine(item.id, [], null)}>
+                          {t("add")}
+                        </button>
+                      )}
+                      {item.orderable && item.groups.length === 0 && plain > 0 && (
+                        <Stepper
+                          quantity={plain}
+                          less={t("removeOne", { name: item.name })}
+                          more={t("addOne", { name: item.name })}
+                          onLess={() => changeQuantity(lineKey(item.id, [], null), -1)}
+                          onMore={() => addLine(item.id, [], null)}
+                        />
+                      )}
+                      {item.orderable && item.groups.length > 0 && (
+                        <button type="button" aria-label={t("chooseFor", { name: item.name })} aria-haspopup="dialog" className="btn btn-secondary" onClick={() => setDialogDish(item)}>
+                          {t("choose")}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
 
       {dialogDish && (
         <DishDialog
@@ -203,41 +261,85 @@ export function MenuWithCart({ slug, tableCode, currency, categories }: Props) {
           unitPrice={unitPrice}
           total={total}
           pending={pending}
-          error={message && !message.ok ? message.text : null}
+          error={error}
           onQuantity={changeQuantity}
           onNote={setNote}
           onSubmit={submit}
-          onClose={() => setOrderOpen(false)}
+          onClose={() => {
+            setOrderOpen(false);
+            setError(null);
+          }}
         />
       )}
 
-      {/* One fixed bottom area: the message stacks above the cart bar, so neither covers the other. */}
-      {(message || count > 0) && (
-        <div className="fixed inset-x-0 bottom-0 z-10">
-          {message && (
-            <div className="mx-3 mb-2 rounded-2xl bg-surface-solid shadow-lg">
-              <p role="alert" className={`alert ${message.ok ? "alert-success" : "alert-error"} text-center font-medium`}>
-                {message.text}
-              </p>
-            </div>
-          )}
-          {count > 0 && (
-            <div className="border-t bg-surface-solid p-4 shadow-[0_-12px_30px_-20px_var(--shadow-color)]">
-              <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-                <span aria-live="polite">{t("cartSummary", { count, total: isolate(price(total)) })}</span>
-                <button
-                  className="btn btn-primary shrink-0"
-                  aria-haspopup="dialog"
-                  onClick={() => setOrderOpen(true)}
-                >
-                  {t("viewOrder")}
-                </button>
-              </div>
-            </div>
-          )}
+      {!sent && count > 0 && (
+        <div className="cg-glass cg-cartbar">
+          <p className="min-w-0 flex-1 leading-tight" aria-live="polite">
+            <b>{price(total)}</b>
+            <span className="text-sm text-muted">{t("items", { count })}</span>
+          </p>
+          <button type="button" className="btn btn-primary btn-stamped shrink-0" aria-haspopup="dialog" onClick={() => setOrderOpen(true)}>
+            {t("viewOrder")}
+            <Stamp d="M5 12h14M13 6l6 6-6 6" />
+          </button>
         </div>
       )}
     </>
+  );
+}
+
+function Stamp({ d }: { d: string }) {
+  return (
+    <span className="cg-stamp" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+    </span>
+  );
+}
+
+function Stepper({ quantity, less, more, onLess, onMore }: { quantity: number; less: string; more: string; onLess: () => void; onMore: () => void }) {
+  return (
+    <span className="cg-stepper">
+      <button type="button" aria-label={less} onClick={onLess}>−</button>
+      <span aria-live="polite">{quantity}</span>
+      <button type="button" aria-label={more} onClick={onMore} disabled={quantity >= MAX_LINE_QUANTITY}>+</button>
+    </span>
+  );
+}
+
+// Jump links to the categories; the one at the top of the screen is marked.
+function CategoryBar({ categories, label }: { categories: MenuCategory[]; label: string }) {
+  const [current, setCurrent] = useState(categories[0]?.id);
+  useEffect(() => {
+    const onScroll = () => {
+      let id = categories[0]?.id;
+      for (const c of categories) {
+        const el = document.getElementById(`cat-${c.id}`);
+        if (el && el.getBoundingClientRect().top <= 180) id = c.id;
+      }
+      setCurrent(id);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [categories]);
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = nav.current;
+    const link = bar?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!bar || !link) return;
+    // Scroll the bar itself, never the page.
+    const b = bar.getBoundingClientRect();
+    const l = link.getBoundingClientRect();
+    if (l.left < b.left || l.right > b.right) bar.scrollBy({ left: l.left - b.left - 8 });
+  }, [current]);
+  return (
+    <nav ref={nav} className="cg-glass cg-cats" aria-label={label}>
+      {categories.map((c) => (
+        <a key={c.id} href={`#cat-${c.id}`} className="cg-cat" aria-current={c.id === current ? "true" : undefined}>
+          {c.name}
+        </a>
+      ))}
+    </nav>
   );
 }
 
@@ -308,8 +410,10 @@ function DishDialog({
 
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby={`${uid}-title`} className={dialogClass}>
-      <h2 id={`${uid}-title`} className="text-lg font-semibold">{dish.name}</h2>
-      <p className="text-sm text-muted">{price(dish.price)}</p>
+      <DishHero src={dish.imageUrl} />
+      <h2 id={`${uid}-title`} className="mt-3.5 text-xl font-bold">{dish.name}</h2>
+      {dish.description && <p className="text-muted">{dish.description}</p>}
+      <p className="cg-price mt-1">{price(dish.price)}</p>
 
       <form
         method="dialog"
@@ -321,7 +425,7 @@ function DishDialog({
         }}
       >
         {dish.groups.map((g) => (
-          <fieldset key={g.id} className="surface mt-4 p-3">
+          <fieldset key={g.id} className="mt-4">
             <legend className="px-1 text-sm font-medium">
               {g.name}{" "}
               <span className="text-xs font-normal text-muted">
@@ -352,7 +456,7 @@ function DishDialog({
                     required={g.required}
                   />
                   <span className="flex-1">{c.name}</span>
-                  {c.priceDelta > 0 && <span className="text-sm" dir="ltr">{t("extra", { price: price(c.priceDelta) })}</span>}
+                  {c.priceDelta > 0 && <span className="text-sm">{t("extra", { price: isolate(price(c.priceDelta)) })}</span>}
                   {!c.isAvailable && <span className="text-xs">({t("unavailable")})</span>}
                 </label>
               ))}
@@ -365,14 +469,14 @@ function DishDialog({
         <p className="mt-4 font-medium" aria-live="polite">{t("price", { price: price(unit) })}</p>
         {missing && <p className="mt-1 text-sm text-muted">{t("chooseRequired")}</p>}
 
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={close} className="btn btn-secondary">
+        <div className="mt-4 flex gap-2.5">
+          <button type="button" onClick={close} className="btn btn-secondary min-h-[3.25rem] flex-1">
             {t("cancel")}
           </button>
           <button
             type="submit"
             disabled={missing}
-            className="btn btn-primary"
+            className="btn btn-primary min-h-[3.25rem] flex-1"
           >
             {t("addToOrder")}
           </button>
@@ -421,7 +525,6 @@ function OrderDialog({
     if (lines.length === 0) ref.current?.close();
   }, [lines.length]);
 
-  const round = "btn btn-secondary btn-round";
   const small = "link inline-flex min-h-11 items-center text-sm";
 
   return (
@@ -431,16 +534,17 @@ function OrderDialog({
         <button onClick={() => ref.current?.close()} className={small}>{t("close")}</button>
       </div>
 
-      <ul className="mt-4 divide-y">
+      <ul className="mt-3">
         {lines.map((line) => {
           const dish = dishes.get(line.dishId);
           if (!dish) return null;
           const choices = dish.groups.flatMap((g) =>
             g.choices.filter((c) => line.choiceIds.includes(c.id)).map((c) => ({ group: g.name, choice: c.name })));
           return (
-            <li key={line.key} className="py-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+            <li key={line.key} className="cg-line">
+              <div className="flex items-start gap-3">
+                <DishPhoto src={dish.thumbUrl} size={44} />
+                <div className="min-w-0 flex-1">
                   <p className="font-medium">{dish.name}</p>
                   {choices.map((c) => (
                     <p key={c.group} className="text-sm text-muted">{t("choice", c)}</p>
@@ -450,22 +554,15 @@ function OrderDialog({
                       {t("noteShown")} <span dir="auto">{line.note}</span>
                     </p>
                   )}
-                  <p className="text-sm">{price(unitPrice(line) * line.quantity)}</p>
+                  <p className="cg-price">{price(unitPrice(line) * line.quantity)}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <button aria-label={tMenu("removeOne", { name: dish.name })} className={round} onClick={() => onQuantity(line.key, -1)}>
-                    −
-                  </button>
-                  <span className="w-5 text-center" aria-live="polite">{line.quantity}</span>
-                  <button
-                    aria-label={tMenu("addOne", { name: dish.name })}
-                    className={round}
-                    onClick={() => onQuantity(line.key, 1)}
-                    disabled={line.quantity >= MAX_LINE_QUANTITY}
-                  >
-                    +
-                  </button>
-                </div>
+                <Stepper
+                  quantity={line.quantity}
+                  less={tMenu("removeOne", { name: dish.name })}
+                  more={tMenu("addOne", { name: dish.name })}
+                  onLess={() => onQuantity(line.key, -1)}
+                  onMore={() => onQuantity(line.key, 1)}
+                />
               </div>
 
               {editing?.key === line.key ? (
@@ -503,16 +600,18 @@ function OrderDialog({
         })}
       </ul>
 
-      <p className="mt-4 text-lg font-semibold" aria-live="polite">{t("total", { total: price(total) })}</p>
-      <p className="alert alert-warning mt-2 text-sm">{t("allergy")}</p>
+      <p className="cg-total" aria-live="polite">{t("total", { total: price(total) })}</p>
+      <p className="mt-2.5 text-sm text-muted">{t("allergy")}</p>
       {error && <p role="alert" className="alert alert-error mt-3 text-center font-medium">{error}</p>}
 
       <button
         onClick={onSubmit}
         disabled={pending || lines.length === 0}
-        className="btn btn-primary mt-4 w-full"
+        data-place-order
+        className="btn btn-primary btn-stamped mt-4 min-h-14 w-full"
       >
         {pending ? tMenu("sending") : tMenu("placeOrder")}
+        <Stamp d="M4 12 20 4l-6 16-3-7z" />
       </button>
     </dialog>
   );

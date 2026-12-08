@@ -126,6 +126,8 @@ export const PLAN: Step[] = [
   server("test-inventory"),
   server("test-stats"),
   server("test-demo-freshen"),
+  server("test-order-status"),
+  server("test-customer-ui"),
   server("test-rate-limit-cleanup", { env: cron }),
   server("test-session-cleanup", { env: cron }),
   counted("test-gate-statements"),

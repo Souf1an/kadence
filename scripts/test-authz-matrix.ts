@@ -31,6 +31,7 @@ import { deleteDishWithPhoto, removeDishPhotoAs, setDishPhotoAs, type PhotoStaff
 import { mockBlobStore } from "./blob-mock";
 import { advanceOrderAs } from "../lib/advance-order-core";
 import { placeOrder } from "../lib/place-order";
+import { readOrderStatus } from "../lib/order-status";
 import { generateTableCode } from "../lib/table-code";
 import { regenerateCode, deleteTable } from "../lib/tables-core";
 import { createInvitation } from "../lib/invitations-core";
@@ -362,6 +363,15 @@ async function testLive() {
   check("placeOrder: A's slug and table + B's dish -> ITEMS_UNAVAILABLE", (await po(a.r.slug, a.table.code, [{ id: b.dish.id, quantity: 1 }])) === "ITEMS_UNAVAILABLE");
   check("placeOrder: A's dish + B's choice -> INVALID_ORDER", (await po(a.r.slug, a.table.code, [{ id: a.dish.id, quantity: 1, choiceIds: [b.choice.id] }])) === "INVALID_ORDER");
   check("placeOrder: unknown slug -> INVALID_ORDER", (await po(`authz-none-${suffix}`, a.table.code, [{ id: a.dish.id, quantity: 1 }])) === "INVALID_ORDER");
+
+  // The one public route handler besides sign-in and the crons: the order status (app/api/order-status).
+  const statusOf = async (slug: string, tableCode: string, orderId: string) => (await readOrderStatus({ slug, tableCode, orderId }))?.status ?? "none";
+  check("order status: A's order with A's slug and table -> readable", (await statusOf(a.r.slug, a.table.code, a.order.id)) === "PENDING");
+  check("order status: B's table code -> nothing", (await statusOf(a.r.slug, b.table.code, a.order.id)) === "none");
+  check("order status: B's slug and table -> nothing", (await statusOf(b.r.slug, b.table.code, a.order.id)) === "none");
+  const statusRoute = readFileSync(join(ROOT, "app/api/order-status/route.ts"), "utf8");
+  check("order status route: POST only, rate limited before the read",
+    !/export (async )?function (GET|PUT|PATCH|DELETE)/.test(statusRoute) && statusRoute.indexOf("orderStatusAllowed(") < statusRoute.indexOf("await readOrderStatus("));
 
   startStep("lists never cross");
   const listA = await listInventory(A);

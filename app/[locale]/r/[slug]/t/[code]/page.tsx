@@ -4,8 +4,7 @@ import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { Suspense } from "react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { displayablePhotoSrc } from "@/lib/dish-photo-rules";
 import { isValidTableCode } from "@/lib/table-code";
 import { loadStockFlags, type StockFlags } from "@/lib/stock-availability";
 
@@ -14,8 +13,8 @@ type Params = Promise<{ slug: string; code: string }>;
 export default async function MenuPage({ params }: { params: Params }) {
   const t = await getTranslations("Menu");
   return (
-    <main className="mx-auto max-w-xl px-4 pb-32 pt-6">
-      <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
+    <main className="cg-page">
+      <Suspense fallback={<p className="cg-section cg-card mt-4 text-muted">{t("loading")}</p>}>
         <Menu params={params} />
       </Suspense>
     </main>
@@ -30,7 +29,7 @@ async function Menu({ params }: { params: Params }) {
   // database pool reads Date.now() when it connects, which Cache Components refuses during a prerender
   // ("blocking-prerender-current-time", found in the Dec 6 UI audit).
   await connection();
-  const [t, locale] = await Promise.all([getTranslations("Menu"), getLocale()]);
+  const locale = await getLocale();
 
   const restaurant = await prisma.restaurant.findUnique({
     where: { slug },
@@ -51,6 +50,8 @@ async function Menu({ params }: { params: Params }) {
               name: true,
               description: true,
               price: true,
+              imageUrl: true,
+              thumbUrl: true,
               translations: { where: { locale } },
               // Options: allowlist too. Names (+ this locale's translation), required flag,
               // extra price, availability, order. Nothing private.
@@ -94,18 +95,22 @@ async function Menu({ params }: { params: Params }) {
     .map((c) => ({ ...c, items: c.items.filter((i) => dishInStock(i.id)) })) // hidden like sold out
     .filter((c) => c.items.length > 0);
 
+  // Backdrop: one of the restaurant's own dish photos, blurred (the demo uses its mint tea, as approved).
+  // Owners may get a cover upload later. No photo: the plain warm base.
+  const backdrop = displayablePhotoSrc(
+    restaurant.isDemo
+      ? "/demo/dishes/mint-tea-400.webp"
+      : categories.flatMap((c) => c.items).find((i) => displayablePhotoSrc(i.thumbUrl))?.thumbUrl,
+  );
+
   return (
     <>
-      <div className="mb-4 flex flex-nowrap items-center gap-2">
-        <LanguageSwitcher />
-        <ThemeToggle />
+      <div className="cg-backdrop" aria-hidden="true">
+        {backdrop && <div className="cg-backdrop-photo" style={{ backgroundImage: `url(${JSON.stringify(backdrop)})` }} />}
       </div>
-      <header className="glass px-5 py-4">
-        <h1 className="text-3xl font-bold">{restaurant.name}</h1>
-        <p className="text-muted">{t("table", { number: tableNumber })}</p>
-      </header>
-
       <MenuWithCart
+        restaurantName={restaurant.name}
+        tableNumber={tableNumber}
         slug={slug}
         tableCode={code}
         currency={restaurant.currency}
@@ -118,6 +123,8 @@ async function Menu({ params }: { params: Params }) {
               name: i.translations[0]?.name ?? i.name,
               description: i.translations[0]?.description ?? i.description,
               price: i.price,
+              imageUrl: i.imageUrl,
+              thumbUrl: i.thumbUrl,
               // A required group with no available (switch on AND in stock) choice: shown, but
               // not orderable (the server rejects it too).
               orderable: i.optionGroups.every((g) => !g.required || g.choices.some((c) => c.isAvailable && choiceInStock(c.id))),

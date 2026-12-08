@@ -7,10 +7,14 @@
     "cartSummary": "{count, plural, one {# item} other {# items}} · {total}",
     "placeOrder": "Place order",
     "sending": "Sending…",
-    "orderSent": "Order sent! Ref: {ref}",
     "unavailable": "Unavailable right now",
     "inOrder": "{count} in your order",
-    "viewOrder": "View order"
+    "viewOrder": "View order",
+    "add": "Add",
+    "choose": "Choose",
+    "chooseFor": "Choose options for {name}",
+    "items": "{count, plural, one {# item} other {# items}}",
+    "categories": "Categories"
   },
   "Roles": {
     "OWNER": "Owner",
@@ -589,5 +593,21 @@
     "errorTitle": "Something went wrong",
     "errorBody": "The page could not be displayed. Please try again.",
     "retry": "Try again"
+  },
+  "Confirmation": {
+    "sent": "Order sent",
+    "sentHint": "The kitchen has it. Follow it here.",
+    "reference": "Reference",
+    "statusLabel": "Order status",
+    "received": "Received",
+    "preparing": "Preparing",
+    "preparingHint": "Usually about 15 min",
+    "ready": "Ready",
+    "readyHint": "Your server brings it to the table",
+    "now": "Now",
+    "cancelled": "This order was cancelled. Please ask a member of staff.",
+    "summary": "In this order",
+    "total": "Total",
+    "more": "Order more"
   }
 }

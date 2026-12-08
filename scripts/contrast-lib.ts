@@ -31,6 +31,16 @@ export function readPalette(css = readFileSync("app/globals.css", "utf8"), set: 
   return out;
 }
 
+// Customer glass (QR menu, cart, confirmation): --cl-<name> light, --cd-<name> dark.
+export function readCustomerPalette(css = readFileSync("app/globals.css", "utf8")): Record<Theme, Record<string, RGBA>> {
+  const out: Record<Theme, Record<string, RGBA>> = { light: {}, dark: {} };
+  for (const m of css.matchAll(/--c([ld])-([a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    const color = parseColor(m[3]);
+    if (color) out[m[1] === "l" ? "light" : "dark"][m[2]] = color;
+  }
+  return out;
+}
+
 // The warm switch (:root:has([data-ui="warm"])): raw name -> the warm name it points to.
 export function readWarmSwitch(css = readFileSync("app/globals.css", "utf8")): Record<string, string> {
   const body = /:root:has\(\[data-ui="warm"\]\)\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
