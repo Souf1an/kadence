@@ -17,14 +17,18 @@
 // TIME: every timestamp is <= asOf (default now). Local times (Africa/Casablanca) are turned into
 // instants by the DATABASE (... AT TIME ZONE ...), never by Node's Intl (stale tz data). The
 // pseudo-random generator is seeded from the local date string, so a second run with the same
-// asOf produces identical data (table codes 2..8 and user ids are random by design).
+// asOf produces identical data (table codes 2..8 and the first user ids are random by design).
 //
 // Users: created INSIDE the transaction exactly like Better Auth 1.7.25's signUpEmail writes them
 // (node_modules/better-auth/dist/api/routes/sign-up.mjs + db/internal-adapter.mjs): a 32-character
 // [a-zA-Z0-9] id, lowercased email, emailVerified false, image null, createdAt/updatedAt now; one
 // account with providerId "credential", accountId = user id, password = hashPassword(password)
-// (better-auth/crypto, the default hasher). Deleting the old users removes their sessions
-// (cascade), so every reset logs everyone out and the password always equals DEMO_PASSWORD.
+// (better-auth/crypto, the default hasher). The demo users KEEP their ids across resets (updated in
+// place, matched by email; created only when missing): a demo write that authenticated before the
+// reset and waited for its gate then still points at an existing user and gets NOT_FOUND /
+// ALREADY_MOVED, never a foreign-key error (test-growth-caps, Dec 10). Their sessions, accounts,
+// memberships and invitations are deleted and the account recreated, so every reset logs everyone
+// out and the password always equals DEMO_PASSWORD, as when the users were deleted and recreated.
 import { generateRandomString, hashPassword } from "better-auth/crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma/client";
@@ -209,15 +213,26 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
     } else {
       rid = (await tx.restaurant.create({ data: { slug: config.slug, name: config.name, currency: config.currency, isDemo: true, autoHideOutOfStock: false }, select: { id: true } })).id;
     }
-    deleted.users = (await tx.user.deleteMany({ where: { email: { in: Object.values(config.emails) } } })).count; // sessions, accounts cascade
+    // Demo users: kept (stable ids, see the header); everything that hangs off them is cleared.
+    const demoEmails = Object.values(config.emails).map((e) => e.toLowerCase());
+    const kept = await tx.user.findMany({ where: { email: { in: demoEmails } }, select: { id: true, email: true } });
+    const keptIds = kept.map((u) => u.id);
+    if (keptIds.length > 0) {
+      await tx.session.deleteMany({ where: { userId: { in: keptIds } } });
+      await tx.account.deleteMany({ where: { userId: { in: keptIds } } });
+      await tx.invitation.deleteMany({ where: { invitedById: { in: keptIds } } });
+      await tx.membership.deleteMany({ where: { userId: { in: keptIds } } });
+    }
+    deleted.users = keptIds.length; // users whose sessions, accounts and memberships were replaced
     timings.deleteMs = Date.now() - t0;
     await options.onPhase?.("deleted");
 
     // ---- Users (mirrors Better Auth's signUpEmail, see the header) ----
     const now = new Date();
     const roles = ["owner", "kitchen", "waiter"] as const;
+    const keptId = new Map(kept.map((u) => [u.email.toLowerCase(), u.id]));
     const users = roles.map((role, i) => ({
-      id: generateRandomString(32, "a-z", "A-Z", "0-9"),
+      id: keptId.get(config.emails[role].toLowerCase()) ?? generateRandomString(32, "a-z", "A-Z", "0-9"),
       name: DEMO_NAMES[role],
       email: config.emails[role].toLowerCase(),
       emailVerified: false,
@@ -226,7 +241,9 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
       updatedAt: now,
       hash: hashes[i],
     }));
-    await tx.user.createMany({ data: users.map((u) => ({ id: u.id, name: u.name, email: u.email, emailVerified: u.emailVerified, image: u.image, createdAt: u.createdAt, updatedAt: u.updatedAt })) });
+    const userRow = (u: (typeof users)[number]) => ({ name: u.name, email: u.email, emailVerified: u.emailVerified, image: u.image, createdAt: u.createdAt, updatedAt: u.updatedAt });
+    for (const u of users.filter((x) => keptIds.includes(x.id))) await tx.user.update({ where: { id: u.id }, data: userRow(u) });
+    await tx.user.createMany({ data: users.filter((x) => !keptIds.includes(x.id)).map((u) => ({ id: u.id, ...userRow(u) })) });
     await tx.account.createMany({
       data: users.map((u) => ({ id: generateRandomString(32, "a-z", "A-Z", "0-9"), userId: u.id, providerId: "credential", accountId: u.id, password: u.hash, createdAt: now, updatedAt: now })),
     });

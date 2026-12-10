@@ -298,9 +298,10 @@ async function testReset(normal: { id: string; slug: string; code: string; dish:
   check(`second reset deleted the previous run's rows (${r2.counts.deleted.orders} orders, ${r2.counts.deleted.movements} movements, ${r2.counts.deleted.users} users)`,
     r2.counts.deleted.orders === r1.counts.orders && r2.counts.deleted.users === 3);
   const newOwner = await prisma.user.findUniqueOrThrow({ where: { email: cfg.emails.owner }, select: { id: true } });
-  check("users recreated (new ids, still exactly 3); the old session is gone",
-    newOwner.id !== oldOwner.id && (await prisma.user.count({ where: { email: { in: Object.values(cfg.emails) } } })) === 3 &&
-    (await prisma.session.count({ where: { id: `s-${sfx}` } })) === 0 && (await prisma.user.count({ where: { id: oldOwner.id } })) === 0);
+  check("users kept (same ids, still exactly 3); the old session is gone",
+    newOwner.id === oldOwner.id && (await prisma.user.count({ where: { email: { in: Object.values(cfg.emails) } } })) === 3 &&
+    (await prisma.session.count({ where: { id: `s-${sfx}` } })) === 0 &&
+    (await prisma.account.count({ where: { userId: oldOwner.id } })) === 1 && (await prisma.membership.count({ where: { userId: oldOwner.id } })) === 1);
   const [lockFree] = await prisma.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${`kadence:demo-reset:${cfg.slug}`})) AS ok`;
   if (lockFree.ok) await prisma.$queryRaw`SELECT pg_advisory_unlock(hashtext(${`kadence:demo-reset:${cfg.slug}`}))`;
   check("no stuck lock: the reset's advisory lock is free again", lockFree.ok);
@@ -473,14 +474,16 @@ async function testHttp(rid: string) {
   if (!secret) {
     console.log("SKIP  cron with the secret (start with CRON_SECRET=<random> so the server process has it)");
   } else {
-    const before = await prisma.user.findUnique({ where: { email: DEMO_CONFIG.emails.owner }, select: { id: true } });
+    // The demo users keep their ids across resets (lib/demo-seed.ts); their credential account is recreated.
+    const ownerAccount = () => prisma.account.findFirst({ where: { user: { email: DEMO_CONFIG.emails.owner }, providerId: "credential" }, select: { id: true } });
+    const before = await ownerAccount();
     const t = Date.now();
     const ok = await fetch(`${base}/api/demo-reset`, { headers: { authorization: `Bearer ${secret}` } });
     const okBody = await ok.text();
     bodies.push(okBody);
-    const after = await prisma.user.findUnique({ where: { email: DEMO_CONFIG.emails.owner }, select: { id: true } });
+    const after = await ownerAccount();
     console.log(`TIMING  cron reset over HTTP: ${Date.now() - t} ms`);
-    check("cron: correct secret -> 200 { ok: true } and a reset really happened (demo owner recreated)",
+    check("cron: correct secret -> 200 { ok: true } and a reset really happened (demo owner's account recreated)",
       ok.status === 200 && okBody === JSON.stringify({ ok: true }) && !!after && after.id !== before?.id);
   }
   const board = await get(`/en/kitchen/${s}`, cookies.kitchen);
