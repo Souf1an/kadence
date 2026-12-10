@@ -338,6 +338,33 @@ async function httpCaps(base: string, pw: string) {
     (await prisma.menuItem.count({ where: { restaurantId: n.id } })) === 800);
 }
 
+// A reset HELD open after its delete phase (as test-reset-concurrency's whileHeld): it keeps the advisory
+// lock and the Restaurant row FOR UPDATE until release(), so a write that arrives "during the reset" meets it
+// on any machine, however fast the reset itself would be (Dec 10: a local reset of ~2.6 s ended inside the
+// gate's 2.9-3.5 s wait). It releases itself after HOLD_LIMIT_MS, which the caller reports as a failure.
+const HOLD_LIMIT_MS = 45_000;
+function heldReset(cfg: NonNullable<Parameters<typeof resetDemo>[0]>["config"]) {
+  let release!: () => void;
+  const released = new Promise<void>((x) => { release = x; });
+  let holding!: () => void;
+  const isHolding = new Promise<void>((x) => { holding = x; });
+  let selfReleased = false;
+  let holdMs = 0;
+  const r0 = Date.now();
+  const finished = resetDemo({ config: cfg, onPhase: async (phase) => {
+    if (phase !== "deleted") return;
+    const h0 = Date.now();
+    holding();
+    const limit = setTimeout(() => { selfReleased = true; release(); }, HOLD_LIMIT_MS);
+    await released;
+    clearTimeout(limit);
+    holdMs = Date.now() - h0;
+  } }).then((r) => ({ r: r as unknown, ms: Date.now() - r0 }), (e) => { noteEnvironment(e); return { r: e as unknown, ms: Date.now() - r0 }; });
+  const ready = Promise.race([isHolding, finished.then((x) => { throw new Error(`the reset ended before its held phase: ${describeError(x.r)}`); })]);
+  return { ready, release, finished, selfReleased: () => selfReleased, holdMs: () => holdMs };
+}
+const resetStatus = (r: unknown) => (r as { status?: string })?.status ?? describeError(r);
+
 // ---- 3. Concurrency proof: mixed operations on a throwaway DEMO restaurant + a reset mid-run --------
 // 3 rounds (5 after an anomaly); each: 44 mixed operations in waves of 10 (restock, waste, order start, category and dish
 // creates, auto-hide toggles), a reset started in the middle. Required: 0 deadlocks (40P01 / P2034) in
@@ -377,8 +404,8 @@ async function concurrency(base: string) {
     const dishAct = acts.find((x) => x.fields.includes("price") && x.bound[1] === null)!;
     const owner = await prisma.user.findUniqueOrThrow({ where: { email: cfg.emails.owner }, select: { id: true } });
     const kitchen = { status: "ok" as const, role: "KITCHEN", restaurant: { id: rid, isDemo: true }, user: { id: owner.id } };
-    // The mid-round reset recreates the demo accounts: an operation that runs after it must use the
-    // CURRENT owner id (as a real request does, from its session), read when it starts.
+    // The owner id as a real request has it (from its session), read when the operation starts. The reset
+    // keeps the demo users' ids (lib/demo-seed.ts), so it is the same before and after it.
     const ownerNow = async () => (await prisma.user.findUnique({ where: { email: cfg.emails.owner }, select: { id: true } }))?.id ?? owner.id;
     const ingredients = (await prisma.ingredient.findMany({ where: { restaurantId: rid, archivedAt: null }, select: { id: true }, take: 6 })).map((i) => i.id);
     const firstCat = (await prisma.category.findFirstOrThrow({ where: { restaurantId: rid }, select: { id: true } })).id;
@@ -414,29 +441,41 @@ async function concurrency(base: string) {
         throw e;
       }
     };
+    // Auto-hide is a single-statement write with no gate: during the held reset it queues on the Restaurant
+    // row until the release (its documented behaviour), so a wave does not wait for it (below).
+    const autohide = Array.from({ length: 6 }, (_, i) => () => setAutoHideOutOfStock(rid, i % 2 === 0).then(keep("autohide")));
+    const queues = new Set<() => Promise<unknown>>(autohide);
     const kinds = [
       Array.from({ length: 10 }, (_, i) => core("restock", async () => restock(rid, ingredients[i % ingredients.length], { quantity: "1", cost: "2", note: "", idempotencyKey: key(), userId: await ownerNow() }))),
       Array.from({ length: 8 }, (_, i) => core("waste", async () => recordWaste(rid, ingredients[(i + 2) % ingredients.length], { quantity: "0.5", note: "", idempotencyKey: key(), userId: await ownerNow() }))),
       pending.slice(0, 8).map((id) => core("start", () => advanceOrderAs(kitchen, id, "PENDING"))),
       Array.from({ length: 6 }, (_, i) => () => callAction({ base, path, cookie, id: catAct.id, bound: [cfg.slug, null, null], fields: { name: `Conc cat ${round}.${i} ${csfx}`, tr_en: "", tr_fr: "", tr_ar: "" } }).then((r) => keep("category")(http(r)))),
       Array.from({ length: 6 }, (_, i) => () => callAction({ base, path, cookie, id: dishAct.id, bound: [cfg.slug, null, null], fields: { name: `Conc dish ${round}.${i} ${csfx}`, price: "12", description: "", categoryId: firstCat, isAvailable: "on", recipeNotes: "", tr_name_en: "", tr_name_fr: "", tr_name_ar: "", tr_desc_en: "", tr_desc_fr: "", tr_desc_ar: "" } }).then((r) => keep("dish")(http(r)))),
-      Array.from({ length: 6 }, (_, i) => () => setAutoHideOutOfStock(rid, i % 2 === 0).then(keep("autohide"))),
+      autohide,
     ];
     const ops = interleave<() => Promise<unknown>>(...kinds);
     startStep(`round ${round}: mixed waves with a reset`);
-    let resetPromise: Promise<unknown> | null = null;
-    let resetMs = 0;
+    // Waves 1-2 run before the reset; the reset then starts and is HELD after its delete phase while waves
+    // 3-5 run, so each of their writes meets it (gate -> DEMO_RESETTING); it is released after the last wave.
+    let held: ReturnType<typeof heldReset> | null = null;
+    const queued: Promise<{ errors: { description: string }[] }>[] = [];
     const all: { errors: { description: string }[] }[] = [];
     const t0 = Date.now();
-    for (let w = 0; w < ops.length; w += 10) {
-      if (w === 20) { // start the reset in the middle of the run, without waiting for it
-        const r0 = Date.now();
-        resetPromise = resetDemo({ config: cfg }).then((r) => { resetMs = Date.now() - r0; return r; }, (e) => { noteEnvironment(e); resetMs = Date.now() - r0; return e; });
-        await new Promise((r) => setTimeout(r, 300));
+    let resetResult: unknown = null;
+    let resetMs = 0;
+    try {
+      for (let w = 0; w < ops.length; w += 10) {
+        const wave = ops.slice(w, w + 10);
+        if (w === 20) { held = heldReset(cfg); await held.ready; }
+        if (!held) { all.push(await runInWaves(wave, 10)); continue; }
+        queued.push(runInWaves(wave.filter((op) => queues.has(op)), 10));
+        all.push(await runInWaves(wave.filter((op) => !queues.has(op)), 10));
       }
-      all.push(await runInWaves(ops.slice(w, w + 10), 10));
+    } finally {
+      held?.release();
     }
-    const resetResult = await resetPromise;
+    if (held) ({ r: resetResult, ms: resetMs } = await held.finished);
+    all.push(...(await Promise.all(queued)));
     const errors = all.flatMap((r) => r.errors.map((e) => e.description));
     const deadlocks = errors.filter((e) => /40P01|P2034|deadlock/i.test(e));
     totalDeadlocks += deadlocks.length;
@@ -449,39 +488,43 @@ async function concurrency(base: string) {
     for (const x of p2028) console.log(`      P2028 ${x.label}: total ${x.total} ms = connection wait ${x.conn} + gate ${x.gate} + other statements ${x.rest}; committed ${x.committed ? "YES" : "nothing"}; round median statement ${medLat} ms vs 5 x idle RTT ${5 * rttMs} ms -> ${medLat > 5 * rttMs && !x.committed ? "accepted" : "NOT accepted"}`);
     const odd = outcomes.filter((o) => !allowed.test(o) && !(o.endsWith(":P2028") && p2028Ok));
     if ((p2028.length > 0 || odd.length > 0) && rounds < 5) { rounds = 5; console.log("      anomaly in this round: extending the proof to 5 rounds"); }
-    console.log(`      round ${round}: ${ops.length} operations in ${Math.ceil(ops.length / 10)} waves, ${Date.now() - t0} ms; reset ${resetMs} ms; idle RTT ${rttMs} ms, median statement ${medLat} ms; outcomes: ${summarize(outcomes)}; thrown: ${errors.length}; P2028 ${p2028.length}`);
+    console.log(`      round ${round}: ${ops.length} operations in ${Math.ceil(ops.length / 10)} waves, ${Date.now() - t0} ms; reset ${resetStatus(resetResult)} in ${resetMs} ms (held ${held?.holdMs() ?? 0} ms); idle RTT ${rttMs} ms, median statement ${medLat} ms; outcomes: ${summarize(outcomes)}; thrown: ${errors.length}; P2028 ${p2028.length}`);
     for (const e of [...new Set(errors)].slice(0, 6)) console.log(`      thrown: ${e.slice(0, 160)}`);
     const rep = await verifyInventory(prisma, { restaurantId: rid });
-    check(`round ${round}: ${ops.length} mixed operations (restock, waste, order start, category, dish, auto-hide) + a reset: deadlocks ${deadlocks.length}, P2028 ${p2028.length}${p2028.length ? (p2028Ok ? " (accepted: saturation)" : " (NOT accepted)") : ""}, nothing thrown, outcomes only ok / cap codes / ALREADY_MOVED / NOT_FOUND / DEMO_RESETTING, reset ${(resetResult as { status?: string })?.status}, ledger ${rep.problems.length === 0 ? "ok" : "BAD"}`,
-      ops.length >= 40 && deadlocks.length === 0 && errors.length === 0 && odd.length === 0 && (resetResult as { status?: string })?.status === "done" && rep.problems.length === 0,
-      [...deadlocks, ...odd, ...errors.slice(0, 3), cause(resetResult), ...rep.problems.slice(0, 2)].join(" | "));
+    check(`round ${round}: ${ops.length} mixed operations (restock, waste, order start, category, dish, auto-hide) + a reset: deadlocks ${deadlocks.length}, P2028 ${p2028.length}${p2028.length ? (p2028Ok ? " (accepted: saturation)" : " (NOT accepted)") : ""}, nothing thrown, outcomes only ok / cap codes / ALREADY_MOVED / NOT_FOUND / DEMO_RESETTING, reset ${resetStatus(resetResult)}${held?.selfReleased() ? " (hold hit its limit)" : ""}, ledger ${rep.problems.length === 0 ? "ok" : "BAD"}`,
+      ops.length >= 40 && deadlocks.length === 0 && errors.length === 0 && odd.length === 0 && (resetResult as { status?: string })?.status === "done" && !held?.selfReleased() && rep.problems.length === 0,
+      [...deadlocks, ...odd, ...errors.slice(0, 3), (resetResult as { status?: string })?.status === "done" ? "" : cause(resetResult), ...rep.problems.slice(0, 2)].filter(Boolean).join(" | "));
   }
   check(`${rounds} rounds: ${totalDeadlocks} deadlocks in total; ${totalP2028} P2028 in total`, totalDeadlocks === 0);
 
   startStep("a create while a reset holds the restaurant lock");
-  const r1 = Date.now();
-  const reset2 = resetDemo({ config: cfg }).then((r) => ({ r, ms: Date.now() - r1 }));
-  // Wait until the reset holds the restaurant row (its FOR UPDATE) before starting the create.
+  // The reset is HELD after its delete phase until the create has returned (heldReset), so the create meets
+  // it on any machine; the pg_locks read confirms the reset holds the restaurant row (its FOR UPDATE).
+  const reset2 = heldReset(cfg);
   let holding = false;
-  for (let i = 0; i < 100 && !holding; i++) {
-    await new Promise((r) => setTimeout(r, 100));
+  let during!: Awaited<ReturnType<typeof traced>>;
+  let createMs = 0;
+  const name = `During reset ${csfx}`;
+  try {
+    await reset2.ready;
     holding = (await prisma.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
       WHERE c.relname = 'Restaurant' AND l.mode = 'RowShareLock' AND l.granted`)[0].n > 0;
+    const c0 = Date.now();
+    during = await traced(() => addIngredient(rid, { name, displayUnit: "G", lowStockThreshold: "" }));
+    createMs = Date.now() - c0;
+  } finally {
+    reset2.release();
   }
-  const name = `During reset ${csfx}`;
-  const c0 = Date.now();
-  const during = await traced(() => addIngredient(rid, { name, displayUnit: "G", lowStockThreshold: "" }));
   const createOutcome = err(during.r) ?? "";
-  const createMs = Date.now() - c0;
-  const { r: rr, ms: reset2Ms } = await reset2;
+  const { r: rr, ms: reset2Ms } = await reset2.finished;
   console.log(`      (reset holding the lock: ${holding}; the create returned "${createOutcome}" after ${createMs} ms (gate wait ${Math.round(gateWait(during.tr))} ms); the reset took ${reset2Ms} ms)`);
   // With the gate: a demo create that meets a running reset waits at most the gate's lock_timeout and
   // returns DEMO_RESETTING, writing nothing (it no longer waits for the whole reset).
   check("a create that starts during a reset returns DEMO_RESETTING after the gate's wait (>= 2.9 s), within 6 s, and writes nothing",
     holding && createOutcome === "DEMO_RESETTING" && gateWait(during.tr) >= 2_900 && createMs <= 6_000 && (await prisma.ingredient.count({ where: { name } })) === 0, `${createOutcome} ${createMs} ms`);
   const freshRid = (rr as { restaurantId?: string }).restaurantId ?? rid;
-  check("...the reset completed", (rr as { status?: string }).status === "done");
+  check("...the reset completed", (rr as { status?: string }).status === "done" && !reset2.selfReleased(), resetStatus(rr));
   const stuck = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction' AND state_change < now() - interval '5 seconds'`;
   check("...and nothing is left stuck (no backend idle in transaction for more than 5 s)", stuck[0].n === 0, String(stuck[0].n));
   const rep2 = await verifyInventory(prisma, { restaurantId: freshRid });
