@@ -9,7 +9,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { prisma } from "../lib/prisma";
 import { purgeTestData } from "./test-cleanup";
@@ -24,6 +24,12 @@ function check(label: string, ok: boolean, detail = "") {
   checks++;
   if (!ok) failures++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${label}${!ok && detail ? `  (${detail})` : ""}`);
+}
+
+function edgePids(profileName: string): number[] {
+  const r = spawnSync("powershell", ["-NoProfile", "-Command",
+    `Get-CimInstance Win32_Process -Filter "name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profileName}*' } | ForEach-Object { $_.ProcessId }`], { encoding: "utf8" });
+  return r.stdout.split(/\s+/).filter(Boolean).map(Number);
 }
 
 async function main() {
@@ -160,6 +166,11 @@ async function main() {
     ws.close();
   } finally {
     spawnSync("taskkill", ["/PID", String(edge.pid), "/T", "/F"], { stdio: "ignore" });
+    // On Windows the spawned msedge.exe hands off to other processes and exits, so the tree kill above
+    // can miss the browser. A browser left alive keeps port PORT, and the NEXT run then talks to it,
+    // with this run's localStorage (the theme check failed every second run). Kill every msedge.exe
+    // using this run's profile folder (as test-demo-browser's edgePids does).
+    for (const pid of edgePids(basename(profile))) spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
     await sleep(700);
     try { rmSync(profile, { recursive: true, force: true }); } catch {}
     if (restaurantId) await purgeTestData(prisma, { restaurantIds: [restaurantId] });
