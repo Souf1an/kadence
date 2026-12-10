@@ -13,6 +13,7 @@ import {
 } from "@/lib/inventory";
 import type { InventoryState } from "@/lib/inventory-run";
 import { setAutoHideOutOfStockAction, type RecipeState } from "@/lib/recipes";
+import { Stamp } from "@/components/stamp";
 
 const input = "input mt-1";
 const small = "btn btn-secondary btn-sm";
@@ -144,6 +145,7 @@ export function MovementForm(props: {
   kind: "restock" | "waste" | "stocktake";
   unitLabel: string;
   currency: string;
+  prominent?: boolean; // the restock sheet: one column, a full-width primary button with its stamp
 }) {
   const t = useTranslations("Inventory");
   const [state, action, pending] = useActionState<InventoryState, FormData>(
@@ -157,7 +159,7 @@ export function MovementForm(props: {
   }, [state]);
 
   return (
-    <form ref={formRef} action={submitWithKey} className="mt-2 grid gap-2 sm:grid-cols-2">
+    <form ref={formRef} action={submitWithKey} className={props.prominent ? "mt-2 grid gap-3" : "mt-2 grid gap-2 sm:grid-cols-2"}>
       <label className="block text-sm">
         {props.kind === "stocktake" ? t("counted", { unit: props.unitLabel }) : t("quantity", { unit: props.unitLabel })}
         <input name={props.kind === "stocktake" ? "counted" : "quantity"} required inputMode="decimal" dir="ltr" className={input} />
@@ -174,8 +176,9 @@ export function MovementForm(props: {
         <input name="note" maxLength={200} className={input} />
       </label>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <button type="submit" disabled={pending} className={small}>
+        <button type="submit" disabled={pending} className={props.prominent ? "btn btn-primary w-full" : small}>
           {pending ? t("saving") : t(`submit.${props.kind}`)}
+          {props.prominent && <Stamp paths={["M12 5v14", "M5 12h14"]} />}
         </button>
         <Result state={state} />
       </div>

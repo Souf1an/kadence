@@ -433,7 +433,18 @@
     "avgCost": "Coût moyen : environ {price} / {unit}",
     "paid": "payé {price}",
     "value": "valeur {price}",
-    "valueUnknown": "valeur inconnue"
+    "valueUnknown": "valeur inconnue",
+    "heading": "Stock",
+    "close": "Fermer",
+    "showAll": "Tout afficher ({count})",
+    "allHeading": "Tous les ingrédients",
+    "lowTag": "Bas",
+    "alertShort": "alerte à {value}",
+    "restockFor": "Réapprovisionner : {name}",
+    "restockLabel": "Réapprovisionner {name}",
+    "moreFor": "Plus pour {name}",
+    "noLowShort": "Aucun stock bas.",
+    "addLabel": "Ajouter un ingrédient"
   },
   "DishDialog": {
     "required": "obligatoire",

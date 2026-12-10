@@ -445,7 +445,7 @@ async function testHttp(a: { id: string; slug: string; name: string }, owner: { 
   };
   const notFound = (b: string) => /NEXT_HTTP_ERROR_FALLBACK;404/.test(b);
   const path = `/en/kitchen/${a.slug}/inventory`;
-  const title = `${a.name} · Inventory`;
+  const title = ">Stock</h1>"; // the page heading (warm slice 6)
   const owned = await get(path, cookies.OWNER);
   // Rendered text carries invisible bidi isolate marks around interpolated values (lib/bidi.ts): strip them before matching text.
   const noIso = (b: string) => b.replace(/[\u2068\u2069]/g, "");

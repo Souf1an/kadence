@@ -2493,6 +2493,171 @@
   color: var(--muted);
 }
 
+/* ---- Warm slice 6: stock (app/[locale]/kitchen/[slug]/inventory) ----------------------------------
+   Low first, one compact row per ingredient (meter, round + and ... buttons), the rest behind "Show all",
+   restock and the other tools in bottom sheets (components/stock-sheet.tsx). */
+@layer components {
+  .stock-section-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .stock-list {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  @media (min-width: 1024px) {
+    .stock-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .stock-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    padding: 0.75rem 0.875rem;
+    background-color: var(--surface-solid);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+  }
+  .stock-row-low {
+    border: 2px solid var(--accent);
+  }
+  .stock-row-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .stock-name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .stock-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.625rem;
+    margin-top: 0.125rem;
+  }
+  .stock-low-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    align-self: center;
+    color: var(--accent-ink);
+    font-family: var(--face-mono, inherit);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .stock-tri-cut {
+    stroke: var(--surface-solid);
+  }
+  .stock-tri-dot {
+    fill: var(--surface-solid);
+  }
+  .stock-amount {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+  .stock-alert {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .stock-meter {
+    display: block;
+    height: 6px;
+    margin-top: 0.5rem;
+    background-color: var(--sunk);
+    border-radius: 999px;
+  }
+  .stock-meter i {
+    display: block;
+    height: 100%;
+    background-color: var(--accent);
+    border-radius: 999px;
+  }
+  .stock-row-actions {
+    display: flex;
+    flex: none;
+    gap: 0.5rem;
+  }
+  .stock-more {
+    background-color: var(--sunk);
+    border-color: transparent;
+    color: var(--ink);
+  }
+  .stock-all {
+    margin-top: 1rem;
+  }
+  .stock-all > summary.stock-all-toggle {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    list-style: none;
+  }
+  .stock-all > summary.stock-all-toggle::-webkit-details-marker {
+    display: none;
+  }
+  .stock-all[open] > summary.stock-all-toggle {
+    display: none;
+  }
+  /* Bottom sheet: a modal <dialog> pinned to the bottom on a phone, a centred card on wider screens. */
+  .sheet {
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    margin: auto 0 0;
+    padding: 0.5rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    background-color: var(--surface-solid);
+    color: var(--ink);
+    border: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+  .sheet::backdrop {
+    background-color: rgb(0 0 0 / 0.4);
+  }
+  @media (min-width: 640px) {
+    .sheet {
+      width: min(32rem, calc(100% - 2rem));
+      margin: auto;
+      padding-bottom: 1.25rem;
+      border-radius: var(--radius-lg);
+    }
+  }
+  .sheet-grab {
+    display: block;
+    width: 2.75rem;
+    height: 0.3125rem;
+    margin: 0 auto 0.5rem;
+    background-color: var(--input-border);
+    border-radius: 999px;
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .sheet-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .sheet-close {
+    background-color: var(--sunk);
+    border-color: transparent;
+    color: var(--ink);
+  }
+  .sheet-section {
+    margin-top: 0.75rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--hairline);
+  }
+}
+
 /* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
 /* No backdrop-filter: opaque-ish surfaces. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

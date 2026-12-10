@@ -80,6 +80,8 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Owner", id: "owner-menu", title: "Menu editor" },
   { group: "Owner", id: "owner-menu-dish", title: "Menu editor: a dish opened (options + recipe)" },
   { group: "Owner", id: "owner-inventory", title: "Inventory" },
+  { group: "Owner", id: "owner-inventory-ar", title: "Stock, Arabic" },
+  { group: "Owner", id: "owner-inventory-sheet", title: "Stock: the restock sheet (bottom sheet on a phone)" },
   { group: "Owner", id: "owner-tables", title: "Tables" },
   { group: "Owner", id: "owner-tables-print", title: "Tables: print sheet" },
   { group: "Owner", id: "owner-team", title: "Team" },
@@ -449,7 +451,7 @@ async function main() {
     }
 
     // 3) Owner pages.
-    const ownerScreens = ["owner-board", "owner-board-ar", "owner-stats", "owner-stats-today", "owner-stats-ar", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-tables", "owner-tables-print", "owner-team"];
+    const ownerScreens = ["owner-board", "owner-board-ar", "owner-stats", "owner-stats-today", "owner-stats-ar", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-inventory-ar", "owner-inventory-sheet", "owner-tables", "owner-tables-print", "owner-team"];
     if (ownerScreens.some(want)) {
       b = await browser();
       try {
@@ -474,6 +476,16 @@ async function main() {
           }
         }
         await page(b, "owner-inventory", `/en/kitchen/${slug}/inventory`, all);
+        await page(b, "owner-inventory-ar", `/ar/kitchen/${slug}/inventory`, all);
+        if (want("owner-inventory-sheet")) {
+          for (const v of all) {
+            await b.setViewport(v); await b.setTheme("light"); await b.go(`/en/kitchen/${slug}/inventory`);
+            // The first restock button (round +) opens its sheet (components/stock-sheet.tsx).
+            await b.evalJs(`(() => { document.querySelector("[data-ingredient] .stock-row-actions button").click(); return true; })()`);
+            await sleep(500);
+            for (const t of THEMES) { await b.setTheme(t); await b.capture("owner-inventory-sheet", t, { full: false, scope: "dialog[open]" }); }
+          }
+        }
         await page(b, "owner-tables", `/en/kitchen/${slug}/tables`, all);
         await page(b, "owner-tables-print", `/en/kitchen/${slug}/tables/print`, all);
         await page(b, "owner-team", `/en/kitchen/${slug}/team`, all);

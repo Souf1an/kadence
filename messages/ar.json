@@ -433,7 +433,18 @@
     "avgCost": "متوسط التكلفة: حوالي {price} / {unit}",
     "paid": "المدفوع {price}",
     "value": "القيمة {price}",
-    "valueUnknown": "القيمة غير معروفة"
+    "valueUnknown": "القيمة غير معروفة",
+    "heading": "المخزون",
+    "close": "إغلاق",
+    "showAll": "عرض الكل ({count})",
+    "allHeading": "كل المكوّنات",
+    "lowTag": "منخفض",
+    "alertShort": "تنبيه عند {value}",
+    "restockFor": "إعادة التزويد: {name}",
+    "restockLabel": "إعادة تزويد {name}",
+    "moreFor": "المزيد لـ {name}",
+    "noLowShort": "لا مخزون منخفض.",
+    "addLabel": "إضافة مكوّن"
   },
   "DishDialog": {
     "required": "إلزامي",
