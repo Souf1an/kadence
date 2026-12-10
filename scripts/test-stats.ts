@@ -340,7 +340,8 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
   const ownerBoard = await get(`/en/kitchen/${restaurant.slug}`, cookies.OWNER);
   check("OWNER: kitchen board links to Stats", ownerBoard.body.includes(`/kitchen/${restaurant.slug}/stats`));
   check("OWNER: board shows the 2026-11-24T14:47Z order at 14:47, not 15:47 (database offset, not Node's tz data)",
-    ownerBoard.body.includes(">14:47<") && !ownerBoard.body.includes(">15:47<"));
+    // The board shows "Placed 14:47" (Board.placedAt), so match the time anywhere in that text node.
+    />[^<]*\b14:47</.test(ownerBoard.body) && !ownerBoard.body.includes("15:47"));
   const anon = await get(path);
   const redirected = (anon.status >= 300 && anon.status < 400 && anon.location.includes("/sign-in")) ||
     /__next-page-redirect[^>]*\/sign-in|NEXT_REDIRECT;[^"]*\/sign-in/.test(anon.body);
