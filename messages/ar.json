@@ -237,7 +237,15 @@
     "photoPreparing": "جارٍ تجهيز الصورة…",
     "photoSaving": "جارٍ الحفظ…",
     "photoSaved": "تم حفظ الصورة.",
-    "photoRemoved": "تمت إزالة الصورة."
+    "photoRemoved": "تمت إزالة الصورة.",
+    "heading": "القائمة",
+    "editCategory": "تعديل الفئة",
+    "editDish": "تعديل {name}",
+    "deleteDish": "حذف الطبق",
+    "onMenu": "في القائمة",
+    "noRecipe": "بلا وصفة",
+    "recipeCount": "الوصفة: {count, plural, zero {لا مكوّنات} one {مكوّن واحد} two {مكوّنان} few {{count} مكوّنات} many {{count} مكوّنًا} other {{count} مكوّن}}",
+    "optionCount": "{count, plural, zero {لا خيارات} one {خيار واحد} two {خياران} few {{count} خيارات} many {{count} خيارًا} other {{count} خيار}}"
   },
   "Tables": {
     "title": "{restaurant} · الطاولات",

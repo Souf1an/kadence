@@ -2247,6 +2247,252 @@
   }
 }
 
+/* ---- Warm slice 5: menu editor (app/[locale]/kitchen/[slug]/menu) ---------------------------------
+   Header actions, category chips (jump links), one card per category, dish rows (photo, name, recipe and
+   option pills, availability switch, price, round edit button) and the editor opening under its row. */
+@layer components {
+  .menu-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  .menu-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .menu-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+  .menu-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1.5px solid var(--input-border);
+    border-radius: 999px;
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .menu-chip:hover {
+    background-color: var(--sunk);
+  }
+  .menu-chip .num {
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .menu-cat {
+    margin-top: 1rem;
+    padding: 1.25rem;
+    background-color: var(--panel);
+    border-radius: var(--radius-lg);
+    scroll-margin-top: 4.5rem;
+  }
+  .menu-cat-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .menu-cat-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+  .menu-count {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .menu-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .menu-dishes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .menu-dish {
+    position: relative;
+    background-color: var(--surface-solid);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+  }
+  .menu-dish:has(> .menu-dish-edit[open]) {
+    border: 2px solid var(--accent);
+  }
+  .menu-dish-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "photo main main" "switch switch price";
+    align-items: center;
+    gap: 0.5rem 0.875rem;
+    padding: 0.75rem;
+    padding-inline-end: 4rem; /* the round edit button (absolute, top end) */
+  }
+  .menu-dish-row > :first-child {
+    grid-area: photo;
+  }
+  .menu-dish-main {
+    grid-area: main;
+    min-width: 0;
+  }
+  .menu-dish-row > form {
+    grid-area: switch;
+  }
+  .menu-dish-price {
+    grid-area: price;
+    min-width: 7.5em;
+    font-weight: 600;
+    text-align: end;
+    white-space: nowrap;
+  }
+  @media (min-width: 640px) {
+    .menu-dish-row {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      grid-template-areas: "photo main switch price";
+    }
+  }
+  .menu-dish-name {
+    font-weight: 600;
+  }
+  .menu-dish-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-top: 0.375rem;
+  }
+  .menu-dish-off .menu-dish-name {
+    color: var(--muted);
+  }
+  /* The round edit button: the dish editor's summary, at the row's top end. */
+  .menu-dish-edit > summary.menu-dish-pen {
+    position: absolute;
+    top: 0.75rem;
+    inset-inline-end: 0.75rem;
+    padding: 0;
+    list-style: none;
+  }
+  .menu-dish-edit > summary.menu-dish-pen::-webkit-details-marker {
+    display: none;
+  }
+  .menu-dish-edit[open] > summary.menu-dish-pen {
+    background-color: var(--ink);
+    border-color: var(--ink);
+    color: var(--surface-solid);
+  }
+  .menu-editor {
+    margin: 0 0.75rem 0.75rem;
+    padding: 1rem;
+    background-color: var(--panel);
+    border-radius: var(--radius-md);
+  }
+  .menu-sub {
+    margin-top: 1.25rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--hairline);
+  }
+  .menu-editor-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--hairline);
+  }
+  .menu-editor-tools .grow {
+    flex: 1;
+  }
+  .menu-add {
+    margin-top: 0.75rem;
+  }
+  .menu-add > summary {
+    width: fit-content;
+    list-style: none;
+  }
+  .menu-add > summary::-webkit-details-marker {
+    display: none;
+  }
+  /* Availability switch (MenuActionButton pressed): a track and knob, then "On menu". */
+  .menu-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.25rem;
+    border-radius: var(--radius-sm);
+    color: var(--ink);
+    font-family: var(--face-mono, inherit);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+  .menu-switch-track {
+    position: relative;
+    width: 2.75rem;
+    height: 1.5rem;
+    flex: none;
+    border: 1.5px solid var(--input-border);
+    border-radius: 999px;
+    background-color: var(--surface-solid);
+  }
+  .menu-switch-track i {
+    position: absolute;
+    top: 50%;
+    inset-inline-start: 0.1875rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background-color: var(--muted);
+    transform: translateY(-50%);
+  }
+  .menu-switch[aria-checked="true"] .menu-switch-track {
+    border-color: var(--accent);
+    background-color: var(--accent);
+  }
+  .menu-switch[aria-checked="true"] .menu-switch-track i {
+    inset-inline-start: auto;
+    inset-inline-end: 0.1875rem;
+    background-color: var(--on-accent);
+  }
+  .menu-switch[aria-checked="false"] {
+    color: var(--muted);
+  }
+  .menu-switch:disabled {
+    cursor: progress;
+  }
+  /* Photo slot in the dish editor (components/dish-photo-editor.tsx). */
+  .dish-photo-slot {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--hairline);
+  }
+}
+[data-ui="warm"] .badge-soft {
+  background-color: var(--sunk);
+  color: var(--ink);
+}
+[data-ui="warm"] .badge-dashed {
+  background-color: transparent;
+  border: 1.5px dashed var(--input-border);
+  color: var(--muted);
+}
+
 /* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
 /* No backdrop-filter: opaque-ish surfaces. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

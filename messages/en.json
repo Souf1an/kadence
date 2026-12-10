@@ -237,7 +237,15 @@
     "photoPreparing": "Preparing the photo…",
     "photoSaving": "Saving…",
     "photoSaved": "Photo saved.",
-    "photoRemoved": "Photo removed."
+    "photoRemoved": "Photo removed.",
+    "heading": "Menu",
+    "editCategory": "Edit category",
+    "editDish": "Edit {name}",
+    "deleteDish": "Delete dish",
+    "onMenu": "On menu",
+    "noRecipe": "No recipe",
+    "recipeCount": "Recipe: {count, plural, one {# ingredient} other {# ingredients}}",
+    "optionCount": "{count, plural, one {# option} other {# options}}"
   },
   "Tables": {
     "title": "{restaurant} · Tables",

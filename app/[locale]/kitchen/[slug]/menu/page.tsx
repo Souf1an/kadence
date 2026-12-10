@@ -3,7 +3,6 @@ import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
-import { isolate } from "@/lib/bidi";
 import { formatPrice } from "@/lib/format";
 import { deleteCategory, moveCategory } from "@/lib/menu-categories";
 import { deleteItem, moveItem, setAvailability } from "@/lib/menu-items";
@@ -13,6 +12,7 @@ import { DishOptions } from "@/components/dish-options";
 import { DishPhoto } from "@/components/dish-photo";
 import { DishPhotoEditor } from "@/components/dish-photo-editor";
 import { MenuActionButton } from "@/components/menu-action-button";
+import { Stamp } from "@/components/stamp";
 import { OutOfStockBadge, RecipeEditor, type RecipeCost } from "@/components/recipe-editor";
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
 import { loadStockDetails } from "@/lib/stock-availability";
@@ -23,7 +23,7 @@ type Params = Promise<{ slug: string }>;
 export default async function MenuEditorPage({ params }: { params: Params }) {
   const t = await getTranslations("MenuEditor");
   return (
-    <main className="mx-auto max-w-2xl p-6">
+    <main className="mx-auto max-w-5xl p-6">
       <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <MenuEditor params={params} />
       </Suspense>
@@ -100,196 +100,223 @@ async function MenuEditor({ params }: { params: Params }) {
   };
 
   const categoryOptions = categories.map((c) => ({ id: c.id, name: c.name }));
-  const button = "btn btn-secondary btn-sm";
+  const small = "btn btn-secondary btn-sm";
+  const round = "btn btn-secondary btn-round";
 
   return (
     <>
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
-      <h1 className="text-2xl font-bold">
-          {t("title", { restaurant: isolate(staff.restaurant.name) })}
-        </h1>
+      <div className="menu-head">
+        <h1 className="text-3xl font-semibold">{t("heading")}</h1>
+        <div className="menu-head-actions">
+          <a href="#new-category" className="btn btn-secondary">
+            <Icon paths={PLUS} />
+            {t("addCategory")}
+          </a>
+          {categories[0] && (
+            <a href={`#new-dish-${categories[0].id}`} className="btn btn-primary">
+              {t("addDishSubmit")}
+              <Stamp paths={PLUS} />
+            </a>
+          )}
+        </div>
+      </div>
 
-      <section className="mt-8">
-        <h2 className="font-semibold">{t("categories")}</h2>
-        {categories.length === 0 && <p className="mt-3 text-muted">{t("empty")}</p>}
+      {/* Category chips: jump links to each category (every category stays on the page). */}
+      {categories.length > 0 && (
+        <nav aria-label={t("categories")} className="menu-chips">
+          {categories.map((c) => (
+            <a key={c.id} href={`#cat-${c.id}`} className="menu-chip">
+              {c.name}
+              <span className="num">{c.items.length}</span>
+            </a>
+          ))}
+        </nav>
+      )}
+      {categories.length === 0 && <p className="mt-4 text-muted">{t("empty")}</p>}
 
-        <ul className="mt-3 space-y-4">
-          {categories.map((c, index) => (
-            <li key={c.id} className="glass p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-medium">{c.name}</p>
-                  <p className="text-xs text-muted">
-                    {t("itemCount", { count: c.items.length })}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MenuActionButton action={moveCategory.bind(null, slug, c.id, "up")} label={t("moveUp")} disabled={index === 0} className={button}>
-                    ↑
-                  </MenuActionButton>
-                  <MenuActionButton action={moveCategory.bind(null, slug, c.id, "down")} label={t("moveDown")} disabled={index === categories.length - 1} className={button}>
-                    ↓
-                  </MenuActionButton>
-                  {c.items.length === 0 && (
-                    <MenuActionButton action={deleteCategory.bind(null, slug, c.id)} className={button}>
-                      {t("delete")}
+      {categories.map((c, index) => (
+        <section key={c.id} id={`cat-${c.id}`} className="menu-cat" aria-labelledby={`cat-h-${c.id}`}>
+          <div className="menu-cat-head">
+            <h2 id={`cat-h-${c.id}`} className="menu-cat-title">
+              {c.name}
+              <span className="menu-count num">{t("itemCount", { count: c.items.length })}</span>
+            </h2>
+            <div className="menu-tools">
+              <MenuActionButton action={moveCategory.bind(null, slug, c.id, "up")} label={t("moveUp")} disabled={index === 0} className={round}>
+                <Icon paths={UP} />
+              </MenuActionButton>
+              <MenuActionButton action={moveCategory.bind(null, slug, c.id, "down")} label={t("moveDown")} disabled={index === categories.length - 1} className={round}>
+                <Icon paths={DOWN} />
+              </MenuActionButton>
+              {c.items.length === 0 && (
+                <MenuActionButton action={deleteCategory.bind(null, slug, c.id)} className="btn btn-danger btn-sm">
+                  {t("delete")}
+                </MenuActionButton>
+              )}
+            </div>
+          </div>
+
+          <details className="mt-1">
+            <summary className="link cursor-pointer text-sm">{t("editCategory")}</summary>
+            <div className="mt-3">
+              <CategoryForm
+                slug={slug}
+                category={{
+                  id: c.id,
+                  name: c.name,
+                  translations: Object.fromEntries(c.translations.map((tr) => [tr.locale, tr.name])),
+                }}
+              />
+            </div>
+          </details>
+
+          {c.items.length === 0 && <p className="mt-3 text-sm text-muted">{t("noDishes")}</p>}
+
+          <ul className="menu-dishes">
+            {c.items.map((item, i) => {
+              const choices = item.optionGroups.reduce((n, g) => n + g.choices.length, 0);
+              return (
+                <li key={item.id} className={item.isAvailable ? "menu-dish" : "menu-dish menu-dish-off"} data-dish-row={item.id}>
+                  <div className="menu-dish-row">
+                    {/* The photo, or the tinted tile (also when the photo fails to load). */}
+                    <DishPhoto src={item.thumbUrl} size={56} />
+                    <div className="menu-dish-main">
+                      <p className="menu-dish-name">
+                        {item.name}
+                        <OutOfStockBadge names={shortNames(stock.dishShort[item.id])} />
+                      </p>
+                      <p className="menu-dish-meta">
+                        <span className={item.recipeLines.length > 0 ? "badge badge-soft" : "badge badge-dashed"}>
+                          {item.recipeLines.length > 0 ? t("recipeCount", { count: item.recipeLines.length }) : t("noRecipe")}
+                        </span>
+                        {choices > 0 && <span className="badge badge-soft">{t("optionCount", { count: choices })}</span>}
+                      </p>
+                    </div>
+                    {/* Availability: the same server action as before, shown as a switch. */}
+                    <MenuActionButton action={setAvailability.bind(null, slug, item.id, !item.isAvailable)} pressed={item.isAvailable} className="menu-switch">
+                      <span className="menu-switch-track" aria-hidden="true"><i /></span>
+                      {t("onMenu")}
                     </MenuActionButton>
-                  )}
-                </div>
-              </div>
+                    <p className="menu-dish-price num">{formatPrice(item.price, currency, locale)}</p>
+                  </div>
 
-              <details className="mt-3">
-                <summary className="link cursor-pointer text-sm">{t("edit")}</summary>
-                <div className="mt-3">
-                  <CategoryForm
-                    slug={slug}
-                    category={{
-                      id: c.id,
-                      name: c.name,
-                      translations: Object.fromEntries(
-                        c.translations.map((tr) => [tr.locale, tr.name]),
-                      ),
-                    }}
-                  />
-                </div>
-              </details>
-
-              <div className="mt-5 border-t pt-4">
-                <h3 className="text-sm font-semibold">{t("dishes")}</h3>
-                {c.items.length === 0 && (
-                  <p className="mt-2 text-sm text-muted">{t("noDishes")}</p>
-                )}
-
-                <ul className="mt-2 space-y-3">
-                  {c.items.map((item, i) => (
-                    <li key={item.id} className="surface p-3" data-dish-row={item.id}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-3">
-                          {/* The photo, or the tinted tile (also when the photo fails to load). */}
-                          <DishPhoto src={item.thumbUrl} size={56} />
-                          <div>
-                          <p className="font-medium">
-                            {item.name}
-                            {!item.isAvailable && (
-                              <span className="badge ms-2">
-                                {t("soldOut")}
-                              </span>
-                            )}
-                            <OutOfStockBadge names={shortNames(stock.dishShort[item.id])} />
-                          </p>
-                          <p className="text-sm text-muted">
-                            {formatPrice(item.price, currency, locale)}
-                          </p>
-                          </div>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <MenuActionButton action={setAvailability.bind(null, slug, item.id, !item.isAvailable)} className={button}>
-                            {item.isAvailable ? t("markSoldOut") : t("markAvailable")}
-                          </MenuActionButton>
-                          <MenuActionButton action={moveItem.bind(null, slug, item.id, "up")} label={t("moveUp")} disabled={i === 0} className={button}>
-                            ↑
-                          </MenuActionButton>
-                          <MenuActionButton action={moveItem.bind(null, slug, item.id, "down")} label={t("moveDown")} disabled={i === c.items.length - 1} className={button}>
-                            ↓
-                          </MenuActionButton>
-                          <MenuActionButton action={deleteItem.bind(null, slug, item.id)} className={button}>
-                            {t("delete")}
-                          </MenuActionButton>
-                        </div>
-                      </div>
-
-                      <details className="mt-3">
-                        <summary className="link cursor-pointer text-sm">{t("edit")}</summary>
+                  <details className="menu-dish-edit">
+                    <summary className={`${round} menu-dish-pen`} aria-label={t("editDish", { name: item.name })} title={t("edit")}>
+                      <Icon paths={PEN} mirror />
+                    </summary>
+                    <div className="menu-editor">
+                      <DishForm
+                        slug={slug}
+                        currency={currency}
+                        categories={categoryOptions}
+                        defaultCategoryId={c.id}
+                        dish={{
+                          id: item.id,
+                          name: item.name,
+                          price: item.price,
+                          description: item.description,
+                          recipeNotes: item.recipeNotes,
+                          categoryId: item.categoryId,
+                          isAvailable: item.isAvailable,
+                          translations: Object.fromEntries(
+                            item.translations.map((tr) => [tr.locale, { name: tr.name, description: tr.description ?? "" }]),
+                          ),
+                        }}
+                      />
+                      {/* Siblings of the dish form, never inside it (no nested forms). */}
+                      <DishPhotoEditor slug={slug} dishId={item.id} thumbUrl={item.thumbUrl} demo={staff.restaurant.isDemo} />
+                      <DishOptions
+                        slug={slug}
+                        dishId={item.id}
+                        currency={currency}
+                        groups={item.optionGroups.map((g) => ({
+                          id: g.id,
+                          name: g.name,
+                          required: g.required,
+                          translations: Object.fromEntries(g.translations.map((tr) => [tr.locale, tr.name])),
+                          choices: g.choices.map((ch) => ({
+                            id: ch.id,
+                            name: ch.name,
+                            priceDelta: ch.priceDelta,
+                            isAvailable: ch.isAvailable,
+                            translations: Object.fromEntries(ch.translations.map((tr) => [tr.locale, tr.name])),
+                            recipe: ch.recipeLines.map(lineView),
+                            recipeCost: recipeCost(ch.recipeLines),
+                            short: shortNames(stock.choiceShort[ch.id]),
+                          })),
+                        }))}
+                        ingredients={activeIngredients}
+                      />
+                      <details className="menu-sub">
+                        <summary className="text-sm font-semibold">
+                          {tRecipes("dishHeading")} ({item.recipeLines.length})
+                        </summary>
                         <div className="mt-3">
-                          <DishForm
+                          <RecipeEditor
                             slug={slug}
-                            currency={currency}
-                            categories={categoryOptions}
-                            defaultCategoryId={c.id}
-                            dish={{
-                              id: item.id,
-                              name: item.name,
-                              price: item.price,
-                              description: item.description,
-                              recipeNotes: item.recipeNotes,
-                              categoryId: item.categoryId,
-                              isAvailable: item.isAvailable,
-                              translations: Object.fromEntries(
-                                item.translations.map((tr) => [
-                                  tr.locale,
-                                  { name: tr.name, description: tr.description ?? "" },
-                                ]),
-                              ),
-                            }}
-                          />
-                          {/* Siblings of the dish form, never inside it (no nested forms). */}
-                          <DishPhotoEditor slug={slug} dishId={item.id} thumbUrl={item.thumbUrl} demo={staff.restaurant.isDemo} />
-                          <DishOptions
-                            slug={slug}
-                            dishId={item.id}
-                            currency={currency}
-                            groups={item.optionGroups.map((g) => ({
-                              id: g.id,
-                              name: g.name,
-                              required: g.required,
-                              translations: Object.fromEntries(g.translations.map((tr) => [tr.locale, tr.name])),
-                              choices: g.choices.map((c) => ({
-                                id: c.id,
-                                name: c.name,
-                                priceDelta: c.priceDelta,
-                                isAvailable: c.isAvailable,
-                                translations: Object.fromEntries(c.translations.map((tr) => [tr.locale, tr.name])),
-                                recipe: c.recipeLines.map(lineView),
-                                recipeCost: recipeCost(c.recipeLines),
-                                short: shortNames(stock.choiceShort[c.id]),
-                              })),
-                            }))}
+                            target={{ kind: "dish", id: item.id }}
+                            lines={item.recipeLines.map(lineView)}
                             ingredients={activeIngredients}
+                            cost={recipeCost(item.recipeLines, item.price)}
+                            currency={currency}
                           />
-                          <details className="mt-6 border-t pt-4">
-                            <summary className="text-sm font-semibold">
-                              {tRecipes("dishHeading")} ({item.recipeLines.length})
-                            </summary>
-                            <div className="mt-3">
-                              <RecipeEditor
-                                slug={slug}
-                                target={{ kind: "dish", id: item.id }}
-                                lines={item.recipeLines.map(lineView)}
-                                ingredients={activeIngredients}
-                                cost={recipeCost(item.recipeLines, item.price)}
-                                currency={currency}
-                              />
-                            </div>
-                          </details>
                         </div>
                       </details>
-                    </li>
-                  ))}
-                </ul>
+                      <div className="menu-editor-tools">
+                        <MenuActionButton action={moveItem.bind(null, slug, item.id, "up")} label={t("moveUp")} disabled={i === 0} className={round}>
+                          <Icon paths={UP} />
+                        </MenuActionButton>
+                        <MenuActionButton action={moveItem.bind(null, slug, item.id, "down")} label={t("moveDown")} disabled={i === c.items.length - 1} className={round}>
+                          <Icon paths={DOWN} />
+                        </MenuActionButton>
+                        <span className="grow" />
+                        <MenuActionButton action={deleteItem.bind(null, slug, item.id)} className="btn btn-danger">
+                          <Icon paths={TRASH} />
+                          {t("deleteDish")}
+                        </MenuActionButton>
+                      </div>
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
 
-                <details className="mt-3">
-                  <summary className="link cursor-pointer text-sm">{t("addDish")}</summary>
-                  <div className="mt-3">
-                    <DishForm
-                      slug={slug}
-                      currency={currency}
-                      categories={categoryOptions}
-                      defaultCategoryId={c.id}
-                    />
-                  </div>
-                </details>
-              </div>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <details className="menu-add" id={`new-dish-${c.id}`}>
+            <summary className={small}>
+              <Icon paths={PLUS} />
+              {t("addDish")}
+            </summary>
+            <div className="mt-3">
+              <DishForm slug={slug} currency={currency} categories={categoryOptions} defaultCategoryId={c.id} />
+            </div>
+          </details>
+        </section>
+      ))}
 
-      <section className="glass mt-8 p-4">
-        <h2 className="font-semibold">{t("addHeading")}</h2>
+      <section id="new-category" className="menu-cat" aria-labelledby="new-category-h">
+        <h2 id="new-category-h" className="menu-cat-title">{t("addHeading")}</h2>
         <div className="mt-3">
           <CategoryForm slug={slug} />
         </div>
       </section>
     </>
+  );
+}
+
+const PLUS = ["M12 5v14", "M5 12h14"];
+const UP = ["M12 19V5", "M6 11l6-6 6 6"];
+const DOWN = ["M12 5v14", "M6 13l6 6 6-6"];
+const PEN = ["M4 20h4L19 9l-4-4L4 16z", "M13.5 6.5l4 4"];
+const TRASH = ["M4 7h16", "M10 11v6", "M14 11v6", "M6 7l1 13h10l1-13", "M9 7V4h6v3"];
+
+function Icon({ paths, mirror = false }: { paths: string[]; mirror?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`h-5 w-5 shrink-0 ${mirror ? "rtl:-scale-x-100" : ""}`} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {paths.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
   );
 }

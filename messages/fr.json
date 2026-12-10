@@ -237,7 +237,15 @@
     "photoPreparing": "Préparation de la photo…",
     "photoSaving": "Enregistrement…",
     "photoSaved": "Photo enregistrée.",
-    "photoRemoved": "Photo retirée."
+    "photoRemoved": "Photo retirée.",
+    "heading": "Carte",
+    "editCategory": "Modifier la catégorie",
+    "editDish": "Modifier {name}",
+    "deleteDish": "Supprimer le plat",
+    "onMenu": "À la carte",
+    "noRecipe": "Sans recette",
+    "recipeCount": "Recette : {count, plural, one {# ingrédient} other {# ingrédients}}",
+    "optionCount": "{count, plural, one {# option} other {# options}}"
   },
   "Tables": {
     "title": "{restaurant} · Tables",

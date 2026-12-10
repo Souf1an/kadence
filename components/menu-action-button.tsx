@@ -11,9 +11,11 @@ import type { MenuActionState } from "@/lib/menu-categories";
 // markup (the tests post it by action id and bound arguments). Extra arguments are ignored.
 type Action = (prev: MenuActionState, formData: FormData) => Promise<MenuActionState>;
 
-export function MenuActionButton({ action, label, disabled, className, children }: {
+// `pressed` (optional): the button is an on/off switch (role="switch", aria-checked), e.g. dish availability.
+export function MenuActionButton({ action, label, pressed, disabled, className, children }: {
   action: Action;
   label?: string;
+  pressed?: boolean;
   disabled?: boolean;
   className: string;
   children: React.ReactNode;
@@ -22,7 +24,13 @@ export function MenuActionButton({ action, label, disabled, className, children 
   const [state, formAction, pending] = useActionState<MenuActionState, FormData>(action, null);
   return (
     <form action={formAction} className="inline-flex flex-col items-start">
-      <button aria-label={label} disabled={disabled || pending} className={className}>
+      <button
+        aria-label={label}
+        role={pressed === undefined ? undefined : "switch"}
+        aria-checked={pressed}
+        disabled={disabled || pending}
+        className={className}
+      >
         {children}
       </button>
       {state?.ok === false && <p role="alert" className="text-sm text-danger">{tErr(state.error)}</p>}

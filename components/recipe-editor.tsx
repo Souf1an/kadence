@@ -86,7 +86,7 @@ function AddForm({ slug, target, ingredients }: { slug: string; target: Target; 
     <form action={formAction} className="flex flex-wrap items-end gap-2">
       <label className="block text-xs">
         {t("ingredient")}
-        <select name="ingredientId" required className="mt-1 block rounded-md border px-2 py-1 text-sm">
+        <select name="ingredientId" required className="input mt-1 block w-auto max-w-full text-sm">
           {ingredients.map((i) => (
             <option key={i.id} value={i.id}>
               {i.name} ({tInv(`units.${i.displayUnit}`)})

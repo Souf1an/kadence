@@ -133,10 +133,10 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
     });
   }
 
-  const button = "btn btn-secondary btn-sm";
+  const button = "btn btn-secondary";
   const inputId = `photo-${dishId}`;
   return (
-    <section className="mt-4 border-t pt-4" aria-labelledby={`${inputId}-h`} data-dish-photo={dishId}>
+    <section className="dish-photo-slot" aria-labelledby={`${inputId}-h`} data-dish-photo={dishId}>
       <h4 id={`${inputId}-h`} className="text-sm font-semibold">{t("photoHeading")}</h4>
       <div className="mt-2 flex flex-wrap items-start gap-4">
         {bitmap && crop ? (
@@ -157,14 +157,14 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
             <p className="max-w-60 text-sm text-muted">{t("photoCropHint")}</p>
           </div>
         ) : (
-          <DishPhoto src={thumbUrl} size={96} />
+          <DishPhoto src={thumbUrl} size={112} />
         )}
 
         <div className="flex flex-col items-start gap-2">
           {!thumbUrl && !bitmap && <p className="text-sm text-muted">{t("photoNone")}</p>}
           {bitmap ? (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={busy}>
+              <button type="button" className="btn btn-primary" onClick={save} disabled={busy}>
                 {pending ? t("photoSaving") : t("photoSave")}
               </button>
               <button type="button" className={button} onClick={reset} disabled={busy}>
@@ -188,7 +188,7 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
                 onChange={(e) => onFile(e.target.files?.[0])}
               />
               {thumbUrl && (
-                <button type="button" className={`${button} text-danger`} onClick={remove} disabled={demo || busy}>
+                <button type="button" className="btn btn-ghost text-danger" onClick={remove} disabled={demo || busy}>
                   {t("photoRemove")}
                 </button>
               )}
