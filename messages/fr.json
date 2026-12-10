@@ -55,7 +55,7 @@
       "READY": "Marquer servie"
     },
     "table": "Table {number}",
-    "line": "{quantity} × {name}",
+    "quantity": "{quantity}×",
     "recipe": "Recette",
     "tables": "Tables",
     "stats": "Statistiques",

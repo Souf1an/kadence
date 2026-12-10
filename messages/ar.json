@@ -55,7 +55,7 @@
       "READY": "تحديد كمُقدَّم"
     },
     "table": "طاولة {number}",
-    "line": "{quantity} × {name}",
+    "quantity": "{quantity}×",
     "recipe": "الوصفة",
     "tables": "الطاولات",
     "stats": "الإحصائيات",

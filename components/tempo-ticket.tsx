@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { tempoOf, type TempoState, type TempoStep } from "@/lib/tempo";
 
@@ -74,11 +74,34 @@ function Glyph({ state }: { state: TempoState }) {
   );
 }
 
-type Props = { step: TempoStep; startMs: number; serverNow: number; head: ReactNode; children: ReactNode };
+// New-order beat: a ticket that first appears in New AFTER the board's first render pulses its time pill
+// (CSS .ticket-beat: 1.6 s, three times; none under prefers-reduced-motion). Tickets present on load and
+// tickets that move to another column never beat. The class is added on the element, outside React's
+// className, and removed when the animation ends.
+const seenOrders = new Set<string>();
+let boardPrimed = false;
+function useArrivalBeat(ref: React.RefObject<HTMLElement | null>, id: string, step: TempoStep) {
+  useEffect(() => {
+    const fresh = boardPrimed && step === "PENDING" && !seenOrders.has(id);
+    seenOrders.add(id);
+    // Every ticket of the first render runs this effect in the same commit, before the timeout fires.
+    if (!boardPrimed) setTimeout(() => { boardPrimed = true; }, 0);
+    const el = ref.current;
+    if (!fresh || !el) return;
+    const done = () => el.classList.remove("ticket-beat");
+    el.classList.add("ticket-beat");
+    el.addEventListener("animationend", done, { once: true });
+    return () => el.removeEventListener("animationend", done);
+  }, [ref, id, step]);
+}
+
+type Props = { id: string; step: TempoStep; startMs: number; serverNow: number; head: ReactNode; children: ReactNode };
 
 /** One order ticket: `head` (table line) with the time pill, the tempo scale and state, then `children`. */
-export function TempoTicket({ step, startMs, serverNow, head, children }: Props) {
+export function TempoTicket({ id, step, startMs, serverNow, head, children }: Props) {
   const t = useTranslations("Kitchen");
+  const pill = useRef<HTMLParagraphElement>(null);
+  useArrivalBeat(pill, id, step);
   const now = useSyncExternalStore(subscribe, () => current || serverNow, () => serverNow);
   const tm = tempoOf(step, now - startMs);
   return (
@@ -86,7 +109,7 @@ export function TempoTicket({ step, startMs, serverNow, head, children }: Props)
       <div className="ticket-top">
         {head}
         {/* Minutes in this step, in a pill whose shape follows the state. */}
-        <p className={`ticket-time ticket-time-${tm.state}`}>
+        <p ref={pill} className={`ticket-time ticket-time-${tm.state}`}>
           <Glyph state={tm.state} />
           <span className="ticket-age-n">{t("tempo.minutes", { count: tm.minutes })}</span>
         </p>

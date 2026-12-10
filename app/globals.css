@@ -1404,6 +1404,45 @@
     gap: 0.375rem;
     font-size: 0.9375rem;
   }
+  /* One item: the quantity in its own column, everything else in the second. */
+  .ticket-items > li {
+    display: grid;
+    grid-template-columns: 2.4em minmax(0, 1fr);
+    column-gap: 0.5rem;
+    align-items: baseline;
+  }
+  .ticket-items > li > :not(.ticket-q) {
+    grid-column: 2;
+  }
+  .ticket-q {
+    font-family: var(--face-mono, inherit);
+    font-weight: 600;
+    text-align: start;
+  }
+  .ticket-choices {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  /* New-order beat on the time pill (components/tempo-ticket.tsx): short, three pulses, then still. */
+  @keyframes ticket-beat {
+    0% {
+      box-shadow: 0 0 0 0 var(--accent);
+    }
+    70% {
+      box-shadow: 0 0 0 10px transparent;
+    }
+    100% {
+      box-shadow: 0 0 0 0 transparent;
+    }
+  }
+  .ticket-beat {
+    animation: ticket-beat 1.6s ease-out 3;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ticket-beat {
+      animation: none;
+    }
+  }
   .ticket-note {
     margin-top: 0.25rem;
     padding: 0.5rem 0.625rem;

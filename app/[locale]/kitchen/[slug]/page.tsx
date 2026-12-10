@@ -127,6 +127,7 @@ async function Board({ params }: { params: Params }) {
                 {columnOrders.map((order) => (
                   <TempoTicket
                     key={order.id}
+                    id={order.id}
                     step={status}
                     startMs={stepStart(order).getTime()}
                     serverNow={serverNow}
@@ -144,9 +145,12 @@ async function Board({ params }: { params: Params }) {
                         const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
                         return (
                           <li key={item.id}>
-                            <span className="font-semibold">{t("line", { quantity: item.quantity, name: item.name })}</span>
+                            {/* Quantity in its own column (mono); the name, options, note and recipe in the
+                                second (CSS grid on .ticket-items > li). Read as "2× Harira". */}
+                            <span className="ticket-q" dir="ltr">{t("quantity", { quantity: item.quantity })}</span>
+                            <span className="font-semibold">{item.name}</span>
                             {item.choices.length > 0 && (
-                              <ul className="ms-4 text-sm">
+                              <ul className="ticket-choices">
                                 {item.choices.map((c) => (
                                   <li key={c.id}>{t("choice", { group: c.groupName, choice: c.choiceName })}</li>
                                 ))}
@@ -160,7 +164,7 @@ async function Board({ params }: { params: Params }) {
                               </p>
                             )}
                             {recipe && (
-                              <details className="disclosure mt-1 ms-4">
+                              <details className="disclosure mt-1">
                                 <summary className="link text-sm">{t("recipe")}</summary>
                                 <p className="surface mt-1 whitespace-pre-wrap p-2 text-sm">{recipe}</p>
                               </details>

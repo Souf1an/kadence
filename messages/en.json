@@ -55,7 +55,7 @@
       "READY": "Mark served"
     },
     "table": "Table {number}",
-    "line": "{quantity} × {name}",
+    "quantity": "{quantity}×",
     "recipe": "Recipe",
     "tables": "Tables",
     "stats": "Stats",

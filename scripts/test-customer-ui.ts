@@ -103,6 +103,17 @@ async function main() {
     await js(`(() => { [...document.querySelectorAll("[data-confirmation] > button")].at(-1).click(); return true; })()`);
     check('"Order more" returns to the menu', await until("!document.querySelector('[data-confirmation]') && !document.querySelector('.cg-menu').hidden"));
 
+    // The kitchen board's new-order beat (.ticket-beat, app/globals.css, shared by every page): an element
+    // with the class animates normally and not at all under prefers-reduced-motion.
+    const beat = () => js<string>(`(() => { const p = document.createElement("p"); p.className = "ticket-time ticket-beat"; document.body.append(p);
+      const a = getComputedStyle(p); const r = a.animationName + " " + a.animationDuration + " " + a.animationIterationCount; p.remove(); return r; })()`);
+    const beatOn = await beat();
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await sleep(300);
+    const beatReduced = await beat();
+    await send("Emulation.setEmulatedMedia", { features: [] });
+    check("board beat: 1.6 s x 3 normally, no animation under prefers-reduced-motion", beatOn === "ticket-beat 1.6s 3" && beatReduced.startsWith("none "), `${beatOn} | ${beatReduced}`);
+
     for (const [name, value] of [["prefers-reduced-transparency", "reduce"], ["prefers-reduced-motion", "reduce"]]) {
       await send("Emulation.setEmulatedMedia", { features: [{ name, value }] });
       await sleep(400);
