@@ -33,6 +33,7 @@ import { generateRandomString, hashPassword } from "better-auth/crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
+import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
 import { generateTableCode } from "@/lib/table-code";
 import { parseQuantity, UNIT_KIND_OF, type DisplayUnit } from "@/lib/inventory-units";
 import { restockAverage, snapshotValue } from "@/lib/cost-math";
@@ -463,14 +464,30 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
     // Order.statusChangedAt: when the order entered its CURRENT status (kitchen board tempo). Derived from
     // the times above with NO extra random draws, so the seed stays deterministic. PENDING: NULL (never
     // moved; the board uses createdAt). PREPARING: the start. READY: 11 minutes after the order was placed,
-    // clamped to [start, asOf - 1 min], so the board shows a mix of fresh and late tickets. SERVED: 15
-    // minutes after the start, never after asOf.
+    // clamped to [start, asOf - 1 min], so the board shows a mix of fresh and late tickets. SERVED:
+    // most orders 10 to 19 minutes after the start (17 to 26 minutes after ordering, on tempo); about
+    // one in nine is late, served 1 to 15 minutes past TEMPO_BUDGET_MIN after ordering, so Sales "On
+    // tempo" reads about 85-92% (owner, Dec 10). Busier hours (HOURS weight) are more often late:
+    // 2% at the quietest hour up to 14% at the busiest. The choice and the minutes come from a hash
+    // of the order id (ids are a counter), never from rand(), so every other seeded value is unchanged
+    // and the same asOf still gives the same data. Never after asOf.
+    const hourWeight = new Map(HOURS);
+    const maxWeight = Math.max(...HOURS.map((h) => h[1]));
+    const hash01 = (key: string) => {
+      let h = 0x811c9dc5; // FNV-1a, 32 bits
+      for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
+      return (h >>> 0) / 2 ** 32;
+    };
     const statusChangedAt = (o: SeedOrder): number | null => {
       const start = startedAt.get(o.id);
       if (start === undefined) return null;
       if (o.status === "PREPARING") return start;
       if (o.status === "READY") return Math.max(start, Math.min(o.at!.getTime() + 11 * 60_000, asOf.getTime() - 60_000));
-      return Math.max(start, Math.min(start + 15 * 60_000, asOf.getTime() - 1_000));
+      const weight = o.local ? (hourWeight.get(Math.floor(o.local.sec / 3600)) ?? 0) : 0;
+      const late = hash01(`${o.id}:late`) < 0.02 + 0.12 * (weight / maxWeight);
+      const minutes = Math.floor(hash01(`${o.id}:min`) * (late ? 15 : 10));
+      const served = late ? o.at!.getTime() + (TEMPO_BUDGET_MIN + 1 + minutes) * 60_000 : start + (10 + minutes) * 60_000;
+      return Math.max(start, Math.min(served, asOf.getTime() - 1_000));
     };
     const order = { restock: 0, stocktake: 1, waste: 2, consume: 3 };
     const live = events.filter((e) => e.at.getTime() <= asOf.getTime());
