@@ -1251,150 +1251,195 @@
   }
 }
 
-/* ---- Kitchen board with tempo (slice 3; UX.md sections 5 and 6) ---- */
+/* ---- Kitchen board with tempo (logic: slice 3, Dec 6; look: warm slice 3, Dec 10; UX.md sections 5 and 6) ----
+   Columns are panels; tickets are cards with a time pill. The three tempo states differ by SHAPE as well as
+   colour: on tempo = soft pill + clock; drifting = outlined pill + half disc + a bar on the inline-start edge
+   + the word; off tempo = filled pill + triangle, a 2 px accent frame on the off tint + the words. */
 @layer components {
-  /* Column head: status word + icon + count, a 3 px ink rule under it (no coloured badge). */
+  .board-col {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding: 0.625rem;
+    background-color: var(--panel);
+    border-radius: var(--radius-lg);
+  }
+  .board-col-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
   .board-col-head {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 3px solid var(--ink);
-    font-size: 1.25rem;
-    font-weight: 800;
-    font-stretch: 112%;
+    gap: 0.625rem;
+    padding: 0.5rem 0.5rem 0.25rem;
+    font-size: 1.0625rem;
+    font-weight: 600;
   }
   .board-col-n {
     margin-inline-start: auto;
-    font-size: 1.375rem;
-    font-stretch: 75%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    background-color: var(--sunk);
+    font-size: 0.8125rem;
+    font-weight: 600;
   }
-  .board .ticket + .ticket {
-    margin-top: 0.75rem;
-  }
-  /* One ticket: opaque, 1 px line; drifting = 3 px ink frame; off tempo = the only filled ticket (cobalt). */
   .ticket {
+    position: relative;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem;
+    gap: 0.625rem;
+    padding: 0.875rem 0.875rem 0.75rem;
     background-color: var(--surface-solid);
-    border: 1px solid var(--input-border);
+    border: 1px solid var(--hairline);
     border-radius: var(--radius-md);
   }
   .ticket-drift {
-    border: 3px solid var(--ink);
-    padding: calc(1rem - 2px);
+    border-inline-start: 5px solid var(--accent-ink);
   }
   .ticket-off {
-    background-color: var(--tempo);
-    border-color: var(--tempo);
-    color: var(--on-tempo);
+    border: 2px solid var(--accent);
+    background-color: var(--off-tint);
   }
-  .ticket-tempo {
+  .ticket-top {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.625rem;
   }
   .ticket-head {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 0.25rem 0.75rem;
+    flex-direction: column;
+    gap: 0.1875rem;
+    min-width: 0;
   }
   .ticket-table {
-    font-size: 1.875rem;
-    font-weight: 800;
-    font-stretch: 112%;
-    line-height: 1.1;
+    font-size: 1.3125rem;
+    font-weight: 600;
+    line-height: 1.15;
   }
   .ticket-placed {
-    font-size: 0.9375rem;
+    font-size: 0.75rem;
     color: var(--muted);
   }
+  /* The time pill: minutes in the current step. */
+  .ticket-time {
+    --tri-cut: var(--accent);
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .ticket-time-on {
+    background-color: var(--status-served-bg);
+    color: var(--status-served-ink);
+  }
+  .ticket-time-drift {
+    background-color: var(--surface-solid);
+    border-color: var(--accent-ink);
+    color: var(--accent-ink);
+  }
+  .ticket-time-off {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
   .ticket-age-n {
-    font-size: 1.625rem;
-    font-weight: 800;
-    font-stretch: 75%;
+    font-size: 0.875rem;
+    font-weight: 600;
     line-height: 1;
+  }
+  .tempo-glyph {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+  .tempo-glyph-cut {
+    stroke: var(--tri-cut);
+  }
+  .tempo-glyph-dot {
+    fill: var(--tri-cut);
+  }
+  /* Tick scale: reached ticks in ink (accent ink once drifting or off). */
+  .tempo-scale {
+    display: block;
+    max-width: 100%;
   }
   .tempo-scale .tk {
     fill: var(--input-border);
   }
   .tempo-scale .tk.on {
-    fill: currentColor;
+    fill: var(--ink);
   }
-  /* Kitchen, Ready column: no action by design; a quiet line says who the order waits for. Words + glyph,
-     no colour of its own (currentColor, so it also reads on an off-tempo ticket). */
-  .ticket-waiting {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding-top: 0.5rem;
-    border-top: 1px dashed currentColor;
-    font-size: 0.9375rem;
-    font-weight: 600;
+  .ticket-drift .tempo-scale .tk.on,
+  .ticket-off .tempo-scale .tk.on {
+    fill: var(--accent-ink);
   }
   .ticket-state {
+    --tri-cut: var(--off-tint);
     display: flex;
     align-items: center;
-    gap: 0.375rem;
-    font-weight: 800;
-    font-size: 1.0625rem;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--accent-ink);
   }
-  .ticket-glyph-cut {
-    stroke: var(--tempo);
-  }
-  .ticket-glyph-dot {
-    fill: var(--tempo);
+  .ticket-off .ticket-state {
+    color: var(--ink);
   }
   .ticket-items {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    font-size: 1.125rem;
+    gap: 0.375rem;
+    font-size: 0.9375rem;
   }
   .ticket-note {
-    margin-inline-start: 1rem;
     margin-top: 0.25rem;
-    padding: 0.25rem 0.5rem;
-    border-inline-start: 4px solid var(--ink);
-    background-color: var(--bg-bottom);
+    padding: 0.5rem 0.625rem;
+    border-inline-start: 3px solid var(--ink);
+    border-radius: 0.625rem;
+    background-color: var(--sunk);
     color: var(--ink);
-    font-weight: 600;
-  }
-  .ticket .btn {
-    min-height: 3.5rem;
-    font-size: 1.0625rem;
-  }
-  /* Inside the cobalt ticket every colour inverts; the note and recipe stay ink on their own panel. */
-  .ticket-off .ticket-placed,
-  .ticket-off .link,
-  .ticket-off .tempo-scale .tk {
-    color: var(--on-tempo);
-    fill: var(--on-tempo);
-  }
-  .ticket-off .tempo-scale .tk:not(.on) {
-    opacity: 0.6;
+    font-weight: 400;
   }
   .ticket-off .ticket-note,
   .ticket-off .surface {
     background-color: var(--surface-solid);
-    border-color: var(--ink);
-    color: var(--ink);
   }
-  .ticket-off .btn-primary {
-    background-color: var(--on-tempo);
-    border-color: var(--on-tempo);
-    color: var(--tempo);
+  .ticket .btn {
+    min-height: 3rem;
+    font-size: 1rem;
   }
-  .ticket-off .text-danger {
-    color: var(--on-tempo);
+  /* Kitchen, Ready column: no action by design; a quiet line says who the order waits for. */
+  .ticket-waiting {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.625rem;
+    border-top: 1.5px dashed var(--input-border);
+    font-size: 0.875rem;
+    font-weight: 500;
   }
-  .ticket-off :focus-visible {
-    outline-color: var(--on-tempo);
+  .ticket-waiting-ico {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+  }
+  /* RTL: the scale fills from the inline start and the waiting arrow points to the inline end. */
+  [dir="rtl"] .tempo-scale,
+  [dir="rtl"] .ticket-waiting-ico {
+    transform: scaleX(-1);
   }
 }
 

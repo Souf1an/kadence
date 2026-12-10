@@ -113,17 +113,17 @@ async function Board({ params }: { params: Params }) {
       <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
 
       {/* Legibility first: large type, opaque tickets, status and tempo in TEXT (never colour alone). */}
-      <div className="board mt-6 grid gap-6 md:grid-cols-3">
+      <div className="board mt-6 grid items-start gap-3 md:grid-cols-3">
         {STATUSES.map((status) => {
           const columnOrders = orders.filter((o) => o.status === status);
           return (
-            <section key={status} aria-labelledby={`col-${status}`}>
+            <section key={status} className="board-col" aria-labelledby={`col-${status}`}>
               <h2 id={`col-${status}`} className="board-col-head">
                 <StatusIcon status={status} />
                 {t(`columns.${status}`)}
                 <span className="board-col-n" dir="ltr">{columnOrders.length}</span>
               </h2>
-              <div className="mt-3 space-y-3">
+              <div className="board-col-list">
                 {columnOrders.map((order) => (
                   <TempoTicket
                     key={order.id}
@@ -179,8 +179,9 @@ async function Board({ params }: { params: Params }) {
                     ) : status === "READY" ? (
                       // The kitchen has no Ready action by design (lib/order-rules.ts): say who the order waits for.
                       <p className="ticket-waiting">
-                        <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false">
-                          <path d="M2 9h7M6 5.5 9.5 9 6 12.5M11.5 3.5v11" fill="none" stroke="currentColor" strokeWidth={1.6} />
+                        {/* Arrow towards the service edge: mirrored under dir="rtl" (CSS). */}
+                        <svg viewBox="0 0 24 24" className="ticket-waiting-ico" aria-hidden="true" focusable="false">
+                          <path d="M3 13h10M9 8.5l4.5 4.5L9 17.5M17.5 5v16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
                         {t("waitingForService")}
                       </p>
