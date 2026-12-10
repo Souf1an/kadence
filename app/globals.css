@@ -2658,6 +2658,54 @@
   }
 }
 
+/* ---- Warm slice 7: waiter (the board for a waiter, app/[locale]/kitchen/[slug]/page.tsx) -----------
+   "To serve" (full Ready tickets) then "In the kitchen" (compact rows: table, placed, status, time). */
+@layer components {
+  .waiter {
+    display: grid;
+    align-items: start;
+    gap: 0.75rem;
+  }
+  @media (min-width: 768px) {
+    .waiter {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+  .waiter-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .waiter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding: 0.75rem 0.875rem;
+    background-color: var(--surface-solid);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+  }
+  .waiter-row-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .waiter-row .ticket-table {
+    font-size: 1rem;
+  }
+  .waiter-row .ticket-placed {
+    white-space: nowrap;
+  }
+  .waiter-items {
+    grid-column: 1 / -1;
+  }
+  .waiter-row .badge svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
 /* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
 /* No backdrop-filter: opaque-ish surfaces. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

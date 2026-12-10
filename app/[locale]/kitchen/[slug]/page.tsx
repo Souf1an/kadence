@@ -10,7 +10,7 @@ import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { getStaffContext } from "@/lib/staff";
 import { byStepStart, stepStart } from "@/lib/tempo";
-import { TempoTicket } from "@/components/tempo-ticket";
+import { TempoPill, TempoTicket } from "@/components/tempo-ticket";
 import { isolate } from "@/lib/bidi";
 
 type Params = Promise<{ slug: string }>;
@@ -104,14 +104,137 @@ async function Board({ params }: { params: Params }) {
   const serverNow = requestTime();
   orders.sort(byStepStart);
 
+  // The order's items: quantity, name, options, the customer's note and (only for roles allowed) the recipe.
+  const itemList = (order: (typeof orders)[number]) => (
+    <ul className="ticket-items">
+      {order.items.map((item) => {
+        const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
+        return (
+          <li key={item.id}>
+            {/* Quantity in its own column (mono); the name, options, note and recipe in the
+                second (CSS grid on .ticket-items > li). Read as "2× Harira". */}
+            <span className="ticket-q" dir="ltr">{t("quantity", { quantity: item.quantity })}</span>
+            <span className="font-semibold">{item.name}</span>
+            {item.choices.length > 0 && (
+              <ul className="ticket-choices">
+                {item.choices.map((c) => (
+                  <li key={c.id}>{t("choice", { group: c.groupName, choice: c.choiceName })}</li>
+                ))}
+              </ul>
+            )}
+            {/* Customer note: plain text (React escapes it), highlighted. dir="auto"
+                so an Arabic note reads correctly on an English board. */}
+            {item.note && (
+              <p className="ticket-note">
+                {t("note")} <span dir="auto">{item.note}</span>
+              </p>
+            )}
+            {recipe && (
+              <details className="disclosure mt-1">
+                <summary className="link text-sm">{t("recipe")}</summary>
+                <p className="surface mt-1 whitespace-pre-wrap p-2 text-sm">{recipe}</p>
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  // One full ticket (board columns, and the waiter's "To serve" list).
+  const ticket = (order: (typeof orders)[number]) => {
+    const status = order.status as (typeof STATUSES)[number];
+    return (
+      <TempoTicket
+        key={order.id}
+        id={order.id}
+        step={status}
+        startMs={stepStart(order).getTime()}
+        serverNow={serverNow}
+        head={
+          <div className="ticket-head">
+            <span className="ticket-table">{t("table", { number: order.table.number })}</span>
+            <span className="ticket-placed">
+              {t("placedAt", { time: formatTime(order.createdAt, locale, offsetOf(order.createdAt)) })}
+            </span>
+          </div>
+        }
+      >
+        {itemList(order)}
+        {canAdvance(staff.role, status) ? (
+          <AdvanceButton
+            slug={slug}
+            orderId={order.id}
+            from={status}
+            label={t(`actions.${status}`)}
+          />
+        ) : status === "READY" ? (
+          // The kitchen has no Ready action by design (lib/order-rules.ts): say who the order waits for.
+          <p className="ticket-waiting">
+            {/* Arrow towards the service edge: mirrored under dir="rtl" (CSS). */}
+            <svg viewBox="0 0 24 24" className="ticket-waiting-ico" aria-hidden="true" focusable="false">
+              <path d="M3 13h10M9 8.5l4.5 4.5L9 17.5M17.5 5v16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {t("waitingForService")}
+          </p>
+        ) : null}
+      </TempoTicket>);
+  };
+  const isWaiter = staff.role === "WAITER";
+  const ready = orders.filter((o) => o.status === "READY");
+  const inKitchen = orders.filter((o) => o.status !== "READY");
+
   return (
     <>
       <KitchenLive restaurantId={staff.restaurant.id} />
       {/* Screen readers: "N new orders" when new orders arrive (never on load, never twice). */}
       <NewOrdersAnnouncer pendingIds={orders.filter((o) => o.status === "PENDING").map((o) => o.id)} />
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (./layout.tsx). */}
-      <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
+      <h1 className="text-2xl font-bold">{isWaiter ? t("serviceTitle") : t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
 
+      {isWaiter ? (
+        // Waiter (warm slice 7): what to serve first (Ready, full tickets with Mark served), then a compact
+        // read-only list of what is still in the kitchen, each with its status pill and live time pill.
+        <div className="waiter mt-4">
+          <section className="board-col" aria-labelledby="col-READY">
+            <h2 id="col-READY" className="board-col-head">
+              <StatusIcon status="READY" />
+              {t("toServe")}
+              <span className="board-col-n" dir="ltr">{ready.length}</span>
+            </h2>
+            <div className="board-col-list">
+              {ready.length === 0 && <p className="text-sm text-muted">{t("nothingToServe")}</p>}
+              {ready.map(ticket)}
+            </div>
+          </section>
+          <section className="board-col" aria-labelledby="col-kitchen">
+            <h2 id="col-kitchen" className="board-col-head">
+              <StatusIcon status="PREPARING" />
+              {t("inKitchen")}
+              <span className="board-col-n" dir="ltr">{inKitchen.length}</span>
+            </h2>
+            <ul className="waiter-rows">
+              {inKitchen.map((order) => (
+                <li key={order.id} className="waiter-row">
+                  <div className="waiter-row-main">
+                    <span className="ticket-table">{t("table", { number: order.table.number })}</span>
+                    <span className="ticket-placed">{t("placedAt", { time: formatTime(order.createdAt, locale, offsetOf(order.createdAt)) })}</span>
+                  </div>
+                  <span className={order.status === "PENDING" ? "badge badge-new" : "badge badge-prep"}>
+                    <StatusIcon status={order.status as (typeof STATUSES)[number]} />
+                    {t(`columns.${order.status as (typeof STATUSES)[number]}`)}
+                  </span>
+                  <TempoPill step={order.status as (typeof STATUSES)[number]} startMs={stepStart(order).getTime()} serverNow={serverNow} />
+                  <details className="waiter-items">
+                    <summary className="link text-sm">{t("itemCount", { count: order.items.reduce((n, i) => n + i.quantity, 0) })}</summary>
+                    {itemList(order)}
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
+      ) : (
+      <>
       {/* Legibility first: large type, opaque tickets, status and tempo in TEXT (never colour alone). */}
       <div className="board mt-6 grid items-start gap-3 md:grid-cols-3">
         {STATUSES.map((status) => {
@@ -124,79 +247,14 @@ async function Board({ params }: { params: Params }) {
                 <span className="board-col-n" dir="ltr">{columnOrders.length}</span>
               </h2>
               <div className="board-col-list">
-                {columnOrders.map((order) => (
-                  <TempoTicket
-                    key={order.id}
-                    id={order.id}
-                    step={status}
-                    startMs={stepStart(order).getTime()}
-                    serverNow={serverNow}
-                    head={
-                      <div className="ticket-head">
-                        <span className="ticket-table">{t("table", { number: order.table.number })}</span>
-                        <span className="ticket-placed">
-                          {t("placedAt", { time: formatTime(order.createdAt, locale, offsetOf(order.createdAt)) })}
-                        </span>
-                      </div>
-                    }
-                  >
-                    <ul className="ticket-items">
-                      {order.items.map((item) => {
-                        const recipe = item.menuItemId ? recipes.get(item.menuItemId) : undefined;
-                        return (
-                          <li key={item.id}>
-                            {/* Quantity in its own column (mono); the name, options, note and recipe in the
-                                second (CSS grid on .ticket-items > li). Read as "2× Harira". */}
-                            <span className="ticket-q" dir="ltr">{t("quantity", { quantity: item.quantity })}</span>
-                            <span className="font-semibold">{item.name}</span>
-                            {item.choices.length > 0 && (
-                              <ul className="ticket-choices">
-                                {item.choices.map((c) => (
-                                  <li key={c.id}>{t("choice", { group: c.groupName, choice: c.choiceName })}</li>
-                                ))}
-                              </ul>
-                            )}
-                            {/* Customer note: plain text (React escapes it), highlighted. dir="auto"
-                                so an Arabic note reads correctly on an English board. */}
-                            {item.note && (
-                              <p className="ticket-note">
-                                {t("note")} <span dir="auto">{item.note}</span>
-                              </p>
-                            )}
-                            {recipe && (
-                              <details className="disclosure mt-1">
-                                <summary className="link text-sm">{t("recipe")}</summary>
-                                <p className="surface mt-1 whitespace-pre-wrap p-2 text-sm">{recipe}</p>
-                              </details>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    {canAdvance(staff.role, status) ? (
-                      <AdvanceButton
-                        slug={slug}
-                        orderId={order.id}
-                        from={status}
-                        label={t(`actions.${status}`)}
-                      />
-                    ) : status === "READY" ? (
-                      // The kitchen has no Ready action by design (lib/order-rules.ts): say who the order waits for.
-                      <p className="ticket-waiting">
-                        {/* Arrow towards the service edge: mirrored under dir="rtl" (CSS). */}
-                        <svg viewBox="0 0 24 24" className="ticket-waiting-ico" aria-hidden="true" focusable="false">
-                          <path d="M3 13h10M9 8.5l4.5 4.5L9 17.5M17.5 5v16" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        {t("waitingForService")}
-                      </p>
-                    ) : null}
-                  </TempoTicket>
-                ))}
+                {columnOrders.map(ticket)}
               </div>
             </section>
           );
         })}
       </div>
+      </>
+      )}
     </>
   );
 }

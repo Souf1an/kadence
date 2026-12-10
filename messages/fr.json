@@ -70,7 +70,12 @@
       "off": "Hors tempo +{count} min"
     },
     "placedAt": "Passée à {time}",
-    "waitingForService": "En attente du service"
+    "waitingForService": "En attente du service",
+    "serviceTitle": "Service",
+    "toServe": "À servir",
+    "inKitchen": "En cuisine",
+    "nothingToServe": "Rien à servir pour le moment.",
+    "itemCount": "{count, plural, one {# article} other {# articles}}"
   },
   "Shell": {
     "navLabel": "Restaurant",

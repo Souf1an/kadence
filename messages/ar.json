@@ -70,7 +70,12 @@
       "off": "خارج الإيقاع +{count} د"
     },
     "placedAt": "طُلب {time}",
-    "waitingForService": "بانتظار التقديم"
+    "waitingForService": "بانتظار التقديم",
+    "serviceTitle": "الخدمة",
+    "toServe": "للتقديم",
+    "inKitchen": "في المطبخ",
+    "nothingToServe": "لا شيء للتقديم الآن.",
+    "itemCount": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {{count} أطباق} many {{count} طبقًا} other {{count} طبق}}"
   },
   "Shell": {
     "navLabel": "المطعم",

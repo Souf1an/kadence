@@ -125,3 +125,17 @@ export function TempoTicket({ id, step, startMs, serverNow, head, children }: Pr
     </article>
   );
 }
+
+/** The time pill alone (the waiter's compact "In the kitchen" rows): same clock, same states and shapes. */
+export function TempoPill({ step, startMs, serverNow }: { step: TempoStep; startMs: number; serverNow: number }) {
+  const t = useTranslations("Kitchen");
+  const now = useSyncExternalStore(subscribe, () => current || serverNow, () => serverNow);
+  const tm = tempoOf(step, now - startMs);
+  return (
+    <p className={`ticket-time ticket-time-${tm.state}`}>
+      <Glyph state={tm.state} />
+      <span className="ticket-age-n">{t("tempo.minutes", { count: tm.minutes })}</span>
+      {tm.state !== "on" && <span className="sr-only">{tm.state === "off" ? t("tempo.off", { count: tm.over }) : t("tempo.drift")}</span>}
+    </p>
+  );
+}
