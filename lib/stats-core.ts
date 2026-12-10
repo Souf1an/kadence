@@ -35,6 +35,7 @@ import { prisma } from "@/lib/prisma";
 import type { LocalDate, Period, ResolvedRange } from "@/lib/stats-range";
 import { RESTAURANT_TIME_ZONE } from "@/lib/time-zone";
 import { divRoundHalfUp, SCALE } from "@/lib/cost-math";
+import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
 
 const TZ = RESTAURANT_TIME_ZONE;
 
@@ -148,12 +149,41 @@ export const statsSql = {
     )
     SELECT COALESCE(mi."name", g.copied) AS name,
            (mi."id" IS NULL)             AS removed,
+           mi."thumbUrl"                 AS thumb,
            g.qty                         AS qty,
            g.sales                       AS sales
     FROM grouped g
     LEFT JOIN "MenuItem" mi ON mi."id" = g.mid AND mi."restaurantId" = ${restaurantId}
     ORDER BY g.qty DESC, g.sales DESC, name ASC
     LIMIT 10`,
+
+  // On tempo (Sales, Dec 10): served orders of the period whose time from placed to served
+  // (statusChangedAt, set by every status write; the last one is SERVED) is within budgetMin minutes.
+  // A served order with no statusChangedAt (served before the column existed) is not timed.
+  onTempo: (restaurantId: string, p: Period, budgetMin: number) => Prisma.sql`
+    SELECT COUNT(o."statusChangedAt")::bigint AS timed,
+           COUNT(*) FILTER (WHERE o."statusChangedAt" - o."createdAt" <= make_interval(mins => ${budgetMin}::int))::bigint AS on_tempo
+    FROM "Order" o
+    WHERE ${servedIn(restaurantId, p)}`,
+
+  // Recent orders of the period, any status (newest first): table, time, item count, value, status.
+  // No order reference (owner, Dec 8: none is shown anywhere).
+  recentOrders: (restaurantId: string, p: Period, limit: number) => Prisma.sql`
+    SELECT o."id"                                    AS id,
+           o."status"::text                          AS status,
+           o."createdAt"                             AS "createdAt",
+           t."number"                                AS "table",
+           COALESCE(SUM(oi."quantity"), 0)::bigint   AS items,
+           COALESCE(SUM(${lineAmount}), 0)::bigint   AS total
+    FROM "Order" o
+    JOIN "DiningTable" t ON t."id" = o."tableId" AND t."restaurantId" = ${restaurantId}
+    LEFT JOIN "OrderItem" oi ON oi."orderId" = o."id"
+    WHERE o."restaurantId" = ${restaurantId}
+      AND o."createdAt" >= ${utcMidnight(p.start)}
+      AND o."createdAt" <  ${utcMidnight(p.end)}
+    GROUP BY o."id", o."status", o."createdAt", t."number"
+    ORDER BY o."createdAt" DESC, o."id" DESC
+    LIMIT ${limit}`,
 
   salesByCategory: (restaurantId: string, p: Period) => Prisma.sql`
     WITH lines AS (
@@ -250,7 +280,9 @@ export type Totals = { sales: number; orders: number; items: number; averageOrde
 export type Kpis = { current: Totals; previous: Totals; inProgress: { orders: number; value: number } };
 export type DayPoint = { day: LocalDate; orders: number; sales: number };
 export type HourPoint = { hour: number; orders: number };
-export type DishRow = { name: string; removed: boolean; quantity: number; sales: number };
+export type DishRow = { name: string; removed: boolean; quantity: number; sales: number; thumb: string | null };
+export type OnTempo = { timed: number; onTempo: number; share: number | null };
+export type RecentOrder = { id: string; status: string; createdAt: Date; table: number; items: number; total: number };
 export type CategoryRow = { name: string | null; unknown: boolean; quantity: number; sales: number; share: number };
 export type TableRow = { number: number; orders: number; sales: number };
 
@@ -307,15 +339,32 @@ export async function getOrdersByHour(restaurantId: string, range: ResolvedRange
 }
 
 export async function getTopDishes(restaurantId: string, range: ResolvedRange): Promise<DishRow[]> {
-  const rows = await prisma.$queryRaw<{ name: string; removed: boolean; qty: bigint; sales: bigint }[]>(
+  const rows = await prisma.$queryRaw<{ name: string; removed: boolean; thumb: string | null; qty: bigint; sales: bigint }[]>(
     statsSql.topDishes(restaurantId, range.current),
   );
   return rows.map((r) => ({
     name: r.name,
     removed: r.removed,
+    thumb: r.thumb,
     quantity: toSafeNumber(r.qty, "quantity"),
     sales: toSafeNumber(r.sales, "sales"),
   }));
+}
+
+/** Served orders of the period placed-to-served within TEMPO_BUDGET_MIN (lib/tempo.ts). */
+export async function getOnTempo(restaurantId: string, p: Period): Promise<OnTempo> {
+  const [row] = await prisma.$queryRaw<{ timed: bigint; on_tempo: bigint }[]>(statsSql.onTempo(restaurantId, p, TEMPO_BUDGET_MIN));
+  const timed = toSafeNumber(row?.timed, "timed orders");
+  const onTempo = toSafeNumber(row?.on_tempo, "on-tempo orders");
+  return { timed, onTempo, share: timed > 0 ? onTempo / timed : null };
+}
+
+export const RECENT_ORDERS_SHOWN = 6;
+export async function getRecentOrders(restaurantId: string, p: Period): Promise<RecentOrder[]> {
+  const rows = await prisma.$queryRaw<{ id: string; status: string; createdAt: Date; table: number; items: bigint; total: bigint }[]>(
+    statsSql.recentOrders(restaurantId, p, RECENT_ORDERS_SHOWN),
+  );
+  return rows.map((r) => ({ id: r.id, status: r.status, createdAt: r.createdAt, table: toSafeNumber(r.table, "table"), items: toSafeNumber(r.items, "items"), total: toSafeNumber(r.total, "total") }));
 }
 
 export async function getSalesByCategory(restaurantId: string, range: ResolvedRange): Promise<CategoryRow[]> {
@@ -483,10 +532,12 @@ export type StatsDashboard = {
   byCategory: CategoryRow[];
   byTable: TableRow[];
   costs: CostStats;
+  onTempo: { current: OnTempo; previous: OnTempo };
+  recent: RecentOrder[];
 };
 
 export async function getStatsDashboard(restaurantId: string, range: ResolvedRange): Promise<StatsDashboard> {
-  const [kpis, byDay, byHour, topDishes, byCategory, byTable, costs] = await Promise.all([
+  const [kpis, byDay, byHour, topDishes, byCategory, byTable, costs, onCurrent, onPrevious, recent] = await Promise.all([
     getKpis(restaurantId, range),
     getSalesByDay(restaurantId, range),
     getOrdersByHour(restaurantId, range),
@@ -494,6 +545,9 @@ export async function getStatsDashboard(restaurantId: string, range: ResolvedRan
     getSalesByCategory(restaurantId, range),
     getSalesByTable(restaurantId, range),
     getCostStats(restaurantId, range),
+    getOnTempo(restaurantId, range.current),
+    getOnTempo(restaurantId, range.previous),
+    getRecentOrders(restaurantId, range.current),
   ]);
-  return { kpis, byDay, byHour, topDishes, byCategory, byTable, costs };
+  return { kpis, byDay, byHour, topDishes, byCategory, byTable, costs, onTempo: { current: onCurrent, previous: onPrevious }, recent };
 }

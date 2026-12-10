@@ -24,12 +24,15 @@ import {
   getSalesByDay,
   getSalesByTable,
   getStatsDashboard,
+  getOnTempo,
+  getRecentOrders,
   getTopDishes,
   statsSql,
   toSafeNumber,
 } from "../lib/stats-core";
 import { addDays, isLocalDate, parseRange, resolveRange, type LocalDate, type RangeKey } from "../lib/stats-range";
 import { RESTAURANT_TIME_ZONE as TZ } from "../lib/time-zone";
+import { TEMPO, TEMPO_BUDGET_MIN } from "../lib/tempo";
 
 type Status = "PENDING" | "PREPARING" | "READY" | "SERVED" | "CANCELLED";
 type Line = { menuItemId: string | null; name: string; unitPrice: number; quantity: number };
@@ -202,11 +205,11 @@ async function testCore() {
   await prisma.menuItem.delete({ where: { id: d4.id } }); // OrderItem.menuItemId -> NULL
   const top = await getTopDishes(a.id, july);
   check("renamed dish merges under its CURRENT name (New name x3, 3000; no 'Old name' row)",
-    top.some((d) => eq(d, { name: "New name", removed: false, quantity: 3, sales: 3000 })) && !top.some((d) => d.name === "Old name"),
+    top.some((d) => eq(d, { name: "New name", removed: false, thumb: null, quantity: 3, sales: 3000 })) && !top.some((d) => d.name === "Old name"),
     JSON.stringify(top));
   check("top dishes ordered by quantity (Gone dish 4 before New name 3)", eq(top.map((d) => d.name), ["Gone dish", "New name"]), JSON.stringify(top));
   check("deleted dish still listed under its copied name (Gone dish x4, removed)",
-    top.some((d) => eq(d, { name: "Gone dish", removed: true, quantity: 4, sales: 2000 })), JSON.stringify(top));
+    top.some((d) => eq(d, { name: "Gone dish", removed: true, thumb: null, quantity: 4, sales: 2000 })), JSON.stringify(top));
   const cats = await getSalesByCategory(a.id, july);
   check("categories: Mains 3000 (60 %), unknown bucket 2000 (40 %)",
     eq(cats.map((c) => [c.name, c.unknown, c.sales, Math.round(c.share * 100)]), [["Mains", false, 3000, 60], [null, true, 2000, 40]]),
@@ -214,6 +217,41 @@ async function testCore() {
   const kj = await getKpis(a.id, july);
   check("previous day had no sales -> change shown as —, never NaN",
     kj.previous.sales === 0 && formatChange(kj.current.sales, kj.previous.sales, "en") === "—");
+
+  console.log("\n== On tempo: served within TEMPO_BUDGET_MIN of ordering (range today = 2026-09-10)");
+  check(`the budget is derived from the tempo limits (New ${TEMPO.PENDING.off} + Preparing ${TEMPO.PREPARING.off} + Ready ${TEMPO.READY.off} = ${TEMPO_BUDGET_MIN} min)`,
+    TEMPO_BUDGET_MIN === TEMPO.PENDING.off + TEMPO.PREPARING.off + TEMPO.READY.off && TEMPO_BUDGET_MIN === 29);
+  const sept = resolveRange("today", "2026-09-10");
+  const timedOrder = async (rid: string, tableId: string, status: Status, placedLocal: string, servedAfterMs: number | null, qty = 1) => {
+    const placed = await localToUtc(placedLocal);
+    return prisma.order.create({
+      data: { restaurantId: rid, tableId, status, createdAt: placed, statusChangedAt: servedAfterMs === null ? null : new Date(placed.getTime() + servedAfterMs), items: { create: [L(d1.id, "Tagine", 5000, qty)] } },
+      select: { id: true },
+    });
+  };
+  const MIN = 60_000;
+  await timedOrder(a.id, t1, "SERVED", "2026-09-10 12:00", 10 * MIN);
+  await timedOrder(a.id, t1, "SERVED", "2026-09-10 12:10", TEMPO_BUDGET_MIN * MIN); // exactly the budget: on tempo
+  await timedOrder(a.id, t2, "SERVED", "2026-09-10 12:20", TEMPO_BUDGET_MIN * MIN + 1_000); // one second over: off
+  await timedOrder(a.id, t2, "SERVED", "2026-09-10 12:30", null); // served before statusChangedAt existed: not timed
+  await timedOrder(a.id, t1, "READY", "2026-09-10 12:40", 5 * MIN, 2); // not served: not counted
+  await timedOrder(a.id, t1, "CANCELLED", "2026-09-10 12:50", 5 * MIN, 3); // cancelled: not counted
+  await prisma.order.create({ data: { restaurantId: b.id, tableId: b.tables[0], status: "SERVED", createdAt: await localToUtc("2026-09-10 12:00"), statusChangedAt: await localToUtc("2026-09-10 12:05"), items: { create: [L(bDish.id, "Other tenant dish", 9999, 1)] } } });
+  await timedOrder(a.id, t1, "SERVED", "2026-09-09 20:00", 40 * MIN); // previous day, off tempo
+  const onNow = await getOnTempo(a.id, sept.current);
+  const onPrev = await getOnTempo(a.id, sept.previous);
+  check("today: 3 timed served orders, 2 on tempo (10 min, exactly 29 min), the 29 min 1 s one off; NULL, READY, CANCELLED and the other tenant excluded",
+    eq(onNow, { timed: 3, onTempo: 2, share: 2 / 3 }), JSON.stringify(onNow));
+  check("previous day: 1 timed, 0 on tempo (share 0)", eq(onPrev, { timed: 1, onTempo: 0, share: 0 }), JSON.stringify(onPrev));
+  const onEmpty = await getOnTempo(a.id, resolveRange("today", "2026-09-20").current);
+  check("a day with no served orders: share null (shown as a dash), never NaN", eq(onEmpty, { timed: 0, onTempo: 0, share: null }), JSON.stringify(onEmpty));
+  const recent = await getRecentOrders(a.id, sept.current);
+  check("recent orders: every status of the period, newest first, this tenant only (6 orders, 12:50 CANCELLED first)",
+    recent.length === 6 && recent[0].status === "CANCELLED" && recent.every((o, i) => i === 0 || o.createdAt <= recent[i - 1].createdAt) && recent.every((o) => [1, 2].includes(o.table)),
+    JSON.stringify(recent.map((o) => [o.status, o.table])));
+  check("recent orders: item count and total per order (CANCELLED: 3 items, 15000)", recent[0].items === 3 && recent[0].total === 15000, JSON.stringify(recent[0]));
+  check("recent orders: only table, time, items, total, status (and the row key); no order reference",
+    Object.keys(recent[0]).sort().join(",") === "createdAt,id,items,status,table,total");
 
   console.log("\n== Large totals (beyond 2^31 and 2^32)");
   const big = resolveRange("today", "2026-08-05");
@@ -313,7 +351,7 @@ async function testHttp(restaurant: Awaited<ReturnType<typeof makeRestaurant>>) 
   // EVERY page's payload (the layout's not-found boundary template), so it proves nothing.
   const notFound = (b: string) => /NEXT_HTTP_ERROR_FALLBACK;404/.test(b);
   const path = `/en/kitchen/${restaurant.slug}/stats`;
-  const title = `${restaurant.name} · Stats`;
+  const title = ">Sales</h1>";
 
   const owner = await get(path, cookies.OWNER);
   // Rendered text carries invisible bidi isolate marks around interpolated values (lib/bidi.ts): strip them before matching text.

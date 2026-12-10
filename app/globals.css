@@ -1884,6 +1884,369 @@
   display: none;
 }
 
+/* ---- Warm slice 4: Sales (app/[locale]/kitchen/[slug]/stats) --------------------------------------
+   Header with the range pills; a KPI row led by "On tempo" (the only filled card, twice as wide on wide
+   screens); the orders-by-hour chart next to top dishes; recent orders (rows on desktop, cards on a phone). */
+@layer components {
+  .sales-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1rem;
+  }
+  /* Six ranges: they wrap (never a sideways scroll that hides some) on a narrow screen. */
+  .sales-ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.25rem;
+    background-color: var(--panel);
+    border-radius: 1.625rem;
+  }
+  .sales-range {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1.5px solid transparent;
+    border-radius: 999px;
+    color: var(--ink);
+    font-family: var(--face-mono, inherit);
+    font-size: 0.875rem;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .sales-range:hover {
+    background-color: var(--sunk);
+  }
+  .sales-range[aria-current="page"] {
+    background-color: var(--surface-solid);
+    border-color: var(--ink);
+    font-weight: 600;
+  }
+  .sales-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+  .kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 1rem 1.125rem;
+    background-color: var(--surface-solid);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-md);
+  }
+  .kpi-label {
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+  /* A money value breaks only between the currency and the number, never inside the number. */
+  .kpi-value {
+    font-size: clamp(1.375rem, 5.4vw, 1.875rem);
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .kpi-money {
+    white-space: nowrap;
+  }
+  .kpi-cur {
+    margin-inline: 0.25em;
+    font-size: 0.5em;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .kpi-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.5rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .kpi-tempo {
+    grid-column: 1 / -1;
+    gap: 0.625rem;
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+  }
+  .kpi-tempo-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .kpi-tempo-label {
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+  .kpi-tempo-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.75rem;
+    padding: 0 0.625rem;
+    border: 1.5px solid var(--on-accent);
+    border-radius: 999px;
+    font-family: var(--face-mono, inherit);
+    font-size: 0.8125rem;
+  }
+  .kpi-tempo-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 1.125rem;
+  }
+  .kpi-tempo-value {
+    font-size: 3.25rem;
+    font-weight: 600;
+    line-height: 0.95;
+  }
+  /* 20 ticks, filled from the inline start (flex follows the page direction). */
+  .kpi-ticks {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    gap: 4px;
+    min-width: 9rem;
+    height: 2.125rem;
+  }
+  .kpi-ticks i {
+    flex: 1;
+    max-width: 7px;
+    height: 12px;
+    border: 1.5px solid var(--on-accent);
+    border-radius: 2px;
+  }
+  .kpi-ticks i.on {
+    height: 32px;
+    background-color: var(--on-accent);
+  }
+  .kpi-tempo-split {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    font-size: 0.8125rem;
+  }
+  .kpi-tempo-split span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .kpi-tri-cut {
+    stroke: var(--accent);
+  }
+  .kpi-tri-dot {
+    fill: var(--accent);
+  }
+  .kpi-tempo-note {
+    font-size: 0.75rem;
+  }
+  @media (min-width: 768px) {
+    .sales-kpis {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1280px) {
+    .sales-kpis {
+      grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+    }
+    .kpi-tempo {
+      grid-column: auto;
+    }
+  }
+  .sales-card {
+    min-width: 0;
+    padding: 1.25rem;
+    background-color: var(--surface-solid);
+    border: 1px solid var(--hairline);
+    border-radius: var(--radius-lg);
+  }
+  .sales-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+  }
+  .sales-card-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .sales-grid {
+    display: grid;
+    gap: 1rem;
+  }
+  @media (min-width: 1100px) {
+    .sales-grid {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    }
+  }
+  /* Chart (charts.tsx) */
+  .chart-aside {
+    font-family: var(--face-mono, inherit);
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .chart-bar {
+    fill: var(--chart-bar);
+    stroke: var(--chart-edge);
+    stroke-width: 1.5;
+  }
+  .chart-peak {
+    fill: var(--chart-peak);
+    stroke: var(--chart-peak);
+  }
+  .chart-grid {
+    stroke: var(--hairline);
+    stroke-dasharray: 3 4;
+  }
+  .chart-base {
+    stroke: var(--input-border);
+  }
+  .chart-tick {
+    fill: var(--muted);
+    font-family: var(--face-mono, inherit);
+  }
+  .chart-peak-label {
+    fill: var(--ink);
+    font-family: var(--face-mono, inherit);
+  }
+  /* Top dishes */
+  .top-dishes {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  .top-dishes > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .top-dish-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+  }
+  .top-dish-name {
+    overflow: hidden;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .top-dish-bar {
+    display: block;
+    height: 6px;
+    background-color: var(--sunk);
+    border-radius: 999px;
+  }
+  .top-dish-bar i {
+    display: block;
+    height: 100%;
+    background-color: var(--accent);
+    border-radius: 999px;
+  }
+  .top-dish-n {
+    white-space: nowrap;
+  }
+  .top-dish-n .num {
+    font-weight: 600;
+  }
+  /* Recent orders: rows on wide screens, cards on a phone. */
+  .recent-orders {
+    width: 100%;
+    margin-top: 0.75rem;
+    border-collapse: separate;
+    border-spacing: 0 0.5rem;
+    font-size: 0.9375rem;
+  }
+  .recent-orders th {
+    padding: 0.25rem 0.875rem;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--muted);
+    text-align: start;
+  }
+  .recent-orders td {
+    padding: 0.75rem 0.875rem;
+    background-color: var(--sunk);
+  }
+  .recent-orders td:first-child {
+    border-start-start-radius: var(--radius-sm);
+    border-end-start-radius: var(--radius-sm);
+  }
+  .recent-orders td:last-child {
+    border-start-end-radius: var(--radius-sm);
+    border-end-end-radius: var(--radius-sm);
+  }
+  .recent-table {
+    font-weight: 600;
+  }
+  .sales-card table:not(.recent-orders) :is(td, th) + :is(td, th) {
+    padding-inline-start: 0.75rem;
+  }
+  @media (max-width: 639px) {
+    .recent-orders thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .recent-orders,
+    .recent-orders tbody {
+      display: block;
+    }
+    .recent-orders tr {
+      display: grid;
+      grid-template-areas: "table status" "time total" "items items";
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.25rem 0.75rem;
+      margin-bottom: 0.5rem;
+      padding: 0.75rem 0.875rem;
+      background-color: var(--sunk);
+      border-radius: var(--radius-sm);
+    }
+    .recent-orders td {
+      padding: 0;
+      background: none;
+    }
+    .recent-table {
+      grid-area: table;
+    }
+    .recent-status {
+      grid-area: status;
+      justify-self: end;
+    }
+    .recent-time {
+      grid-area: time;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+    .recent-total {
+      grid-area: total;
+      justify-self: end;
+    }
+    .recent-items {
+      grid-area: items;
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+  }
+}
+
 /* ---- 5. Fallbacks ---------------------------------------------------------------------------- */
 /* No backdrop-filter: opaque-ish surfaces. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

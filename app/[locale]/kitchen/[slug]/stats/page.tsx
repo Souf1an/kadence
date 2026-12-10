@@ -6,7 +6,10 @@ import { getStaffContext } from "@/lib/staff";
 import { statsAccess } from "@/lib/stats-access";
 import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core";
 import { addDays, parseRange, RANGE_KEYS, resolveRange } from "@/lib/stats-range";
-import { formatChange, formatLocalDay, formatNumber, formatPrice, formatShare } from "@/lib/format";
+import { changeRatio, formatChange, intlLocale, formatLocalDay, formatNumber, formatPrice, formatShare, formatTime } from "@/lib/format";
+import { getLocalOffsets } from "@/lib/local-time";
+import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
+import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { BarChart } from "./charts";
@@ -17,7 +20,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 export default async function StatsPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   const t = await getTranslations("Stats");
   return (
-    <main className="mx-auto max-w-4xl p-6">
+    <main className="mx-auto max-w-7xl p-6">
       <Suspense fallback={<p className="text-muted">{t("loading")}</p>}>
         <Stats params={params} searchParams={searchParams} />
       </Suspense>
@@ -40,6 +43,8 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
   // "Today" comes from the database clock and time-zone rules, never from Node's Intl.
   const range = resolveRange(key, await getLocalToday());
   const data = await getStatsDashboard(staff.restaurant.id, range);
+  // Restaurant-time offsets for the recent orders' times come from the database (lib/local-time.ts).
+  const offsetOf = await getLocalOffsets(data.recent.map((o) => o.createdAt));
 
   const currency = staff.restaurant.currency;
   const money = (centimes: number) => formatPrice(centimes, currency, locale);
@@ -52,11 +57,27 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
       : t("periodRange", { start: isolate(formatLocalDay(range.current.start, locale)), end: isolate(formatLocalDay(lastDay, locale)) });
   const hasSales = current.orders > 0;
 
-  const kpiCards: { label: string; value: string; field: keyof Totals; empty?: boolean }[] = [
-    { label: t("kpi.sales"), value: money(current.sales), field: "sales" },
+  // KPI cards after "On tempo": value, change vs the comparison period (a pill with an arrow), or a note.
+  const vsText = t(`vs.${key}`);
+  // KPI money: the number large and the currency small, on one line (as the mockup); a whole amount
+  // drops ".00". The parts and their order come from Intl, so every language keeps its own order.
+  const kpiMoney = (centimes: number) => {
+    const parts = new Intl.NumberFormat(intlLocale(locale), {
+      style: "currency",
+      currency,
+      ...(centimes % 100 === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+    }).formatToParts(centimes / 100);
+    return (
+      <span dir="ltr" className="kpi-money">
+        {parts.map((p, i) => (p.type === "currency" ? <span key={i} className="kpi-cur">{p.value}</span> : p.type === "literal" && p.value.trim() === "" ? null : <span key={i}>{p.value}</span>))}
+      </span>
+    );
+  };
+  const kpiCards: { label: string; value: React.ReactNode; field?: keyof Totals; empty?: boolean; note?: string }[] = [
+    { label: t("kpi.sales"), value: kpiMoney(current.sales), field: "sales" },
     { label: t("kpi.orders"), value: num(current.orders), field: "orders" },
-    { label: t("kpi.averageOrder"), value: hasSales ? money(current.averageOrder) : "—", field: "averageOrder", empty: !hasSales },
-    { label: t("kpi.itemsSold"), value: num(current.items), field: "items" },
+    { label: t("kpiActive"), value: num(inProgress.orders), note: t("activeNote", { value: isolate(money(inProgress.value)) }) },
+    { label: t("kpi.averageOrder"), value: hasSales ? kpiMoney(current.averageOrder) : "—", field: "averageOrder", empty: !hasSales },
   ];
 
   // Costs and margin (owner-only page). Margin figures are only shown with their coverage, and as
@@ -69,62 +90,143 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
   const coverageLine = tc("coverageLine", { coverage: share(cc.coverage) });
   const notComplete = cc.incompleteOrders + cc.untrackedOrders;
 
-  const bestDay = data.byDay.reduce((best, d) => (d.sales > best.sales ? d : best), data.byDay[0]);
+  // On tempo (lib/tempo.ts TEMPO_BUDGET_MIN): share of served orders placed-to-served within the budget.
+  const on = data.onTempo.current;
+  const onPrev = data.onTempo.previous;
+  const onPct = on.share === null ? null : Math.round(on.share * 100);
+  const ptsChange = on.share !== null && onPrev.share !== null ? onPct! - Math.round(onPrev.share * 100) : null;
+  const TICKS = 20;
+  const ticksOn = on.share === null ? 0 : Math.round(on.share * TICKS);
+
+  // Orders by hour: the hours from the first to the last with orders (at least 8h..22h), busiest highlighted.
   const busiest = data.byHour.reduce((best, h) => (h.orders > best.orders ? h : best), data.byHour[0]);
   const totalOrders = data.byHour.reduce((sum, h) => sum + h.orders, 0);
+  const withOrders = data.byHour.filter((h) => h.orders > 0).map((h) => h.hour);
+  const firstHour = Math.min(8, ...withOrders);
+  const lastHour = Math.max(22, ...withOrders);
+  const hours = data.byHour.filter((h) => h.hour >= firstHour && h.hour <= lastHour);
+  const bestDay = data.byDay.reduce((best, d) => (d.sales > best.sales ? d : best), data.byDay[0]);
+  const topFive = data.topDishes.slice(0, 5);
+  const topMax = Math.max(1, ...topFive.map((d) => d.quantity));
 
   return (
     <>
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
-      <h1 className="text-2xl font-bold">{t("title", { restaurant: isolate(staff.restaurant.name) })}</h1>
-      <p className="mt-2 text-sm text-muted">{t("salesNote")}</p>
+      <div className="sales-head">
+        <h1 className="text-3xl font-semibold">{t("title")}</h1>
+        {/* Range picker: plain GET links */}
+        <nav aria-label={t("rangeLabel")} className="sales-ranges">
+          {RANGE_KEYS.map((k) => (
+            <Link key={k} href={`/kitchen/${slug}/stats?range=${k}`} aria-current={k === key ? "page" : undefined} className="sales-range">
+              {t(`ranges.${k}`)}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <p className="mt-2 text-sm text-muted">{periodText}</p>
 
-      {/* Range picker: plain GET links */}
-      <nav aria-label={t("rangeLabel")} className="mt-6 flex flex-wrap gap-2 text-sm">
-        {RANGE_KEYS.map((k) => (
-          <Link
-            key={k}
-            href={`/kitchen/${slug}/stats?range=${k}`}
-            aria-current={k === key ? "page" : undefined}
-            className={`btn btn-sm ${k === key ? "btn-selected" : "btn-secondary"}`}
-          >
-            {t(`ranges.${k}`)}
-          </Link>
-        ))}
-      </nav>
-      <p className="mt-3 text-sm text-muted">{periodText}</p>
-
-      {/* KPIs */}
-      <section className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {kpiCards.map((card) => (
-          <div key={card.field} className="surface p-4">
-            <p className="text-sm text-muted">{card.label}</p>
-            <p className="mt-1 text-2xl font-semibold">{card.value}</p>
-            <p className="mt-1 text-xs text-muted">
-              <span dir="ltr" className="font-medium">
-                {card.empty ? "—" : formatChange(current[card.field], previous[card.field], locale)}
-              </span>{" "}
-              {t("vsPrevious")}
-            </p>
+      {/* KPIs: On tempo leads (the only filled card), then sales, orders, active orders, average order. */}
+      <section className="sales-kpis mt-4" aria-label={t("rangeLabel")}>
+        <div className="kpi kpi-tempo" title={t("onTempo.note", { minutes: TEMPO_BUDGET_MIN })}>
+          <div className="kpi-tempo-top">
+            <h2 className="kpi-tempo-label">{t("onTempo.title")}</h2>
+            {ptsChange !== null && (
+              <span className="kpi-tempo-pill">
+                {ptsChange !== 0 && <Arrow up={ptsChange > 0} />}
+                <span className="num" dir="ltr">{t("onTempo.pts", { count: Math.abs(ptsChange) })}</span> {vsText}
+              </span>
+            )}
           </div>
-        ))}
-      </section>
-      <section className="surface mt-3 border-dashed p-4">
-        <p className="text-sm text-muted">{t("inProgress")}</p>
-        <p className="mt-1 font-semibold">
-          {t("inProgressValue", { count: inProgress.orders, value: isolate(money(inProgress.value)) })}
-        </p>
-        <p className="mt-1 text-xs text-muted">{t("inProgressNote")}</p>
+          <div className="kpi-tempo-row">
+            <p className="kpi-tempo-value num" dir="ltr">{onPct === null ? "—" : `${onPct}%`}</p>
+            <span className="kpi-ticks" aria-hidden="true">
+              {Array.from({ length: TICKS }, (_, i) => <i key={i} className={i < ticksOn ? "on" : undefined} />)}
+            </span>
+          </div>
+          {on.timed > 0 ? (
+            <p className="kpi-tempo-split">
+              <span>{t("onTempo.split", { on: num(on.onTempo), total: num(on.timed) })}</span>
+              <span>
+                <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false">
+                  <path d="M12 3.5 21.5 20h-19z" fill="currentColor" />
+                  <path d="M12 9.5v5" className="kpi-tri-cut" strokeWidth={2} />
+                  <circle cx="12" cy="17.3" r="1.1" className="kpi-tri-dot" />
+                </svg>
+                {t("onTempo.off", { count: num(on.timed - on.onTempo) })}
+              </span>
+            </p>
+          ) : (
+            <p className="kpi-tempo-split">{t("onTempo.none")}</p>
+          )}
+          <p className="kpi-tempo-note">{t("onTempo.note", { minutes: TEMPO_BUDGET_MIN })}</p>
+        </div>
+        {kpiCards.map((card) => {
+          const change = card.field && !card.empty ? changeRatio(current[card.field], previous[card.field]) : null;
+          return (
+            <div key={card.label} className="kpi">
+              <p className="kpi-label">{card.label}</p>
+              <p className="kpi-value num">{card.value}</p>
+              {card.note ? (
+                <p className="kpi-note">{card.note}</p>
+              ) : (
+                <p className="kpi-note">
+                  {change === null ? (
+                    <span dir="ltr">—</span>
+                  ) : (
+                    <span className={`badge ${change >= 0 ? "badge-up" : "badge-down"}`}>
+                      <Arrow up={change >= 0} />
+                      <span dir="ltr">{formatChange(current[card.field!], previous[card.field!], locale).replace(/^[+-]/, "")}</span>
+                    </span>
+                  )}{" "}
+                  {vsText}
+                </p>
+              )}
+            </div>
+          );
+        })}
       </section>
 
       {!hasSales ? (
-        <p className="surface mt-8 p-6 text-center text-muted">{t("empty")}</p>
+        <p className="sales-card mt-6 p-6 text-center text-muted">{t("empty")}</p>
       ) : (
         <>
-          <section className="mt-8 grid gap-6">
-            {range.current.days === 1 ? (
-              <p className="text-sm text-muted">{t("oneDay")}</p>
-            ) : (
+          <section className="sales-grid mt-4">
+            <BarChart
+              title={t("ordersByHour")}
+              aside={t("busiest", { hour: num(busiest.hour), count: busiest.orders })}
+              summary={t("ordersByHourSummary", { total: num(totalOrders), hour: num(busiest.hour) })}
+              bars={hours.map((h) => ({ label: `${num(h.hour)}h`, value: h.orders, display: num(h.orders) }))}
+              labelHeader={t("hour")}
+              valueHeader={t("orders")}
+              format={num}
+            />
+            <div className="sales-card">
+              <div className="sales-card-head">
+                <h2 className="sales-card-title">{t("topDishes")}</h2>
+                <span className="text-sm text-muted">{t("itemsSold", { count: current.items })}</span>
+              </div>
+              <ol className="top-dishes">
+                {topFive.map((d, i) => (
+                  <li key={`${d.name}-${i}`}>
+                    <DishPhoto src={d.thumb} size={44} />
+                    <div className="top-dish-main">
+                      <p className="top-dish-name">
+                        {d.name}
+                        {d.removed && <span className="ms-1 text-xs text-muted">({t("removed")})</span>}
+                      </p>
+                      <span className="top-dish-bar" aria-hidden="true"><i style={{ inlineSize: `${(d.quantity / topMax) * 100}%` }} /></span>
+                    </div>
+                    <p className="top-dish-n">
+                      <span className="num">{num(d.quantity)}</span> <span className="text-sm text-muted">{t("soldUnit")}</span>
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+
+          {range.current.days > 1 && (
+            <section className="mt-4">
               <BarChart
                 title={t("salesPerDay")}
                 summary={t("salesPerDaySummary", {
@@ -134,59 +236,55 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                   day: formatLocalDay(bestDay.day, locale),
                   best: money(bestDay.sales),
                 })}
-                bars={data.byDay.map((d) => ({
-                  label: formatLocalDay(d.day, locale, "short"),
-                  value: d.sales,
-                  display: money(d.sales),
-                }))}
-                maxDisplay={money(bestDay.sales)}
+                bars={data.byDay.map((d) => ({ label: formatLocalDay(d.day, locale, "short"), value: d.sales, display: money(d.sales) }))}
                 labelHeader={t("day")}
                 valueHeader={t("sales")}
+                format={(v: number) => num(Math.round(v / 100))}
+                maxLabels={10}
               />
-            )}
-            <BarChart
-              title={t("ordersByHour")}
-              summary={t("ordersByHourSummary", { total: num(totalOrders), hour: num(busiest.hour) })}
-              bars={data.byHour.map((h) => ({
-                label: num(h.hour),
-                value: h.orders,
-                display: num(h.orders),
-              }))}
-              maxDisplay={num(busiest.orders)}
-              labelHeader={t("hour")}
-              valueHeader={t("orders")}
-              maxLabels={12}
-            />
-          </section>
+            </section>
+          )}
+        </>
+      )}
 
-          <section className="mt-8 grid gap-6 lg:grid-cols-2">
-            <div className="surface p-4">
-              <h2 className="font-semibold">{t("topDishes")}</h2>
-              <table className="mt-3 w-full text-sm">
-                <thead className="text-muted">
-                  <tr>
-                    <th scope="col" className="py-1 text-start font-normal">{t("dish")}</th>
-                    <th scope="col" className="py-1 text-end font-normal">{t("quantity")}</th>
-                    <th scope="col" className="py-1 text-end font-normal">{t("sales")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.topDishes.map((d, i) => (
-                    <tr key={`${d.name}-${i}`} className="border-t">
-                      <td className="py-1.5">
-                        {d.name}
-                        {d.removed && <span className="ms-1 text-xs text-muted">({t("removed")})</span>}
-                      </td>
-                      <td className="py-1.5 text-end">{num(d.quantity)}</td>
-                      <td className="py-1.5 text-end">{money(d.sales)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+      {/* Recent orders of the period: table, time, items, value, status. No order reference (owner, Dec 8). */}
+      <section className="sales-card mt-4" aria-labelledby="recent-heading">
+        <h2 id="recent-heading" className="sales-card-title">{t("recent")}</h2>
+        {data.recent.length === 0 ? (
+          <p className="mt-3 text-sm text-muted">{t("recentEmpty")}</p>
+        ) : (
+          <table className="recent-orders">
+            <thead>
+              <tr>
+                <th scope="col">{t("table")}</th>
+                <th scope="col">{t("itemsHeader")}</th>
+                <th scope="col">{t("placed")}</th>
+                <th scope="col">{t("total")}</th>
+                <th scope="col">{t("status")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.recent.map((o) => (
+                <tr key={o.id}>
+                  <td className="recent-table">{t("tableLabel", { number: o.table })}</td>
+                  <td className="recent-items">{t("items", { count: o.items })}</td>
+                  <td className="recent-time num">{formatTime(o.createdAt, locale, offsetOf(o.createdAt))}</td>
+                  <td className="recent-total num">{money(o.total)}</td>
+                  <td className="recent-status">
+                    <StatusPill status={o.status} label={t(`statuses.${o.status}` as "statuses.SERVED")} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <p className="mt-4 text-sm text-muted">{t("salesNote")}</p>
+      </section>
 
-            <div className="surface p-4">
-              <h2 className="font-semibold">{t("byCategory")}</h2>
+      {hasSales && (
+          <section className="mt-4 grid gap-4 lg:grid-cols-2">
+            <div className="sales-card">
+              <h2 className="sales-card-title">{t("byCategory")}</h2>
               <table className="mt-3 w-full text-sm">
                 <thead className="text-muted">
                   <tr>
@@ -209,8 +307,8 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               </table>
             </div>
 
-            <div className="surface p-4">
-              <h2 className="font-semibold">{t("byTable")}</h2>
+            <div className="sales-card">
+              <h2 className="sales-card-title">{t("byTable")}</h2>
               <table className="mt-3 w-full text-sm">
                 <thead className="text-muted">
                   <tr>
@@ -231,10 +329,9 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               </table>
             </div>
           </section>
-        </>
       )}
 
-      <section className="glass mt-8 p-4 sm:p-6" aria-labelledby="costs-heading">
+      <section className="sales-card mt-4" aria-labelledby="costs-heading">
         <h2 id="costs-heading" className="font-semibold">{tc("heading")}</h2>
         <p className="mt-1 text-sm text-muted">{tc("explain")}</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -340,5 +437,34 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
         )}
       </section>
     </>
+  );
+}
+
+// An arrow for a change pill: up or down (a vertical arrow reads the same in both directions of text).
+function Arrow({ up }: { up: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {up ? <path d="M12 19V5M6 11l6-6 6 6" /> : <path d="M12 5v14M6 13l6 6 6-6" />}
+    </svg>
+  );
+}
+
+// Order status pill (word + glyph, never colour alone), the board's status icons.
+const STATUS_PATHS: Record<string, string[]> = {
+  PENDING: ["M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9", "M10.3 21a1.94 1.94 0 0 0 3.4 0"],
+  PREPARING: ["M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-6 1 1 2 2 3 2 0-2-1-4 0-6z"],
+  READY: ["M20 6 9 17l-5-5"],
+  SERVED: ["M2 12l5 5L18 6", "M13 16l1 1 8-8"],
+  CANCELLED: ["M18 6 6 18", "M6 6l12 12"],
+};
+const STATUS_CLASS: Record<string, string> = { PENDING: "badge-new", PREPARING: "badge-prep", READY: "badge-ready", SERVED: "badge-served", CANCELLED: "badge-cancelled" };
+function StatusPill({ status, label }: { status: string; label: string }) {
+  return (
+    <span className={`badge ${STATUS_CLASS[status] ?? ""}`}>
+      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        {(STATUS_PATHS[status] ?? []).map((d) => <path key={d} d={d} />)}
+      </svg>
+      {label}
+    </span>
   );
 }

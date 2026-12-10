@@ -2,77 +2,94 @@
 // Time flows left to right in every language, so the chart is always dir="ltr".
 // Screen readers get role="img" + an aria-label summary, plus a visually hidden table with
 // the same data.
+//
+// Warm look (slice 4): soft bars with an edge, the highest bar filled and labelled with its value,
+// gridlines at round values (0, half, top) labelled on the start side.
 
 export type Bar = { label: string; value: number; display: string };
 
 const W = 640;
-const H = 220;
-const PAD_TOP = 18;
+const H = 230;
+const PAD_TOP = 22;
 const PAD_BOTTOM = 26;
-const PAD_X = 6;
+const PAD_START = 34; // room for the gridline labels
+const PAD_END = 6;
+
+/** A round top for the axis: 1, 2, 2.5 or 5 times a power of ten, split in two steps. */
+function niceTop(max: number): { top: number; step: number } {
+  if (max <= 0) return { top: 1, step: 1 };
+  const rough = max / 2;
+  const pow = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
+  return { top: step * Math.ceil(max / step), step };
+}
 
 export function BarChart({
   title,
+  aside,
   summary,
   bars,
-  maxDisplay,
   labelHeader,
   valueHeader,
+  format,
   maxLabels = 8,
 }: {
   title: string;
+  aside?: string; // one short line next to the title (for example the busiest hour)
   summary: string;
   bars: Bar[];
-  maxDisplay: string; // the largest value, formatted, shown at the top line
   labelHeader: string;
   valueHeader: string;
+  format: (value: number) => string; // gridline labels
   maxLabels?: number;
 }) {
   const max = Math.max(0, ...bars.map((b) => b.value));
-  const slot = (W - 2 * PAD_X) / Math.max(1, bars.length);
-  const barWidth = Math.max(2, Math.min(48, slot * 0.7));
+  const peak = bars.findIndex((b) => b.value === max && max > 0);
+  const { top, step } = niceTop(max);
+  const plotW = W - PAD_START - PAD_END;
   const plotH = H - PAD_TOP - PAD_BOTTOM;
+  const slot = plotW / Math.max(1, bars.length);
+  const barWidth = Math.max(3, Math.min(30, slot * 0.66));
   const every = Math.max(1, Math.ceil(bars.length / maxLabels));
+  const y = (v: number) => H - PAD_BOTTOM - (v / top) * plotH;
+  const grid = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
 
   return (
-    <figure className="surface min-w-0 p-4">
-      <figcaption className="font-semibold">{title}</figcaption>
+    <figure className="sales-card min-w-0">
+      <div className="sales-card-head">
+        <figcaption className="sales-card-title">{title}</figcaption>
+        {aside && <span className="chart-aside">{aside}</span>}
+      </div>
       {/* Never drawn narrower than the viewBox (640 px), so the 11 px axis labels stay readable; on a
           phone the chart scrolls sideways INSIDE its card (keyboard-focusable), the page does not. */}
       <div dir="ltr" className="mt-3 overflow-x-auto" tabIndex={0}>
-        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full min-w-[40rem]">
-          {/* top reference line with the maximum value */}
-          <line x1={PAD_X} x2={W - PAD_X} y1={PAD_TOP} y2={PAD_TOP} className="stroke-hairline" strokeDasharray="4 4" />
-          <text x={PAD_X} y={PAD_TOP - 5} fontSize="11" className="fill-muted">
-            {maxDisplay}
-          </text>
-          {/* baseline */}
-          <line x1={PAD_X} x2={W - PAD_X} y1={H - PAD_BOTTOM} y2={H - PAD_BOTTOM} className="stroke-input-border" />
+        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="chart h-auto w-full min-w-[40rem]">
+          {grid.map((v) => (
+            <g key={v}>
+              <line x1={PAD_START} x2={W - PAD_END} y1={y(v)} y2={y(v)} className={v === 0 ? "chart-base" : "chart-grid"} />
+              <text x={PAD_START - 6} y={y(v) + 4} fontSize="11" textAnchor="end" className="chart-tick">
+                {format(v)}
+              </text>
+            </g>
+          ))}
           {bars.map((b, i) => {
-            const h = max > 0 ? (b.value / max) * plotH : 0;
-            const x = PAD_X + i * slot + (slot - barWidth) / 2;
+            const h = (b.value / top) * plotH;
+            const x = PAD_START + i * slot + (slot - barWidth) / 2;
+            const isPeak = i === peak;
             return (
               <g key={`${b.label}-${i}`}>
-                <rect
-                  x={x}
-                  y={H - PAD_BOTTOM - h}
-                  width={barWidth}
-                  height={h}
-                  rx={2}
-                  className="fill-link"
-                >
-                  <title>{`${b.label}: ${b.display}`}</title>
-                </rect>
+                {h > 0 && (
+                  <rect x={x} y={H - PAD_BOTTOM - h} width={barWidth} height={h} rx={Math.min(5, barWidth / 3)} className={isPeak ? "chart-bar chart-peak" : "chart-bar"}>
+                    <title>{`${b.label}: ${b.display}`}</title>
+                  </rect>
+                )}
+                {isPeak && (
+                  <text x={x + barWidth / 2} y={H - PAD_BOTTOM - h - 6} fontSize="11" fontWeight="600" textAnchor="middle" className="chart-peak-label">
+                    {b.display}
+                  </text>
+                )}
                 {i % every === 0 && (
-                  // The first and last labels are anchored to the plot edges so long labels (dates)
-                  // are not clipped by the SVG viewBox.
-                  <text
-                    x={i === 0 ? PAD_X : i === bars.length - 1 ? W - PAD_X : PAD_X + i * slot + slot / 2}
-                    y={H - PAD_BOTTOM + 16}
-                    fontSize="11"
-                    textAnchor={i === 0 ? "start" : i === bars.length - 1 ? "end" : "middle"}
-                    className="fill-muted"
-                  >
+                  <text x={PAD_START + i * slot + slot / 2} y={H - PAD_BOTTOM + 16} fontSize="11" textAnchor="middle" className="chart-tick">
                     {b.label}
                   </text>
                 )}

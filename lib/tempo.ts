@@ -21,6 +21,12 @@ export const TEMPO: Record<TempoStep, { drift: number; off: number; beat: number
   READY: { drift: 2, off: 4, beat: 1 },
 };
 
+// Sales "on tempo" (owner, Dec 10): an order served within the sum of the three off-tempo limits, counted
+// from when it was placed (New 5 + Preparing 20 + Ready 4 = 29 min). Order.statusChangedAt keeps only the
+// LAST change, so a served order's per-step times are gone; exact per-step stats need a status history
+// (HANDOFF: later task).
+export const TEMPO_BUDGET_MIN = TEMPO.PENDING.off + TEMPO.PREPARING.off + TEMPO.READY.off;
+
 /** The instant the order entered its current step. */
 export function stepStart(order: { createdAt: Date; statusChangedAt: Date | null }): Date {
   return order.statusChangedAt ?? order.createdAt;

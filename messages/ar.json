@@ -91,7 +91,8 @@
     "openBoard": "افتح اللوحة",
     "runningLow": "مخزون منخفض",
     "goToStock": "إلى المخزون",
-    "moreLow": "{count, plural, one {و# آخر} other {و# أخرى}}"
+    "moreLow": "{count, plural, one {و# آخر} other {و# أخرى}}",
+    "onTempo": "في الإيقاع"
   },
   "Team": {
     "loading": "جارٍ تحميل الفريق…",
@@ -262,7 +263,7 @@
   },
   "Stats": {
     "loading": "جارٍ تحميل الإحصائيات…",
-    "title": "{restaurant} · الإحصائيات",
+    "title": "المبيعات",
     "back": "العودة إلى المطبخ",
     "salesNote": "المبيعات = قيمة الطلبات المُقدَّمة. لا يسجّل هذا التطبيق المدفوعات.",
     "rangeLabel": "الفترة",
@@ -305,7 +306,42 @@
     "unknownCategory": "أخرى / غير معروفة",
     "byTable": "المبيعات حسب الطاولة",
     "table": "الطاولة",
-    "tableLabel": "طاولة {number}"
+    "tableLabel": "طاولة {number}",
+    "vs": {
+      "today": "مقارنة بأمس",
+      "yesterday": "مقارنة باليوم السابق",
+      "7d": "مقارنة بالأيام السبعة السابقة",
+      "30d": "مقارنة بالثلاثين يومًا السابقة",
+      "month": "مقارنة بنفس الأيام من الشهر الماضي",
+      "lastmonth": "مقارنة بالشهر السابق"
+    },
+    "kpiActive": "طلبات جارية",
+    "activeNote": "في المطبخ الآن · {value}",
+    "onTempo": {
+      "title": "في الإيقاع",
+      "note": "قُدِّمت خلال {minutes} دقيقة من الطلب",
+      "split": "{on} من {total} طلبات في الإيقاع",
+      "off": "{count} خرجت عن الإيقاع",
+      "pts": "{count} نقاط",
+      "none": "لا طلبات مُقدَّمة لقياسها بعد"
+    },
+    "busiest": "ساعة الذروة {hour}:00، {count, plural, zero {لا طلبات} one {طلب واحد} two {طلبان} few {{count} طلبات} many {{count} طلبًا} other {{count} طلب}}",
+    "itemsSold": "{count, plural, zero {لا أطباق مباعة} one {طبق واحد مباع} two {طبقان مباعان} few {{count} أطباق مباعة} many {{count} طبقًا مباعًا} other {{count} طبق مباع}}",
+    "recent": "أحدث الطلبات",
+    "recentEmpty": "لا طلبات في هذه الفترة.",
+    "items": "{count, plural, zero {لا أطباق} one {طبق واحد} two {طبقان} few {{count} أطباق} many {{count} طبقًا} other {{count} طبق}}",
+    "placed": "وقت الطلب",
+    "total": "المجموع",
+    "status": "الحالة",
+    "statuses": {
+      "PENDING": "جديد",
+      "PREPARING": "قيد التحضير",
+      "READY": "جاهز",
+      "SERVED": "مُقدَّم",
+      "CANCELLED": "ملغى"
+    },
+    "soldUnit": "مباع",
+    "itemsHeader": "الأطباق"
   },
   "Inventory": {
     "loading": "جارٍ تحميل المخزون…",

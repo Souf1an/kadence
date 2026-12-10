@@ -91,7 +91,8 @@
     "openBoard": "Open the board",
     "runningLow": "Running low",
     "goToStock": "Go to stock",
-    "moreLow": "{count, plural, one {and # more} other {and # more}}"
+    "moreLow": "{count, plural, one {and # more} other {and # more}}",
+    "onTempo": "On tempo"
   },
   "Team": {
     "loading": "Loading team…",
@@ -262,7 +263,7 @@
   },
   "Stats": {
     "loading": "Loading stats…",
-    "title": "{restaurant} · Stats",
+    "title": "Sales",
     "back": "Back to kitchen",
     "salesNote": "Sales = the value of served orders. Payments are not recorded in this app.",
     "rangeLabel": "Period",
@@ -305,7 +306,42 @@
     "unknownCategory": "Other / unknown",
     "byTable": "Sales by table",
     "table": "Table",
-    "tableLabel": "Table {number}"
+    "tableLabel": "Table {number}",
+    "vs": {
+      "today": "vs yesterday",
+      "yesterday": "vs the day before",
+      "7d": "vs the 7 days before",
+      "30d": "vs the 30 days before",
+      "month": "vs the same days last month",
+      "lastmonth": "vs the month before"
+    },
+    "kpiActive": "Active orders",
+    "activeNote": "in the kitchen now · {value}",
+    "onTempo": {
+      "title": "On tempo",
+      "note": "Served within {minutes} min of ordering",
+      "split": "{on} of {total} orders on tempo",
+      "off": "{count} went off tempo",
+      "pts": "{count} pts",
+      "none": "No served orders to time yet"
+    },
+    "busiest": "Busiest hour {hour}:00, {count, plural, one {# order} other {# orders}}",
+    "itemsSold": "{count, plural, one {# item sold} other {# items sold}}",
+    "recent": "Recent orders",
+    "recentEmpty": "No orders in this period.",
+    "items": "{count, plural, one {# item} other {# items}}",
+    "placed": "Placed",
+    "total": "Total",
+    "status": "Status",
+    "statuses": {
+      "PENDING": "New",
+      "PREPARING": "Preparing",
+      "READY": "Ready",
+      "SERVED": "Served",
+      "CANCELLED": "Cancelled"
+    },
+    "soldUnit": "sold",
+    "itemsHeader": "Items"
   },
   "Inventory": {
     "loading": "Loading inventory…",

@@ -91,7 +91,8 @@
     "openBoard": "Ouvrir le tableau",
     "runningLow": "Stock bas",
     "goToStock": "Voir le stock",
-    "moreLow": "{count, plural, one {et # autre} other {et # autres}}"
+    "moreLow": "{count, plural, one {et # autre} other {et # autres}}",
+    "onTempo": "Dans le tempo"
   },
   "Team": {
     "loading": "Chargement de l'équipe…",
@@ -262,7 +263,7 @@
   },
   "Stats": {
     "loading": "Chargement des statistiques…",
-    "title": "{restaurant} · Statistiques",
+    "title": "Ventes",
     "back": "Retour à la cuisine",
     "salesNote": "Ventes = valeur des commandes servies. Les paiements ne sont pas enregistrés dans cette application.",
     "rangeLabel": "Période",
@@ -305,7 +306,42 @@
     "unknownCategory": "Autre / inconnue",
     "byTable": "Ventes par table",
     "table": "Table",
-    "tableLabel": "Table {number}"
+    "tableLabel": "Table {number}",
+    "vs": {
+      "today": "vs hier",
+      "yesterday": "vs la veille",
+      "7d": "vs les 7 jours d'avant",
+      "30d": "vs les 30 jours d'avant",
+      "month": "vs les mêmes jours le mois dernier",
+      "lastmonth": "vs le mois d'avant"
+    },
+    "kpiActive": "Commandes en cours",
+    "activeNote": "en cuisine maintenant · {value}",
+    "onTempo": {
+      "title": "Dans le tempo",
+      "note": "Servies moins de {minutes} min après la commande",
+      "split": "{on} commandes sur {total} dans le tempo",
+      "off": "{count} hors tempo",
+      "pts": "{count} pts",
+      "none": "Aucune commande servie à chronométrer"
+    },
+    "busiest": "Heure de pointe {hour}:00, {count, plural, one {# commande} other {# commandes}}",
+    "itemsSold": "{count, plural, one {# article vendu} other {# articles vendus}}",
+    "recent": "Commandes récentes",
+    "recentEmpty": "Aucune commande sur cette période.",
+    "items": "{count, plural, one {# article} other {# articles}}",
+    "placed": "Passée",
+    "total": "Total",
+    "status": "Statut",
+    "statuses": {
+      "PENDING": "Nouvelle",
+      "PREPARING": "En préparation",
+      "READY": "Prête",
+      "SERVED": "Servie",
+      "CANCELLED": "Annulée"
+    },
+    "soldUnit": "vendus",
+    "itemsHeader": "Articles"
   },
   "Inventory": {
     "loading": "Chargement des stocks…",

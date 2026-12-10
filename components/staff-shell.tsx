@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { getStaffContext } from "@/lib/staff";
 import { getSidebarData } from "@/lib/staff-sidebar";
 import { getLocalOffsets } from "@/lib/local-time";
-import { formatPrice, formatTime } from "@/lib/format";
+import { formatPrice, formatShare, formatTime } from "@/lib/format";
 import { formatQuantity } from "@/lib/inventory-units";
 import { isolate } from "@/lib/bidi";
 import { BrandLogo } from "@/components/brand-logo";
@@ -128,6 +128,10 @@ export async function StaffShell({ params }: { params: Promise<{ slug: string }>
         <div>
           <dt>{t("ordersServed")}</dt>
           <dd className="num">{side.today.orders}</dd>
+        </div>
+        <div>
+          <dt>{t("onTempo")}</dt>
+          <dd className="num" dir="ltr">{side.today.onTempo === null ? "—" : formatShare(side.today.onTempo, locale)}</dd>
         </div>
       </dl>
       <Link href={`${base}/stats`} className="link side-link">
