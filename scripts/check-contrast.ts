@@ -11,7 +11,8 @@
 // Thresholds: normal text 4.5:1, non-text UI (field borders, focus ring, toggle state) 3:1.
 // Exit code 1 if any pair fails. Prints the full table.
 // Both palettes are measured: Tempo (public and customer pages) and warm mono (staff pages, data-ui="warm").
-import { backgrounds, contrast, PALETTE_SETS, readCustomerPalette, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
+import { readFileSync } from "node:fs";
+import { backgrounds, contrast, PALETTE_SETS, parseColor, readCustomerPalette, readPalette, stack, type RGBA, type Theme } from "./contrast-lib";
 
 type Pair = { kind: "text" | "ui"; fg: string; on: string; layers: string[] };
 
@@ -86,9 +87,12 @@ for (const [ink, bg] of [["status-served-ink", "status-served-bg"], ["up-ink", "
 }
 ui("chart-edge", "surface"); // chart bar outline (the soft fill is decoration)
 ui("chart-peak", "surface"); // busiest-hour bar
+// Added for the landing page (Dec 11): the word "Kadence" in running text, both palettes.
+text("kadence", ...surfaces, "panel", "surface in panel");
 
 let failures = 0;
 const rows: string[] = [];
+const infos: string[] = []; // reported, not counted
 for (const set of PALETTE_SETS) for (const theme of ["light", "dark"] as Theme[]) {
   const p = readPalette(undefined, set)[theme];
   const bgs = backgrounds(p);
@@ -146,6 +150,49 @@ for (const theme of ["light", "dark"] as Theme[]) {
   add("text", "on-primary", "customer primary hover", [p["primary-hover"]]);
 }
 
+// Landing page (Dec 11; approved mockup kadence-handoff/ui-directions/landing/contrast.mjs and measure.mjs). Text on a
+// photo sits on the --land-scrim at a fixed opacity; no credit for the photo: it is bounded by pure white (the worst
+// case for light text) and black. The burgundy "Kadence" on photos appears only in large headings (3:1, WCAG large
+// text: 24 px, or 18.66 px bold), over the interlude scrim or the header glass. Selection: white on burgundy.
+{
+  const css = readFileSync("app/globals.css", "utf8");
+  const v = (name: string) => {
+    const m = new RegExp(`--land-${name}\\s*:\\s*([^;]+);`).exec(css);
+    if (!m) throw new Error(`missing --land-${name}`);
+    return m[1].trim();
+  };
+  const col = (name: string) => parseColor(v(name)) as RGBA;
+  const scrim = col("scrim");
+  const over = (alpha: number) => [WHITE, BLACK].map((b) => stack([{ ...scrim, a: alpha }], b));
+  const add = (kind: "text" | "large" | "ui", fg: string, on: string, behind: RGBA[]) => {
+    const min = Math.min(...behind.map((c) => contrast(col(fg), c)));
+    const need = kind === "text" ? 4.5 : 3;
+    if (min < need) failures++;
+    rows.push(`${min >= need ? "PASS" : "FAIL"}  land  both   ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on ${on}`);
+  };
+  const textScrim = over(Number(v("scrim-text")));
+  const header = over(Number(v("scrim-header")));
+  const interlude = over(Number(v("scrim-interlude")));
+  const glass = over(Number(v("photo-glass")));
+  add("text", "photo-ink", "text scrim over photo (hero, interlude lines)", textScrim);
+  add("text", "photo-muted", "text scrim over photo (hero lead, small text)", textScrim);
+  add("text", "photo-ink", "header scrim over photo (brand, language, theme, badge)", header);
+  add("text", "photo-muted", "header scrim over photo (clock)", header);
+  add("ui", "photo-ink", "text scrim over photo (secondary button border)", textScrim);
+  add("large", "photo-kadence", "interlude scrim over photo (large heading)", interlude);
+  add("large", "photo-kadence", "photo glass (large heading)", glass);
+  add("text", "photo-ink", "photo glass (header, badge, Talk to us)", glass);
+  add("text", "photo-muted", "photo glass (clock)", glass);
+  add("ui", "photo-muted", "photo glass (control borders)", glass);
+  add("text", "photo-on-accent", "photo accent fill (Try the live demo)", [col("photo-accent")]);
+  // Information only, not counted (as in the mockup): the accent fill against the darkened photo. Its white label
+  // identifies the button; WCAG 1.4.11 does not require the fill itself to contrast.
+  const info = Math.min(...textScrim.map((c) => contrast(col("photo-accent"), c)));
+  infos.push(`INFO  land  both   ui    ${info.toFixed(2).padStart(5)}:1  (not counted)  photo-accent fill on text scrim over photo`);
+  add("text", "selection-ink", "selection", [col("selection-bg")]);
+}
+
 for (const r of rows) console.log(r);
+for (const r of infos) console.log(r);
 console.log(`\n${rows.length - failures} of ${rows.length} pairs pass${failures ? `, ${failures} FAIL` : ""}.`);
 process.exitCode = failures === 0 ? 0 : 1;

@@ -1,0 +1,9 @@
+Kadence landing page photos (Dec 11, 2026). All from Pexels: pexels.com/license (free to use, no attribution
+required; credited here anyway, as for the demo dish photos). Resized to 1600 px wide, metadata stripped.
+
+tickets.jpg       Pexels 37539842  Betul Ustun     https://www.pexels.com/photo/restaurant-kitchen-order-tickets-management-37539842/      interlude after the 01-04 grid (a hand only)
+kitchen-pass.jpg  Pexels 5490976   Rachel Claire   https://www.pexels.com/photo/restaurant-kitchen-with-faceless-woman-behind-serving-counter-5490976/   hero background (cook small, far, blurred, not the subject)
+terrace.jpg       Pexels 8571081   Andre Manuel    https://www.pexels.com/photo/marrakesh-panorama-from-a-terrace-8571081/                 interlude 2, sign-off
+interior.jpg      Pexels 9143738   Moussa Idrissi  https://www.pexels.com/photo/cozy-interior-design-of-a-house-9143738/                   contact
+
+The hero metronome is drawn in SVG, not a photo.

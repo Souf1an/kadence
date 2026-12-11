@@ -80,6 +80,7 @@
   --l-panel: #e9ebed;
   --l-sunk: #f3f4f6;
   --l-accent-ink: #121417;
+  --l-kadence: #7b1e30; /* the word "Kadence" in running text (landing, Dec 11) */
   --l-accent-soft: #e9ebed;
   --l-off-tint: #eef1fd;
   --l-status-served-bg: #dde0e4;
@@ -141,6 +142,7 @@
   --d-panel: #1a1d20;
   --d-sunk: #1a1d20;
   --d-accent-ink: #eef0f3;
+  --d-kadence: #de6178;
   --d-accent-soft: #272b30;
   --d-off-tint: #1b2347;
   --d-status-served-bg: #33383f;
@@ -202,6 +204,7 @@
   --wl-panel: #eee4e0;
   --wl-sunk: #f7f1ef;
   --wl-accent-ink: #7b1e30;
+  --wl-kadence: #7b1e30; /* the word "Kadence" in running text (landing, Dec 11) */
   --wl-accent-soft: #f5e3e4;
   --wl-off-tint: #f8ebec;
   --wl-status-served-bg: #eee6e3;
@@ -260,6 +263,7 @@
   --wd-panel: #1f1619;
   --wd-sunk: #21181b;
   --wd-accent-ink: #f2a9b5;
+  --wd-kadence: #de6178; /* lighter burgundy: #7b1e30 is unreadable on dark */
   --wd-accent-soft: #43242c;
   --wd-off-tint: #36202a;
   --wd-status-served-bg: #33262a;
@@ -284,6 +288,21 @@
   --line-w: 1.5px;
   --face-sans: var(--font-archivo);
   --face-mono: var(--font-geist-mono);
+
+  /* Landing page (Dec 11), theme-independent. Text on photos sits on a scrim of known opacity over the photo
+     (scripts/check-contrast.ts measures it over pure white, the worst case). Selection: white on burgundy. */
+  --land-scrim: #161012;
+  --land-scrim-text: 0.78;
+  --land-scrim-interlude: 0.84;
+  --land-scrim-header: 0.7;
+  --land-photo-ink: #f5eae7;
+  --land-photo-muted: #e3d3d0;
+  --land-photo-accent: #c2475e;
+  --land-photo-on-accent: #ffffff;
+  --land-photo-kadence: #de6178;
+  --land-photo-glass: 0.82;
+  --land-selection-bg: #7b1e30;
+  --land-selection-ink: #ffffff;
 }
 
 /* ---- 1b. Warm mono switch ------------------------------------------------------------------- */
@@ -338,6 +357,7 @@
   --l-panel: var(--wl-panel);
   --l-sunk: var(--wl-sunk);
   --l-accent-ink: var(--wl-accent-ink);
+  --l-kadence: var(--wl-kadence);
   --l-accent-soft: var(--wl-accent-soft);
   --l-off-tint: var(--wl-off-tint);
   --l-status-served-bg: var(--wl-status-served-bg);
@@ -396,6 +416,7 @@
   --d-panel: var(--wd-panel);
   --d-sunk: var(--wd-sunk);
   --d-accent-ink: var(--wd-accent-ink);
+  --d-kadence: var(--wd-kadence);
   --d-accent-soft: var(--wd-accent-soft);
   --d-off-tint: var(--wd-off-tint);
   --d-status-served-bg: var(--wd-status-served-bg);
@@ -460,6 +481,7 @@
   --panel: var(--l-panel);
   --sunk: var(--l-sunk);
   --accent-ink: var(--l-accent-ink);
+  --kadence: var(--l-kadence);
   --accent-soft: var(--l-accent-soft);
   --off-tint: var(--l-off-tint);
   --status-served-bg: var(--l-status-served-bg);
@@ -523,6 +545,7 @@
   --panel: var(--d-panel);
   --sunk: var(--d-sunk);
   --accent-ink: var(--d-accent-ink);
+  --kadence: var(--d-kadence);
   --accent-soft: var(--d-accent-soft);
   --off-tint: var(--d-off-tint);
   --status-served-bg: var(--d-status-served-bg);
@@ -587,6 +610,7 @@
     --panel: var(--d-panel);
     --sunk: var(--d-sunk);
     --accent-ink: var(--d-accent-ink);
+    --kadence: var(--d-kadence);
     --accent-soft: var(--d-accent-soft);
     --off-tint: var(--d-off-tint);
     --status-served-bg: var(--d-status-served-bg);
@@ -3402,5 +3426,30 @@
   .cg-now {
     background: Highlight;
     color: HighlightText;
+  }
+}
+
+/* ---- Landing page (public home, Dec 11; approved mockup kadence-handoff/ui-directions/landing) ---------- */
+/* Readex Pro (next/font, loaded by the landing page only) for Latin and Arabic alike; warm mono palette
+   (data-ui="warm" on the same element). The glass decision (data-glass) is set by lib/landing-glass.ts. */
+@layer components {
+  .landing {
+    --face-sans: var(--font-readex);
+    font-family: var(--font-readex), system-ui, sans-serif;
+  }
+  [dir="rtl"] .landing {
+    font-family: var(--font-readex), var(--font-arabic), sans-serif;
+  }
+  .landing ::selection {
+    background: var(--land-selection-bg);
+    color: var(--land-selection-ink);
+    -webkit-text-fill-color: var(--land-selection-ink);
+  }
+  /* The word "Kadence" in running text (never the logo wordmark). */
+  .landing .kad {
+    color: var(--kadence);
+  }
+  .landing :where(.on-photo) .kad {
+    color: var(--land-photo-kadence);
   }
 }

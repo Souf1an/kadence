@@ -13,6 +13,10 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DemoNotice } from "@/components/demo-notice";
 import { PhoneReveal } from "@/components/phone-reveal";
+import { InlineScript } from "@/components/inline-script";
+import { LandingGlass } from "@/components/landing-glass";
+import { readex } from "@/components/landing-fonts";
+import { LANDING_GLASS_SCRIPT } from "@/lib/landing-glass";
 
 // Public landing page: Kadence, a product by JC PROD, UNDER CONSTRUCTION (step 17c). Prerendered per
 // locale: no database access, nothing request-time (no current date: the footer has no year).
@@ -134,7 +138,18 @@ export default async function LandingPage({ params }: { params: Params }) {
   const security = [t("secRls"), t("secPrices"), t("secLimits"), t("secInvites"), t("secMoney"), t("secTime"), t("secTests")];
 
   return (
-    <div className={`relative min-h-dvh text-ink ${locale === "ar" ? "" : "font-sans"}`}>
+    // Landing wrapper (Dec 11 rebuild, slice 1): Readex Pro, warm mono palette, glass decision. data-glass starts
+    // "off" (solid, the safe default); the inline script switches it before first paint, LandingGlass after a
+    // client-side navigation. suppressHydrationWarning: the script changes data-glass before React hydrates.
+    <div
+      id="landing"
+      className={`landing ${readex.variable} relative min-h-dvh text-ink`}
+      data-ui="warm"
+      data-glass="off"
+      suppressHydrationWarning
+    >
+      <InlineScript html={LANDING_GLASS_SCRIPT} />
+      <LandingGlass targetId="landing" />
       <a
         href="#main"
         className="btn btn-primary sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50"
