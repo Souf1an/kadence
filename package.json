@@ -57,6 +57,9 @@
     "typescript": "^5"
   },
   "overrides": {
-    "effect": "3.22.1"
+    "effect": "3.22.1",
+    "@vercel/blob": {
+      "zod": "^4.6.6"
+    }
   }
 }
