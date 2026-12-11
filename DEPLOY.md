@@ -9,6 +9,7 @@ A runbook for deploying Kadence to production: Vercel (Next.js 16) + Supabase Po
 > - **NOT done:** C11 push and everything after it (C10, C12, C13, C15).
 > - **To resume:** short pre-flight (C2; C3 must show **0 pending**; C5 and C5b unchanged, `kadence-dev` still disconnected), then straight to C11 (C4 and C7 are not repeated). The C4 dump of Dec 11 is the restore point only until production receives writes worth keeping; after C11 the R8 fallback no longer applies (new code cannot run on the old schema).
 > - **Rule (owner, Dec 11): no new migration before that push unless the owner approves it.** A new migration would need its own rehearsal, dump and C7.
+> - **Rule (owner, Dec 11): no beta restaurant is onboarded before the switch to Vercel Pro** (Hobby is non-commercial only, section 4 of the terms). The new landing page may go live on Hobby with "Free during the beta"; onboarding the first real restaurant waits for Pro.
 
 **The Dec 4 deploy, results** (owner's notes, recorded 10 Dec 2026; **[Verified]** by the owner on Dec 4 unless marked):
 - **Passed:** C2 pre-flight and secret scan; C3 (nine pending, PostgreSQL 17.12, database 12 MB); C4 dump (`prod-public-20261204-1556.dump`); C7 all nine migrations applied cleanly; C8 all 16 checks true, Supabase Security Advisor clean, Realtime ON; C9 backfill (0 ingredients); C10 demo seed (27.5 s), `check:demo` and `check:inventory` PASS; C11 push of `5b4f6c0`, built in `dub1`, both crons listed; C12 the public site answers 200.
@@ -294,7 +295,7 @@ Kadence is presented as a **JC PROD product under construction** (live demo, sub
 
 **What changes when a real customer arrives** (before the first paying restaurant uses it):
 
-- [ ] **Paid hosting plan** (Vercel Pro or another host): Hobby's terms exclude commercial use.
+- [ ] **Paid hosting plan** (Vercel Pro or another host): Hobby's terms exclude commercial use. **Owner rule (Dec 11): switch to Pro BEFORE the first beta restaurant is onboarded** (the landing may say "Free during the beta" on Hobby; onboarding waits).
 - [ ] **Paid database plan with backups** (Supabase Pro: daily backups kept 7 days, no inactivity pausing); then the keep-alive cron is no longer needed.
 - [ ] **Your own domain, set up BEFORE printing any QR code.** Every QR code contains the full URL; codes printed for `something.vercel.app` all break when you move to your own domain.
 
