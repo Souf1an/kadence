@@ -4,13 +4,19 @@ A runbook for deploying Kadence to production: Vercel (Next.js 16) + Supabase Po
 
 **Labels.** **[Dashboard]** and **[Local]** as below. **[Verified]** means checked against the code, a command or a dashboard, on the date given. **[Unverified]** means taken from docs, memory or reasoning and never observed in this setup: treat it as a hypothesis and check it where a step says so.
 
+> **DEPLOY PAUSED on 11 Dec 2026 (owner's decision, no visitors yet). Production runs the Dec 4 code (`5b4f6c0`) on the MIGRATED schema.**
+> - **Done Dec 11 [Verified by the owner]:** C2 pre-flight (clean, at `e15dba9`); C3 (exactly the 2 pending); C5 settings confirmed; C5b `kadence-prod` Blob store connected, `BLOB_STORE_ID` and `BLOB_WEBHOOK_PUBLIC_KEY` in **Production only**, no read-write token (the dev store `kadence-dev` was found connected to Production and Preview and was **disconnected**); C4 dump `prod-public-20261211-1752.dump`; C7 both migrations applied ("Database schema is up to date!"); C8 all checks true, Security Advisor clean, Realtime ON.
+> - **NOT done:** C11 push and everything after it (C10, C12, C13, C15).
+> - **To resume:** short pre-flight (C2; C3 must show **0 pending**; C5 and C5b unchanged, `kadence-dev` still disconnected), then straight to C11 (C4 and C7 are not repeated). The C4 dump of Dec 11 is the restore point only until production receives writes worth keeping; after C11 the R8 fallback no longer applies (new code cannot run on the old schema).
+> - **Rule (owner, Dec 11): no new migration before that push unless the owner approves it.** A new migration would need its own rehearsal, dump and C7.
+
 **The Dec 4 deploy, results** (owner's notes, recorded 10 Dec 2026; **[Verified]** by the owner on Dec 4 unless marked):
 - **Passed:** C2 pre-flight and secret scan; C3 (nine pending, PostgreSQL 17.12, database 12 MB); C4 dump (`prod-public-20261204-1556.dump`); C7 all nine migrations applied cleanly; C8 all 16 checks true, Supabase Security Advisor clean, Realtime ON; C9 backfill (0 ingredients); C10 demo seed (27.5 s), `check:demo` and `check:inventory` PASS; C11 push of `5b4f6c0`, built in `dub1`, both crons listed; C12 the public site answers 200.
 - **Section 9, passed:** HSTS present on `kadence-sandy.vercel.app`; security headers and referrer policies correct; the action guard answers 405; smoke 15/15; both crons triggered by hand returned `{"ok":true}`; `check:demo`, `check:inventory` and `check:tz` PASS against production after the reset.
 - **NOT done on Dec 4, carried over to this deploy's C13:** the session cookie flags; a realtime order from a real phone; the `rateLimit` and `ThrottleBucket` SQL checks and the "could not determine a client IP" log search; the demo-reset duration and region in the logs; the C14 branch test; the C15 firewall switch to Rate Limit.
 - **Since Dec 4** (owner, Vercel logs, 10 Dec): the crons run; the demo reset ran today (newest demo order 10 Dec).
 
-**Production as of 10 Dec 2026** (from the dashboards on Dec 1, the Dec 4 results above, and the owner's log check of Dec 10):
+**Production as of 10 Dec 2026, before the paused deploy above** (from the dashboards on Dec 1, the Dec 4 results above, and the owner's log check of Dec 10):
 - Vercel project `kadence`, team `soufiane-aitali`, **Hobby**. Production domain `kadence-sandy.vercel.app`, **no custom domain**. Throughout this runbook, `your-domain` means `kadence-sandy.vercel.app`. Live: the Dec 4 deployment of `5b4f6c0`, built in `dub1` (C3 writes down its URL as the Instant Rollback target).
 - Database: Supabase Free, **eu-west-1 (Ireland)**, **PostgreSQL 17.12**, 12 MB on Dec 4; dev runs 17.11, the local rehearsal server 17.12. Session time zone UTC, pinned on the database by the owner on Dec 6.
 - Migrations: **24 applied** (the nine of Dec 4 applied cleanly; the Dec 10 dump shows 24). **Pending in this update: exactly two** (section 4): `20261206210000_order_status_changed_at` and `20261208000000_menu_item_photo`. C3 and the rehearsal confirm.
