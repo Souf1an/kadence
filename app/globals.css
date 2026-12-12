@@ -5054,3 +5054,264 @@
     padding: 32px 32px 28px;
   }
 }
+
+/* ---- Sign-in and invitation (auth slice 2, Dec 12): card content, fields, messages, buttons ---------------------
+   From the approved mockup. Labels are always visible; rules are stated before the field; errors sit under their
+   field and name the problem; every message has an icon AND words (colour is never the only cue). */
+.auth .a-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 22px;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.auth .a-brand svg {
+  color: var(--accent);
+}
+[data-theme="dark"] .auth .a-brand svg {
+  color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .auth .a-brand svg {
+    color: var(--ink);
+  }
+}
+.auth .a-h1 {
+  margin: 0 0 8px;
+  font-size: clamp(28px, 7.4vw, 34px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+[dir="rtl"] .auth .a-h1 {
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+.auth .a-lead {
+  max-width: 40ch;
+  margin: 0 0 22px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.55;
+}
+.auth .a-lead :is(bdi, strong) {
+  color: var(--ink);
+  font-weight: 500;
+}
+.auth .a-form {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+}
+.auth .a-field {
+  display: grid;
+  gap: 6px;
+}
+.auth .a-field label {
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.auth .a-rule {
+  margin: -2px 0 2px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+.auth .a-control {
+  position: relative;
+}
+.auth .a-control input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1.5px solid var(--input-border);
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px; /* 16+ px: no zoom on focus in iOS */
+}
+.auth .a-control input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--ink);
+}
+.auth .a-control input:read-only {
+  opacity: 0.7;
+}
+/* An LTR field inside an Arabic page: aligned to the page's start, the toggle on the page's end. */
+[dir="rtl"] .auth .a-control input[dir="ltr"] {
+  text-align: right;
+}
+/* The password input is LTR inside an Arabic page: pad the side the toggle sits on (the page's end). */
+.auth .a-has-toggle input {
+  padding-right: 92px;
+}
+[dir="rtl"] .auth .a-has-toggle input {
+  padding-right: 16px;
+  padding-left: 92px;
+}
+.auth .a-toggle {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.auth .a-toggle:hover {
+  background: var(--accent-soft);
+}
+.auth .a-field[data-invalid] input {
+  border-width: 2px;
+  border-color: var(--danger);
+}
+.auth :is(.a-err, .a-alert) {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.auth :is(.a-err, .a-alert) svg {
+  flex: none;
+  margin-top: 1px;
+}
+.auth .a-err {
+  color: var(--danger);
+}
+.auth .a-alert {
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.auth .a-alert-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.auth .a-alert-warning {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.auth .a-alert-success {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+/* Buttons: the landing's pill. Primary with the round stamp; a quiet outlined one for the second choice. */
+.auth .a-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding-block: 0;
+  padding-inline: 22px 10px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.auth .a-btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.auth .a-btn-primary:hover {
+  background: var(--accent-hover);
+}
+.auth .a-btn:is(:disabled, [aria-disabled="true"]) {
+  cursor: default;
+}
+.auth .a-btn-primary:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.72;
+}
+.auth .a-btn-quiet {
+  justify-content: center;
+  padding-inline: 22px;
+  border-color: var(--input-border);
+  background: transparent;
+  color: var(--ink);
+  text-align: center;
+}
+.auth .a-btn-quiet:hover {
+  background: var(--accent-soft);
+}
+.auth .a-btns {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+.auth .a-stamp {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  color: var(--accent);
+}
+.auth .a-spin {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: a-spin 0.8s linear infinite;
+}
+@keyframes a-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth .a-spin {
+    animation: none;
+  }
+}
+
+/* Card foot: the forgotten-password hint, then the way out for visitors. */
+.auth .a-foot {
+  display: grid;
+  gap: 4px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.auth .a-foot p {
+  margin: 0;
+}
+.auth .a-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

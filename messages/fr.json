@@ -22,15 +22,25 @@
     "WAITER": "Serveur"
   },
   "Auth": {
-    "back": "Retour au site"
+    "back": "Retour au site",
+    "show": "Afficher",
+    "hide": "Masquer",
+    "showLabel": "Afficher le mot de passe",
+    "hideLabel": "Masquer le mot de passe"
   },
   "SignIn": {
     "title": "Connexion du personnel",
+    "lead": "Pour le propriétaire, la cuisine et la salle d'un restaurant.",
     "email": "E-mail",
     "password": "Mot de passe",
     "submit": "Se connecter",
     "submitting": "Connexion…",
-    "failed": "Échec de la connexion. Vérifiez votre e-mail et votre mot de passe."
+    "wrong": "Cet e-mail et ce mot de passe ne correspondent à aucun compte. Vérifiez les deux et réessayez.",
+    "limited": "Trop de tentatives. Patientez quelques secondes, puis réessayez.",
+    "retryIn": "Réessayer dans {seconds} s",
+    "forgot": "Mot de passe oublié ? Demandez au propriétaire de votre restaurant.",
+    "demoQuestion": "Vous vouliez seulement découvrir ?",
+    "demoLink": "Ouvrir la démo en direct"
   },
   "KitchenIndex": {
     "loading": "Chargement…",

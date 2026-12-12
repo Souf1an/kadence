@@ -22,15 +22,25 @@
     "WAITER": "Waiter"
   },
   "Auth": {
-    "back": "Back to the site"
+    "back": "Back to the site",
+    "show": "Show",
+    "hide": "Hide",
+    "showLabel": "Show password",
+    "hideLabel": "Hide password"
   },
   "SignIn": {
     "title": "Staff sign-in",
+    "lead": "For the owner, kitchen and floor staff of a restaurant.",
     "email": "Email",
     "password": "Password",
     "submit": "Sign in",
     "submitting": "Signing in…",
-    "failed": "Sign-in failed. Check your email and password."
+    "wrong": "That email and password don't match an account. Check both and try again.",
+    "limited": "Too many attempts. Wait a few seconds, then try again.",
+    "retryIn": "Try again in {seconds} s",
+    "forgot": "Forgot your password? Ask your restaurant's owner.",
+    "demoQuestion": "Just looking around?",
+    "demoLink": "Open the live demo"
   },
   "KitchenIndex": {
     "loading": "Loading…",
