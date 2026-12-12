@@ -4274,3 +4274,509 @@
 .landing .l-m-shadow {
   fill: rgb(0 0 0 / 0.25);
 }
+
+/* ---- Landing slice 3 (Dec 12): sections, demo, contact, footer ----------------------------------------- */
+.landing {
+  --land-wa-bg: #1f5a3a; /* WhatsApp button, light (white label 7.8:1) */
+}
+[data-theme="dark"] .landing {
+  --land-wa-bg: #2e7a52;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .landing {
+    --land-wa-bg: #2e7a52;
+  }
+}
+.landing .l-block {
+  padding-block: 88px;
+}
+@media (min-width: 1024px) {
+  .landing .l-block {
+    padding-block: 128px;
+  }
+}
+.landing .l-h {
+  margin: 0 0 20px;
+  font-size: clamp(32px, 4.6vw, 60px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+[dir="rtl"] .landing .l-h {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+.landing .l-h3 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+[dir="rtl"] .landing .l-h3 {
+  letter-spacing: 0;
+}
+.landing .l-block .l-lead {
+  color: var(--muted);
+  max-width: 46ch;
+}
+.landing .l-kicker {
+  margin: 0 0 14px;
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* 01-04 */
+.landing .l-grid4 {
+  display: grid;
+  margin-top: 48px;
+  border-top: 1px solid var(--hairline);
+}
+@media (min-width: 768px) {
+  .landing .l-grid4 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 1200px) {
+  .landing .l-grid4 {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.landing .l-cell {
+  padding: 28px 0 36px;
+  border-bottom: 1px solid var(--hairline);
+}
+.landing .l-cell p {
+  margin: 0;
+  color: var(--muted);
+}
+@media (min-width: 768px) {
+  .landing .l-cell {
+    padding: 32px 28px 40px;
+    border-inline-start: 1px solid var(--hairline);
+  }
+  .landing .l-cell:nth-child(2n + 1) {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+@media (min-width: 1200px) {
+  .landing .l-cell:nth-child(2n + 1) {
+    padding-inline-start: 28px;
+    border-inline-start: 1px solid var(--hairline);
+  }
+  .landing .l-cell:first-child {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+.landing .l-num {
+  display: block;
+  margin-bottom: 28px;
+  color: var(--accent-ink);
+  font-size: 56px;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+/* Interludes: full-bleed photo, one sentence on the interlude scrim (measured over white). */
+.landing .l-interlude {
+  position: relative;
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  min-height: min(82svh, 760px);
+  background: var(--land-scrim);
+  color: var(--land-photo-ink);
+}
+.landing .l-cover {
+  object-fit: cover;
+}
+.landing .l-interlude-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgb(22 16 18 / var(--land-scrim-interlude)) 0%,
+    rgb(22 16 18 / var(--land-scrim-interlude)) 55%,
+    rgb(22 16 18 / 0.15) 92%
+  );
+}
+.landing .l-interlude > .l-wrap {
+  position: relative;
+  padding-block: 64px;
+}
+.landing .l-interlude-line {
+  max-width: 16ch;
+  margin: 0;
+  font-size: clamp(34px, 5.6vw, 80px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+[dir="rtl"] .landing .l-interlude-line {
+  max-width: 18ch;
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.landing .l-interlude-line small {
+  display: block;
+  max-width: 46ch;
+  margin-top: 18px;
+  color: var(--land-photo-muted);
+  font-size: 17px;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.55;
+}
+
+/* Roles: one real screenshot per role, framed by the device it runs on. */
+.landing .l-roles {
+  display: grid;
+  gap: 96px;
+  margin-top: 56px;
+}
+.landing .l-role {
+  display: grid;
+  align-items: center;
+  gap: 32px;
+}
+@media (min-width: 1024px) {
+  .landing .l-role {
+    grid-template-columns: 5fr 7fr;
+    gap: 72px;
+  }
+  .landing .l-role:nth-child(2) {
+    grid-template-columns: 7fr 5fr;
+  }
+  .landing .l-role:nth-child(2) .l-shot {
+    order: -1;
+  }
+}
+.landing .l-who {
+  margin: 0 0 10px;
+  color: var(--accent-ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.landing .l-role-title {
+  margin: 0 0 16px;
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+[dir="rtl"] .landing .l-role-title {
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+.landing .l-role-text {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+}
+.landing .l-shot {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 28px;
+  border-radius: 28px;
+  background: var(--panel);
+}
+.landing .l-frame {
+  width: 100%;
+  overflow: hidden;
+  border: 6px solid var(--ink);
+  background: var(--surface);
+}
+[data-theme="dark"] .landing .l-frame {
+  border-color: var(--hairline);
+}
+.landing .l-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.landing .l-frame-phone {
+  max-width: 300px;
+  border-radius: 34px;
+}
+.landing .l-frame-tablet {
+  max-width: 620px;
+  border-radius: 22px;
+}
+.landing .l-frame-desk {
+  max-width: 720px;
+  border-width: 4px;
+  border-radius: 14px;
+}
+/* The screenshot that matches the theme; the other is display:none (a lazy image that is not displayed is not
+   fetched). Without JS, the device setting decides. */
+.landing .l-only-dark {
+  display: none !important;
+}
+[data-theme="dark"] .landing .l-only-light {
+  display: none !important;
+}
+[data-theme="dark"] .landing .l-only-dark {
+  display: block !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .landing .l-only-light {
+    display: none !important;
+  }
+  :root:not([data-theme]) .landing .l-only-dark {
+    display: block !important;
+  }
+}
+
+/* Demo: the three sign-in forms, the rules, the customer menu (QR on desktop only, owner Dec 11). */
+.landing .l-demo {
+  background: var(--panel);
+}
+.landing .l-notice:empty {
+  display: none;
+}
+.landing .l-notice {
+  margin-top: 24px;
+}
+.landing .l-demo-grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 40px;
+}
+@media (min-width: 900px) {
+  .landing .l-demo-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.landing .l-demo-card {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  padding: 28px;
+  border: 1px solid var(--hairline);
+  border-radius: 24px;
+  background: var(--surface);
+}
+.landing .l-demo-card .l-h3 {
+  margin: 0;
+  font-size: 26px;
+}
+.landing .l-demo-card p {
+  min-height: 3.1em;
+  margin: 0;
+  color: var(--muted);
+}
+.landing .l-demo-card form {
+  margin: 0;
+}
+.landing .l-demo-card .l-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+.landing .l-demo-foot {
+  display: grid;
+  gap: 24px;
+  margin-top: 28px;
+}
+@media (min-width: 900px) {
+  .landing .l-demo-foot {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+.landing .l-demo-customer {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.landing .l-demo-customer p {
+  margin: 0;
+}
+.landing .l-qr {
+  display: none;
+  align-items: center;
+  gap: 20px;
+  color: var(--muted);
+  font-size: 16px;
+}
+@media (min-width: 1024px) {
+  .landing .l-qr {
+    display: flex;
+  }
+}
+.landing .l-qr p {
+  max-width: 30ch;
+}
+.landing .l-qr-card {
+  flex: none;
+  padding: 12px;
+  border-radius: 16px;
+}
+.landing .l-qr-card svg {
+  display: block;
+}
+.landing .l-note-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 15px;
+}
+.landing .l-customer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 600;
+  text-underline-offset: 5px;
+}
+.landing .l-rules {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 16px;
+}
+.landing .l-rules li {
+  display: flex;
+  gap: 10px;
+}
+.landing .l-rules li::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-top: 0.65em;
+  border-radius: 50%;
+  background: var(--accent-ink);
+}
+
+/* Getting started: three real steps of the beta. */
+.landing .l-steps {
+  display: grid;
+  gap: 16px;
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 900px) {
+  .landing .l-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.landing .l-steps li {
+  padding-top: 22px;
+  border-top: 2px solid var(--ink);
+}
+.landing .l-steps p {
+  margin: 0;
+  color: var(--muted);
+}
+.landing .l-step-n {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+/* Contact: WhatsApp first, then e-mail (both from the environment; hidden when unset). */
+.landing .l-contact-block {
+  padding-top: 0;
+}
+.landing .l-contact {
+  display: grid;
+  gap: 40px;
+}
+@media (min-width: 1024px) {
+  .landing .l-contact {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+}
+.landing .l-contact-list {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  margin-top: 28px;
+}
+.landing .l-btn-wa {
+  background: var(--land-wa-bg);
+  color: #ffffff;
+}
+.landing .l-email {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--muted);
+}
+.landing .l-email a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 500;
+  text-underline-offset: 5px;
+}
+.landing .l-pic {
+  position: relative;
+  overflow: hidden;
+  min-height: 320px;
+  border-radius: 28px;
+}
+
+/* Footer: the sign-off, then the small print. */
+.landing .l-footer {
+  padding-block: 72px 40px;
+  border-top: 1px solid var(--hairline);
+}
+.landing .l-signoff {
+  margin: 0 0 56px;
+  color: var(--ink);
+  font-size: clamp(52px, 10vw, 148px);
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+[dir="rtl"] .landing .l-signoff {
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+.landing .l-fine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.landing .l-fine a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--muted);
+  text-underline-offset: 4px;
+}
+[dir="rtl"] .landing .l-fine-staff svg {
+  transform: scaleX(-1);
+}
+/* The mono face has no Arabic glyphs: Arabic step labels use Readex. */
+[dir="rtl"] .landing .l-step-n {
+  font-family: inherit;
+  letter-spacing: 0;
+}

@@ -240,6 +240,10 @@ async function landingChecks() {
     check(`/${l}: the forms carry roles kitchen, owner, waiter`, roles === "kitchen,owner,waiter", roles);
     check(`/${l}: role buttons use this locale's wording`, [m.roleOwnerButton, m.roleKitchenButton, m.roleWaiterButton].every((b) => decode(html).includes(`>${b}<`)));
     check(`/${l}: QR <svg role="img"> with an accessible name, black on white`, /<svg[^>]*role="img"[^>]*aria-label="[^"]{10,}"/.test(html) && html.includes('fill="#fff"') && html.includes('fill="#000"'));
+    // T6 (owner OK, Dec 11): the QR sits in the desktop-only block (.l-qr, display:none under 1024 px); the customer
+    // link is there at every width.
+    check(`/${l}: QR inside the desktop-only block, with its caption`, /<div class="l-qr">[\s\S]*?role="img"[\s\S]*?<\/svg>[\s\S]*?<p>[^<]{20,}<\/p>/.test(html));
+    check(`/${l}: the customer link reads "${m.customerOpen}"`, decode(html).includes(`href="${demoUrl}">${m.customerOpen}<`));
     check(`/${l}: "Open as a customer" links to the demo table URL; the URL is not printed as text`, html.includes(`href="${demoUrl}"`) && !html.includes(`>${demoUrl}<`));
     check(`/${l}: skip link to #main and a main landmark`, /href="#main"/.test(html) && /<main[^>]*id="main"/.test(html));
     check(`/${l}: header, main, footer landmarks`, /<header[\s>]/.test(html) && /<main[\s>]/.test(html) && /<footer[\s>]/.test(html));
@@ -268,7 +272,23 @@ async function landingChecks() {
     const subscribe = /<section[^>]*id="contact"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
     check(`/${l}: #contact exists`, subscribe.length > 0);
     check(`/${l}: #contact has no form and no input`, !/<form|<input|<textarea|<select/.test(subscribe));
-    check(`/${l}: #contact has no price and no date`, !/\d+([.,]\d+)?\s*(MAD|DH|dhs?|€|\$|EUR|USD|درهم)|\/\s*(month|mois)|\b20\d\d\b|\b\d{1,2}\/\d{1,2}\b/i.test(subscribe.replace(/<[^>]+>/g, " ")));
+    // T4 (owner OK, Dec 11): nothing on the page posts to our server except the three demo sign-in forms.
+    const allForms = [...html.matchAll(/<form\b[^>]*>/g)].map((f) => f[0]);
+    check(`/${l}: exactly 3 forms on the page, all POST to /api/demo-login`, allForms.length === 3 && allForms.every((f) => /method="post"/i.test(f) && /action="\/api\/demo-login"/.test(f)), String(allForms.length));
+    // T5 (owner OK, Dec 11): no price and no date anywhere in the visible text of the page.
+    const visible = decode(html.replace(/<head\b[\s\S]*?<\/head>/, " ").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " "));
+    check(`/${l}: no price and no date anywhere on the page`, !/\d+([.,]\d+)?\s*(MAD|DH|dhs?|€|\$|EUR|USD|درهم)|\/\s*(month|mois)|\b20\d\d\b|\b\d{1,2}\/\d{1,2}\b/i.test(visible));
+    // T8 (owner OK, Dec 11): the dropped sections are gone, messages included.
+    check(`/${l}: no "How it works", feature list or "Security / Built with" left`, !["howTitle", "featuresTitle", "securityTitle", "builtWithTitle", "aboutText"].some((k) => k in m) && !html.includes('id="how-title"') && !html.includes('id="features-title"') && !html.includes('id="security-title"'));
+    // Every "Kadence" in the visible text is burgundy (<span class="kad">), except the logo wordmark.
+    const textKadence = (visible.match(/Kadence/g) ?? []).length;
+    const kadSpans = (html.match(/<span class="kad">Kadence<\/span>/g) ?? []).length;
+    const wordmark = (html.match(/<span class="l-brand-word"[^>]*>Kadence<\/span>/g) ?? []).length;
+    check(`/${l}: every "Kadence" in the text is a .kad span, the logo wordmark is not`, wordmark === 1 && kadSpans >= 3 && textKadence === kadSpans + wordmark, `${textKadence} in text, ${kadSpans} .kad, ${wordmark} wordmark`);
+    // Roles: one real screenshot per role, light and dark, named.
+    const roleCopy = (m as unknown as { roles: { alt: string }[] }).roles;
+    check(`/${l}: three role screenshots, each in light and dark with its alt text`, roleCopy.every((r) => (decode(html).match(new RegExp(`alt="${r.alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "g")) ?? []).length === 2) && (html.match(/class="l-only-light"/g) ?? []).length === 3 && (html.match(/class="l-only-dark"/g) ?? []).length === 3);
+    check(`/${l}: role screenshots for this locale (${l === "ar" ? "Arabic" : "English"} captures), lazy`, [...html.matchAll(/<img[^>]*class="l-only-(?:light|dark)"[^>]*>/g)].every((x) => /loading="lazy"/.test(x[0]) && (l === "ar" ? /-ar__/.test(x[0]) : !/-ar__/.test(x[0]))));
 
     // ---- Header (Pill) and hero (landing slice 2, Dec 11) ----
     const header = /<header[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
@@ -287,13 +307,17 @@ async function landingChecks() {
     check(`/${l}: glass starts solid on the server (data-glass="off"), header over the hero (data-scrolled="0")`, /id="landing"[^>]*data-glass="off"[^>]*data-scrolled="0"/.test(html));
     const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
     check(`/${l}: footer "© ${ORG_NAME}" with no year`, footer.includes(`© ${ORG_NAME}`) && !/\b(19|20)\d\d\b/.test(footer.replace(/<[^>]+>/g, " ")));
-    check(`/${l}: no individual name: the about text names only ${ORG_NAME}`, decode(html).includes(`>${m.aboutText.replace("{org}", ORG_NAME)}<`));
+    // T7 (owner OK, Dec 11): the footer byline replaces the About text; still only the organization is named.
+    const byline = m.byline.replace("<kad>Kadence</kad>", '<span class="kad">Kadence</span>').replace("{org}", ORG_NAME);
+    check(`/${l}: footer byline "${m.byline.replace(/<\/?kad>/g, "").replace("{org}", ORG_NAME)}", naming only ${ORG_NAME}`, decode(footer).includes(byline));
+    check(`/${l}: footer staff sign-in goes to /${l}/sign-in`, footer.includes(`href="/${l}/sign-in"`));
 
     // ---- Contact: each item rendered if and only if its variable is set and valid ----
     const plain = decode(html);
     const rendered = {
       email: /href="mailto:/.test(html),
-      phone: new RegExp(`>\\s*${m.showPhone}\\s*<`).test(plain),
+      // The phone item is the WhatsApp button when NEXT_PUBLIC_CONTACT_WHATSAPP is "true", else "Show phone number".
+      phone: new RegExp(`>\\s*${m.showPhone}\\s*<`).test(plain) || new RegExp(`</svg>${m.whatsapp}</a>`).test(plain),
       website: new RegExp(`>\\s*${m.contactWebsite}\\s*</a>`).test(plain),
       repo: new RegExp(`>\\s*${m.contactRepo}\\s*</a>`).test(plain),
       legal: new RegExp(`>\\s*${m.legalLink}\\s*</a>`).test(plain),

@@ -190,6 +190,13 @@ for (const theme of ["light", "dark"] as Theme[]) {
   const info = Math.min(...textScrim.map((c) => contrast(col("photo-accent"), c)));
   infos.push(`INFO  land  both   ui    ${info.toFixed(2).padStart(5)}:1  (not counted)  photo-accent fill on text scrim over photo`);
   add("text", "selection-ink", "selection", [col("selection-bg")]);
+  // WhatsApp button (slice 3): white label on the green fill, light and dark values.
+  for (const [theme, re] of [["light", /--land-wa-bg:\s*(#[0-9a-f]{6})/], ["dark", /\[data-theme="dark"\] \.landing \{\s*--land-wa-bg:\s*(#[0-9a-f]{6})/]] as const) {
+    const bg = parseColor(re.exec(css)?.[1] ?? "") as RGBA;
+    const r = bg ? contrast(WHITE, bg) : 0;
+    if (r < 4.5) failures++;
+    rows.push(`${r >= 4.5 ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  text  ${r.toFixed(2).padStart(5)}:1  (need 4.5)  white on WhatsApp button`);
+  }
   // Landing glass in the theme, light = surface at .86, dark = panel at .82 (globals.css "Landing slice 2"). Warm palette.
   // Header, dock and language list past the hero: anything can scroll under them, bounded by black and white; their
   // text is ink or muted, their control borders muted. The hero ticket sits on the hero photo under at least the
