@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { ORG_NAME } from "@/lib/brand";
 import { isValidPhone, isWhatsappEnabled, mailtoHref, whatsappHref } from "@/lib/contact";
+import { composeContactMessage, CONTACT_LIMITS } from "@/lib/contact-message";
 
 // Landing contact form (owner decision A, Dec 11): three optional fields (name, café, message) fill a message that
 // opens in WhatsApp (or, when WhatsApp is off, in the e-mail app). Nothing is sent to our server or stored:
@@ -13,8 +14,6 @@ import { isValidPhone, isWhatsappEnabled, mailtoHref, whatsappHref } from "@/lib
 // the server-rendered HTML. The e-mail link beside the form carries the same message as it is typed.
 const PHONE = process.env.NEXT_PUBLIC_CONTACT_PHONE?.trim() ?? "";
 const WHATSAPP_ON = isWhatsappEnabled(process.env.NEXT_PUBLIC_CONTACT_WHATSAPP) && isValidPhone(PHONE);
-
-const clip = (s: string, n: number) => s.trim().replace(/\s+/g, " ").slice(0, n);
 
 export function ContactForm({ email }: { email: string | null }) {
   const t = useTranslations("Landing");
@@ -31,11 +30,7 @@ export function ContactForm({ email }: { email: string | null }) {
   const mode = WHATSAPP_ON ? "whatsapp" : email ? "email" : null;
   if (!mode) return null;
 
-  const n = clip(name, 80);
-  const c = clip(cafe, 120);
-  const intro = t("composeIntro", { hasName: n ? "yes" : "no", hasCafe: c ? "yes" : "no", name: n, cafe: c });
-  const body = message.trim().slice(0, 1000) || t("composeDefault");
-  const text = `${t("composeHello", { org: ORG_NAME })}\n\n${[intro, body].filter(Boolean).join(" ")}`;
+  const text = composeContactMessage(t, ORG_NAME, { name, cafe, message });
   const mail = email ? mailtoHref(email, t("mailSubject"), text) : null;
 
   const send = (e: FormEvent<HTMLFormElement>) => {
@@ -51,16 +46,16 @@ export function ContactForm({ email }: { email: string | null }) {
         <div className="l-cform-row">
           <div className="l-field">
             <label htmlFor={`${id}-name`}>{t("formName")}</label>
-            <input id={`${id}-name`} name="name" type="text" autoComplete="name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+            <input id={`${id}-name`} name="name" type="text" autoComplete="name" maxLength={CONTACT_LIMITS.name} value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div className="l-field">
             <label htmlFor={`${id}-cafe`}>{t("formCafe")}</label>
-            <input id={`${id}-cafe`} name="cafe" type="text" autoComplete="organization" maxLength={120} value={cafe} onChange={(e) => setCafe(e.target.value)} />
+            <input id={`${id}-cafe`} name="cafe" type="text" autoComplete="organization" maxLength={CONTACT_LIMITS.cafe} value={cafe} onChange={(e) => setCafe(e.target.value)} />
           </div>
         </div>
         <div className="l-field">
           <label htmlFor={`${id}-message`}>{t("formMessage")}</label>
-          <textarea id={`${id}-message`} name="message" rows={4} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <textarea id={`${id}-message`} name="message" rows={4} maxLength={CONTACT_LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} />
         </div>
         <div className="l-cform-actions">
           <button type="submit" className={`l-btn ${mode === "whatsapp" ? "l-btn-wa" : "l-btn-primary"}`} disabled={!ready}>

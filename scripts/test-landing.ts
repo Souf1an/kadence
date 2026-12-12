@@ -17,6 +17,8 @@ import { prisma } from "../lib/prisma";
 import { DEMO_CONFIG } from "../lib/demo-config";
 import { isWhatsappEnabled, mailtoHref, parseContact, telHref, whatsappHref } from "../lib/contact";
 import { ORG_NAME } from "../lib/brand";
+import { composeContactMessage } from "../lib/contact-message";
+import { createTranslator } from "next-intl";
 import { getAppUrl } from "../lib/app-url";
 import { tableUrl } from "../lib/qr";
 import {
@@ -80,6 +82,25 @@ async function pureChecks() {
   check("WhatsApp only when the flag is exactly \"true\"", isWhatsappEnabled("true") && !isWhatsappEnabled("TRUE") && !isWhatsappEnabled("1") && !isWhatsappEnabled(undefined) && !isWhatsappEnabled(" true"));
   check("tel: link uses + and digits only", telHref("+212 6 00 11-22") === "tel:+21260011" + "22" && telHref("06 00 11 22") === "tel:06001122");
   check("wa.me link uses digits only and an encoded message", whatsappHref("+212 6 00 11 22", "Hello JC PROD, a b") === "https://wa.me/212600112" + "2?text=Hello%20JC%20PROD%2C%20a%20b");
+
+  // Contact form message (lib/contact-message.ts, slice 4): the 4 name/café variants and the default, per language.
+  for (const l of LOCALES) {
+    const all = JSON.parse(readFileSync(`messages/${l}.json`, "utf8"));
+    const t = createTranslator({ locale: l, messages: all, namespace: "Landing" });
+    const L = all.Landing as Record<string, string>;
+    const hello = `${L.composeHello.replace("{org}", ORG_NAME)}\n\n`;
+    const make = (name: string, cafe: string, message = "") => composeContactMessage(t, ORG_NAME, { name, cafe, message });
+    const both = make("  Salma ", "Café  Zitoun", "12 tables.");
+    const nameOnly = make("Salma", "");
+    const cafeOnly = make("", "Café Zitoun");
+    const none = make(" ", " ");
+    const clean = (x: string) => !/[{}]/.test(x) && !x.includes("  ") && !x.includes("undefined");
+    check(`compose (${l}): name + café + message -> greeting, both names, the message, no default`, both.startsWith(hello) && both.includes("Salma") && both.includes("Café Zitoun") && both.endsWith("12 tables.") && !both.includes(L.composeDefault) && clean(both), both);
+    check(`compose (${l}): name only -> the name, no café, the default sentence`, nameOnly.startsWith(hello) && nameOnly.includes("Salma") && !nameOnly.includes("Zitoun") && nameOnly.endsWith(L.composeDefault) && clean(nameOnly), nameOnly);
+    check(`compose (${l}): café only -> the café, no name, the default sentence`, cafeOnly.startsWith(hello) && cafeOnly.includes("Café Zitoun") && !cafeOnly.includes("Salma") && cafeOnly.endsWith(L.composeDefault) && clean(cafeOnly), cafeOnly);
+    check(`compose (${l}): all empty -> exactly the greeting and the default sentence`, none === hello + L.composeDefault, none);
+    check(`compose (${l}): the four intros differ`, new Set([both, nameOnly, cafeOnly, none].map((x) => x.split("\n\n")[1].replace(L.composeDefault, "").replace("12 tables.", ""))).size === 4);
+  }
   const mail = mailtoHref("a@example.com", "Kadence: subscription", "Hello,\n\nThanks.");
   check("mailto: subject and body are URL-encoded", mail === "mailto:a@example.com?subject=Kadence%3A%20subscription&body=Hello%2C%0A%0AThanks.");
 

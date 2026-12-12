@@ -143,10 +143,13 @@ export const PLAN: Step[] = [
   // After the demo has been reset
   server("test-landing"),
   server("test-landing", { name: "test-landing-unavailable", serverEnv: ["DEMO_PASSWORD=short"] }),
+  // Headless Edge on the built landing (glass, hero ticket, language menu, header widths, contact form). It never
+  // signs in or writes; online only because the server it starts reads .env.
+  server("test-landing-browser"),
   server("probe-http", { env: { PROBE_EXPECT: "after" } }),
   server("probe-action-hang"),
   // No RESTAURANT_NAME: the demo's name is part of a translation string sent with every page (Landing's
-  // demoIntro), so the "no board for an anonymous visitor" check would fail on that text.
+  // demoKicker), so the "no board for an anonymous visitor" check would fail on that text.
   server("smoke", { env: { SLUG: DEMO_CONFIG.slug, TABLE_CODE: DEMO_CONFIG.table1Code } }),
   npmCheck("check:inventory", { online: true }),
   npmCheck("check:demo", { online: true }),
