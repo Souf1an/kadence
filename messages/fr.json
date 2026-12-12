@@ -21,6 +21,9 @@
     "KITCHEN": "Cuisine",
     "WAITER": "Serveur"
   },
+  "Auth": {
+    "back": "Retour au site"
+  },
   "SignIn": {
     "title": "Connexion du personnel",
     "email": "E-mail",

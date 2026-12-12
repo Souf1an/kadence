@@ -21,6 +21,9 @@
     "KITCHEN": "Kitchen",
     "WAITER": "Waiter"
   },
+  "Auth": {
+    "back": "Back to the site"
+  },
   "SignIn": {
     "title": "Staff sign-in",
     "email": "Email",

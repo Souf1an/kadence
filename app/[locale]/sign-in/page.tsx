@@ -1,56 +1,28 @@
-"use client";
+import { hasLocale } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { routing } from "@/i18n/routing";
+import { LOCALE_LABELS } from "@/lib/locale-labels";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { SignInForm } from "@/components/auth/sign-in-form";
+import { LanguageMenu } from "@/components/landing/language-menu";
+import photo from "@/public/auth/plating.jpg";
 
-import { useState } from "react";
-import { useTranslations } from "next-intl";
-import { useRouter } from "@/i18n/navigation";
-import { signIn } from "@/lib/auth-client";
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { ThemeToggle } from "@/components/theme-toggle";
-
-export default function SignInPage() {
-  const t = useTranslations("SignIn");
-  const router = useRouter();
-  const [failed, setFailed] = useState(false);
-  const [pending, setPending] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setFailed(false);
-    setPending(true);
-    const form = new FormData(e.currentTarget);
-
-    const res = await signIn.email({
-      email: form.get("email") as string,
-      password: form.get("password") as string,
-    });
-
-    if (res.error) {
-      setFailed(true);
-      setPending(false);
-    } else {
-      router.push("/kitchen");
-    }
-  }
-
+// Staff sign-in (redesign Dec 12, kadence-handoff/proposals/auth-build.md). Prerendered per locale: the form is a
+// client component; nothing here reads the request. Public sign-up is closed: there is no sign-up link.
+export default async function SignInPage() {
+  const locale = await getLocale();
+  if (!hasLocale(routing.locales, locale)) notFound();
+  const tl = await getTranslations("Landing");
   return (
-    <main className="mx-auto max-w-md px-4 py-8">
-      <div className="mb-6 flex flex-nowrap items-center gap-2">
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </div>
-      <div className="glass p-6">
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        {failed && <p role="alert" className="alert alert-error mt-3">{t("failed")}</p>}
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
-          <input name="email" type="email" dir="ltr" placeholder={t("email")} aria-label={t("email")} required
-            autoComplete="username" className="input" />
-          <input name="password" type="password" dir="ltr" placeholder={t("password")} aria-label={t("password")} required
-            autoComplete="current-password" className="input" />
-          <button type="submit" disabled={pending} className="btn btn-primary w-full">
-            {pending ? t("submitting") : t("submit")}
-          </button>
-        </form>
-      </div>
-    </main>
+    <AuthShell
+      page="sign-in"
+      photo={photo}
+      language={<LanguageMenu locale={locale} label={tl("languageMenu", { name: LOCALE_LABELS[locale] })} path="/sign-in" />}
+    >
+      <section className="a-card l-glass">
+        <SignInForm />
+      </section>
+    </AuthShell>
   );
 }

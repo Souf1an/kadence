@@ -1,12 +1,7 @@
 import { Suspense } from "react";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { StaffShell } from "@/components/staff-shell";
-
-// Warm mono type (Dec 7), staff pages only: next/font scopes the files to the routes that use them, so the
-// landing page and the customer menu do not download them. Plex Sans is variable (weight axis); Plex Mono is
-// static. Arabic words keep IBM Plex Sans Arabic from the root layout (globals.css, "Warm mono type").
-const plexSans = IBM_Plex_Sans({ variable: "--font-plex-sans", subsets: ["latin", "latin-ext"] });
-const plexMono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin", "latin-ext"], weight: ["400", "500", "600"] });
+// Warm mono type (Dec 7): IBM Plex Sans and Mono, shared with the sign-in and invitation pages.
+import { plexMono, plexSans } from "@/components/staff-fonts";
 
 // One shell on every staff page (slice 2). With Cache Components, runtime data in a layout (params of
 // this dynamic segment, the session) must sit in its own <Suspense> (layout.md, "With Cache Components").

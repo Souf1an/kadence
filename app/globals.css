@@ -3606,10 +3606,10 @@
   background: currentColor;
 }
 
-/* Liquid glass, with guardrails: only on things that float (header, badge, ticket, dock, language list). The tint
+/* Liquid glass, with guardrails (shared with .auth, the sign-in and invitation pages, Dec 12): only on things that float (header, badge, ticket, dock, language list). The tint
    is opaque enough that text passes 4.5:1 with the worst thing behind it (scripts/check-contrast.ts), so the blur
    never makes it readable. Rim and sheen are decoration, never under text. data-glass="off": solid, same colours. */
-.landing .l-glass {
+:is(.landing, .auth) .l-glass {
   --lnd-ga: var(--lnd-tint-a);
   --lnd-g: var(--lnd-tint);
   --lnd-blur: 26px;
@@ -3624,7 +3624,7 @@
     0 1px 2px rgb(0 0 0 / 0.25),
     0 30px 64px -24px rgb(0 0 0 / 0.62);
 }
-.landing .l-glass::before {
+:is(.landing, .auth) .l-glass::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -3636,7 +3636,7 @@
   -webkit-mask-composite: xor;
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
-.landing .l-glass::after {
+:is(.landing, .auth) .l-glass::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -3647,22 +3647,22 @@
     radial-gradient(110% 70% at 12% -12%, rgb(255 255 255 / 0.13), transparent 58%),
     linear-gradient(to top, rgb(255 255 255 / 0.05), transparent 28%);
 }
-.landing .l-glass-photo,
+:is(.landing, .auth) .l-glass-photo,
 .landing[data-scrolled="0"] .l-top .l-glass {
   --lnd-g: var(--land-scrim);
   --lnd-ga: var(--land-photo-glass);
 }
 /* Refraction (SVG displacement, Chromium only): small elements only, the badge and the ticket (owner, Dec 11). */
-.landing[data-refract="1"] .l-refract {
+:is(.landing, .auth)[data-refract="1"] .l-refract {
   -webkit-backdrop-filter: url(#l-refract) blur(var(--lnd-blur)) saturate(180%);
   backdrop-filter: url(#l-refract) blur(var(--lnd-blur)) saturate(180%);
 }
-.landing[data-glass="off"] .l-glass {
+:is(.landing, .auth)[data-glass="off"] .l-glass {
   background: var(--lnd-g);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.landing[data-glass="off"] .l-glass::after {
+:is(.landing, .auth)[data-glass="off"] .l-glass::after {
   display: none;
 }
 
@@ -3822,13 +3822,13 @@
 }
 
 /* Language menu: one button with the current language's native name; a glass list of native names (no flags). */
-.landing .l-lang {
+:is(.landing, .auth) .l-lang {
   position: relative;
 }
-.landing .l-lang-trigger {
+:is(.landing, .auth) .l-lang-trigger {
   padding: 0 14px 0 12px;
 }
-.landing .l-lang-trigger::after {
+:is(.landing, .auth) .l-lang-trigger::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -3837,10 +3837,10 @@
   border-bottom: 2px solid currentColor;
   transform: translateY(-2px) rotate(45deg);
 }
-.landing .l-lang-trigger[aria-expanded="true"]::after {
+:is(.landing, .auth) .l-lang-trigger[aria-expanded="true"]::after {
   transform: translateY(2px) rotate(-135deg);
 }
-.landing .l-lang-pop {
+:is(.landing, .auth) .l-lang-pop {
   position: absolute;
   top: calc(100% + 10px);
   inset-inline-end: 0;
@@ -3851,15 +3851,15 @@
   border-radius: 20px;
   color: var(--lnd-fg);
 }
-.landing .l-lang-pop.l-glass {
+:is(.landing, .auth) .l-lang-pop.l-glass {
   --lnd-ga: 0.92;
   -webkit-backdrop-filter: blur(30px) saturate(150%);
   backdrop-filter: blur(30px) saturate(150%);
 }
-.landing .l-lang-pop[hidden] {
+:is(.landing, .auth) .l-lang-pop[hidden] {
   display: none;
 }
-.landing .l-lang-pop a {
+:is(.landing, .auth) .l-lang-pop a {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -3871,17 +3871,17 @@
   font-weight: 500;
   text-decoration: none;
 }
-.landing .l-lang-pop a:hover {
+:is(.landing, .auth) .l-lang-pop a:hover {
   background: rgb(127 127 127 / 0.14);
 }
-.landing .l-lang-pop [aria-current="true"] {
+:is(.landing, .auth) .l-lang-pop [aria-current="true"] {
   font-weight: 700;
 }
-.landing .l-lang-pop .l-chk {
+:is(.landing, .auth) .l-lang-pop .l-chk {
   visibility: hidden;
   margin-inline-start: auto;
 }
-.landing .l-lang-pop [aria-current="true"] .l-chk {
+:is(.landing, .auth) .l-lang-pop [aria-current="true"] .l-chk {
   visibility: visible;
 }
 
@@ -4837,4 +4837,220 @@
 .landing .l-cform .l-btn:disabled {
   cursor: default;
   opacity: 0.6;
+}
+
+/* ---- Sign-in and invitation (auth slice 1, Dec 12): the shell ---------------------------------------------------
+   Approved mockup kadence-handoff/ui-directions/auth; plan kadence-handoff/proposals/auth-build.md. The landing's
+   family: one photo behind everything, the card in liquid glass (the shared .l-glass rules above, with this page's
+   tint), a header of dark photo-glass pills. Warm mono palette (data-ui="warm"); IBM Plex for Latin, Readex Pro for
+   Arabic. Unlayered, every selector starts with .auth and uses a-* classes, so no other screen is touched. Contrast
+   (scripts/check-contrast.ts and the photo measure): the tint alone passes over the worst photo pixel, no blur credit. */
+.auth {
+  --lnd-tint: var(--surface);
+  --lnd-tint-a: 0.88;
+  --face-sans: var(--font-plex-sans);
+  --face-mono: var(--font-plex-mono), var(--font-readex);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  background: var(--land-scrim);
+  color: var(--ink);
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.55;
+}
+[dir="rtl"] .auth {
+  --face-sans: var(--font-readex);
+  font-family: var(--font-readex), var(--font-arabic), sans-serif;
+}
+[data-theme="dark"] .auth {
+  --lnd-tint: var(--panel);
+  --lnd-tint-a: 0.93;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .auth {
+    --lnd-tint: var(--panel);
+    --lnd-tint-a: 0.93;
+  }
+}
+.auth ::selection {
+  background: var(--land-selection-bg);
+  color: var(--land-selection-ink);
+  -webkit-text-fill-color: var(--land-selection-ink);
+}
+.auth :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+/* Over the photo (the header): a light ring on a dark band, visible over any pixel. */
+.auth .a-top :focus-visible {
+  outline: 3px solid var(--land-photo-ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px var(--land-scrim);
+}
+[dir="rtl"] .auth .a-flip {
+  transform: scaleX(-1);
+}
+
+/* The photo: fixed behind the page, decorative. Darker under the header and on the card's side (depth only; the
+   card's tint carries the contrast). */
+.auth .a-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.auth .a-bg img {
+  object-fit: cover;
+  object-position: var(--a-pos-phone);
+}
+.auth .a-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(22 16 18 / 0.42), rgb(22 16 18 / 0) 22%),
+    linear-gradient(to top, rgb(22 16 18 / 0.5), rgb(22 16 18 / 0) 55%);
+}
+.auth[data-page="sign-in"] {
+  --a-pos-phone: 50% 30%;
+  --a-pos-desk: 62% 50%;
+  --a-pos-desk-rtl: 38% 50%;
+}
+.auth[data-page="invite"] {
+  --a-pos-phone: 62% 22%;
+  --a-pos-desk: 50% 42%;
+  --a-pos-desk-rtl: 50% 42%;
+}
+@media (min-width: 900px) {
+  .auth .a-bg img {
+    object-position: var(--a-pos-desk);
+  }
+  [dir="rtl"] .auth .a-bg img {
+    object-position: var(--a-pos-desk-rtl);
+  }
+  .auth .a-bg::after {
+    background:
+      linear-gradient(to bottom, rgb(22 16 18 / 0.42), rgb(22 16 18 / 0) 20%),
+      linear-gradient(to right, rgb(22 16 18 / 0.55), rgb(22 16 18 / 0) 58%);
+  }
+  [dir="rtl"] .auth .a-bg::after {
+    background:
+      linear-gradient(to bottom, rgb(22 16 18 / 0.42), rgb(22 16 18 / 0) 20%),
+      linear-gradient(to left, rgb(22 16 18 / 0.55), rgb(22 16 18 / 0) 58%);
+  }
+}
+
+/* Header: back to the site (start), language and theme (end). Dark photo glass, as the landing over its hero. */
+.auth .a-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 12px 0;
+  color: var(--land-photo-ink);
+}
+@media (min-width: 900px) {
+  .auth .a-top {
+    padding: 20px clamp(24px, 3.4vw, 48px) 0;
+  }
+}
+.auth .a-grow {
+  flex: 1;
+}
+.auth .a-pill,
+.auth .l-lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--land-photo-ink);
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+[dir="rtl"] .auth .a-pill {
+  padding: 0 12px 0 16px;
+}
+/* The language button has no glass class of its own (components/landing/language-menu.tsx): the same photo
+   glass as the other pills, solid under the guardrails. */
+.auth .l-lang-trigger {
+  padding: 0 14px;
+  background: rgb(22 16 18 / var(--land-photo-glass));
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.38),
+    0 1px 2px rgb(0 0 0 / 0.25);
+}
+.auth[data-glass="off"] .l-lang-trigger {
+  background: var(--land-scrim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.auth .l-lang-pop {
+  z-index: 5;
+  color: var(--land-photo-ink);
+}
+/* The theme switch (components/theme-toggle.tsx) as a 44 px round photo-glass button. */
+.auth .a-top .theme-switch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  color: var(--land-photo-ink);
+}
+.auth .a-top .theme-switch-thumb,
+.auth .a-top .theme-switch[aria-checked="true"] .theme-switch-thumb {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: inherit;
+  transform: none;
+}
+.auth .a-top .theme-switch-thumb svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Layout: on the phone the card sits low, like a sheet, the photo above it; on desktop it sits in the start column,
+   vertically centred (mirrored in Arabic). */
+.auth .a-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: clamp(120px, 28svh, 240px) 12px 12px;
+}
+@media (min-width: 900px) {
+  .auth .a-main {
+    justify-content: center;
+    align-items: flex-start;
+    padding: 48px clamp(32px, 7vw, 120px) 64px;
+  }
+}
+.auth .a-stack {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 468px;
+}
+
+/* The card: theme glass, 28 px radius. Inputs inside sit on the solid field colour (warm rules). */
+.auth .a-card {
+  border-radius: 28px;
+  padding: 24px 20px 22px;
+}
+@media (min-width: 480px) {
+  .auth .a-card {
+    padding: 32px 32px 28px;
+  }
 }

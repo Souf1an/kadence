@@ -6,12 +6,13 @@ import { LOCALE_LABELS } from "@/lib/locale-labels";
 
 // Landing language menu (owner, Dec 11: native names only, no flags). One button shows the current language; it
 // opens a glass list of the three native names, each a plain link to that locale's landing page (/fr, /ar, /en),
-// with lang= and hreflang=. Keyboard: Enter/Space opens and focuses the current language, Escape closes and returns
+// with lang= and hreflang=. `path` keeps the visitor on the same page in the other language (the sign-in and
+// invitation pages pass "/sign-in" or "/invite/{token}"; the landing passes nothing). Keyboard: Enter/Space opens and focuses the current language, Escape closes and returns
 // focus to the button, Tab out or a click elsewhere closes. The staff screens keep components/language-switcher.tsx.
 const SHORT = { fr: "FR", ar: "عربي", en: "EN" } as const;
 const ORDER = ["fr", "ar", "en"] as const satisfies readonly (typeof routing.locales)[number][];
 
-export function LanguageMenu({ locale, label }: { locale: (typeof routing.locales)[number]; label: string }) {
+export function LanguageMenu({ locale, label, path = "" }: { locale: (typeof routing.locales)[number]; label: string; path?: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -63,7 +64,7 @@ export function LanguageMenu({ locale, label }: { locale: (typeof routing.locale
       </button>
       <div id={listId} className="l-lang-pop l-glass" hidden={!open}>
         {ORDER.map((l) => (
-          <a key={l} href={`/${l}`} lang={l} hrefLang={l} aria-current={l === locale ? "true" : undefined}>
+          <a key={l} href={`/${l}${path}`} lang={l} hrefLang={l} aria-current={l === locale ? "true" : undefined}>
             {LOCALE_LABELS[l]}
             <svg className="l-chk" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
               <path d="M5 12.5l4.5 4.5L19 7.5" />
