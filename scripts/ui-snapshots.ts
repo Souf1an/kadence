@@ -95,7 +95,7 @@ const SCREENS: { group: string; id: string; title: string }[] = [
 ];
 const SPREAD_ROLES = ["kitchen", "waiter", "owner"] as const;
 const SPREAD_LOCALES = ["en", "ar"] as const;
-const CUSTOMER_SCREENS = { "customer-menu": "Menu", "customer-menu-fold": "Menu, first screen", "customer-detail": "Dish detail", "customer-options": "Dish options dialog", "customer-cart-bar": "Menu with one item in the cart", "customer-cart": "Cart dialog", "customer-confirmation": "Order confirmation" };
+const CUSTOMER_SCREENS = { "customer-menu": "Menu", "customer-menu-fold": "Menu, first screen", "customer-menu-nophoto": "Menu, first screen, backdrop photo not loaded (slow or failed)", "customer-detail": "Dish detail", "customer-options": "Dish options dialog", "customer-cart-bar": "Menu with one item in the cart", "customer-cart": "Cart dialog", "customer-confirmation": "Order confirmation" };
 const CUSTOMER = Object.keys(CUSTOMER_SCREENS);
 for (const [id, title] of Object.entries(CUSTOMER_SCREENS)) for (const sfx of ["", "-ar"]) SCREENS.push({ group: "Customer (demo table 1)", id: `${id}${sfx}`, title: `${title}${sfx ? " (ar)" : ""}` });
 for (const r of SPREAD_ROLES) for (const l of SPREAD_LOCALES) SCREENS.push({ group: "Board spread (tempo states)", id: `board-spread-${r}-${l}`, title: `Board as ${r} (${l})` });
@@ -339,7 +339,14 @@ async function browser() {
     await send("Emulation.setDeviceMetricsOverride", { width: v.width, height, deviceScaleFactor: 1, mobile: v.mobile });
     await send("Emulation.setTouchEmulationEnabled", { enabled: v.mobile });
   };
-  const setTheme = async (t: Theme) => { await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: t }] }); await sleep(350); };
+  // After a theme switch, wait for the colour transitions to finish (Dec 12: axe once ran while the customer menu's
+  // 120 ms colour transitions were mid-flight after dark -> light and read dark-theme ink on the light page,
+  // 1.14:1; reproduced: 5 violations at ~100 ms, 0 from 350 ms on). The audit measures the settled page.
+  const setTheme = async (t: Theme) => {
+    await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: t }] });
+    await sleep(350);
+    for (let i = 0; i < 30 && (await evalJs<number>(`document.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running").length`)) > 0; i++) await sleep(100);
+  };
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
   await send("Emulation.setFocusEmulationEnabled", { enabled: true }); // headless pages are unfocused: :focus would never match
   await send("Network.setExtraHTTPHeaders", { headers: { "x-forwarded-for": IP } });
@@ -462,6 +469,20 @@ async function main() {
       await page(b, "invite-used", `/ar/invite/${inviteUsedToken}`, [PHONE, DESKTOP]);
       await page(b, "invite-invalid", `/en/invite/${randomBytes(32).toString("base64url")}`, [PHONE, DESKTOP]);
       if (CUSTOMER.some((id) => want(id) || want(`${id}-ar`))) {
+        // The blurred backdrop photo not loaded yet (slow network) or failed: the photo is refused, so the menu
+        // sits on the backdrop's base colour + wash (owner, Dec 12). Fresh load per theme, first screen.
+        if (want("customer-menu-nophoto") || want("customer-menu-nophoto-ar")) {
+          await b.send("Network.setBlockedURLs", { urls: ["*/demo/dishes/mint-tea-*"] });
+          try {
+            for (const [locale, sfx] of [["en", ""], ["ar", "-ar"]] as const) for (const v of [PHONE, DESKTOP]) for (const t of THEMES) {
+              await b.setViewport(v); await b.setTheme(t);
+              await b.go(`/${locale}/r/${slug}/t/${DEMO_CONFIG.table1Code}`);
+              const photo = await b.evalJs<string>(`(() => { const p = document.querySelector(".cg-backdrop-photo"); const e = performance.getEntriesByType("resource").find((r) => r.name.includes("mint-tea")); return !p ? "none" : e && e.transferSize > 0 ? "loaded" : "not loaded"; })()`);
+              if (photo !== "not loaded") throw new Error(`customer-menu-nophoto: the backdrop photo is "${photo}", expected not loaded`);
+              await b.capture(`customer-menu-nophoto${sfx}`, t, { full: false });
+            }
+          } finally { await b.send("Network.setBlockedURLs", { urls: [] }); }
+        }
         for (const [locale, sfx] of [["en", ""], ["ar", "-ar"]] as const) for (const v of [PHONE, DESKTOP]) {
           await b.setViewport(v); await b.setTheme("light");
           await b.evalJs("try{sessionStorage.clear()}catch(e){} true"); // a sent order would be restored
