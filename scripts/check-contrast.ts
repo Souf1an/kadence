@@ -228,6 +228,51 @@ for (const theme of ["light", "dark"] as Theme[]) {
   }
 }
 
+// Sign-in and invitation (auth slice 4, Dec 12; approved mockup kadence-handoff/ui-directions/auth). The card and the
+// ticket are glass over a photo with no scrim credit: bounded by white and black. Card: light surface .88, dark
+// panel .93; ticket: .92 / .94 (globals.css ".auth" and "auth slice 3"). Warm palette. Alerts, fields and the
+// primary button stack their own fill over the card.
+{
+  const css = readFileSync("app/globals.css", "utf8");
+  const warm = readPalette(css, "warm");
+  for (const [theme, tint, cardA, ticketA] of [["light", "surface", 0.88, 0.92], ["dark", "panel", 0.93, 0.94]] as const) {
+    const p = warm[theme];
+    const need = (k: string) => { if (!p[k]) throw new Error(`auth contrast: no warm ${theme} --${k}`); return p[k]; };
+    const card = [WHITE, BLACK].map((b) => stack([{ ...need(tint), a: cardA }], b));
+    const ticket = [WHITE, BLACK].map((b) => stack([{ ...need(tint), a: ticketA }], b));
+    const on = (under: RGBA[], fill?: string, alpha = 1) => (fill ? under.map((u) => stack([{ ...need(fill), a: need(fill).a * alpha }], u)) : under);
+    const add = (kind: "text" | "ui", fg: string, what: string, behind: RGBA[], fgAlpha = 1) => {
+      const min = Math.min(...behind.map((c) => contrast(fgAlpha === 1 ? need(fg) : stack([{ ...need(fg), a: fgAlpha }], c), c)));
+      const req = kind === "text" ? 4.5 : 3;
+      if (min < req) failures++;
+      rows.push(`${min >= req ? "PASS" : "FAIL"}  auth  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${req})  ${fg} on ${what}`);
+    };
+    const cardName = `card glass (${tint} ${cardA})`;
+    for (const fg of ["ink", "muted", "accent-ink", "danger"]) add("text", fg, cardName, card);
+    add("ui", "input-border", `${cardName}: field and quiet-button borders`, card);
+    add("ui", "ink", `${cardName}: focused field border`, card);
+    add("ui", "danger", `${cardName}: invalid field border`, card);
+    const field = on(card, "field");
+    add("text", "ink", `field over ${cardName}`, field);
+    add("text", "accent-ink", `field over ${cardName} (Show/Hide)`, field);
+    add("text", "accent-ink", `Show/Hide hover (accent-soft over the field)`, on(field, "accent-soft"));
+    for (const [fg, bg] of [["danger", "danger-bg"], ["warning", "warning-bg"], ["success", "success-bg"]]) add("text", fg, `${bg} over ${cardName} (alert)`, on(card, bg));
+    add("text", "on-accent", "primary button", on(card, "accent"));
+    add("text", "on-accent", "primary button hover", on(card, "accent-hover"));
+    // The busy/countdown button keeps full colour (the mockup's opacity .72 measured 3.40:1 light, 4.28:1 dark and
+    // was removed on Dec 12): guard against a fade coming back.
+    const busy = /\.auth \.a-btn-primary:is\(:disabled, \[aria-disabled="true"\]\) \{[^}]*opacity/.test(css);
+    if (busy) failures++;
+    rows.push(`${busy ? "FAIL" : "PASS"}  auth  ${theme.padEnd(5)}  text  (same as primary)  busy / countdown button has no opacity fade`);
+    const ticketName = `ticket glass (${tint} ${ticketA})`;
+    for (const fg of ["ink", "muted", "accent-ink", "danger"]) add("text", fg, ticketName, ticket);
+    add("ui", "accent-ink", `${ticketName}: role pill border`, ticket);
+    add("ui", "danger", `${ticketName}: expired pill border`, ticket);
+    add("ui", "ink", `${ticketName}: days-left ticks (reached)`, ticket);
+    add("ui", "input-border", `${ticketName}: days-left ticks (not reached), used pill border`, ticket);
+  }
+}
+
 for (const r of rows) console.log(r);
 for (const r of infos) console.log(r);
 console.log(`\n${rows.length - failures} of ${rows.length} pairs pass${failures ? `, ${failures} FAIL` : ""}.`);

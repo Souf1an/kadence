@@ -10,7 +10,7 @@
 // Options (env): UI_SNAPSHOTS_OUT (default C:\Users\soufi\Desktop\kadence-handoff\ui-audit\<YYYY-MM-DD>),
 // UI_SNAPSHOTS_ONLY (comma list of screen ids, e.g. "landing-en,owner-menu").
 //
-// Screens: landing (en, ar), sign-in, invite (a throwaway invitation), customer menu on demo table 1 (menu,
+// Screens: landing (en, ar), sign-in, the invitation states (throwaway restaurant, invitations and account), customer menu on demo table 1 (menu,
 // options dialog, cart bar, cart, order confirmation), kitchen board (as kitchen), owner pages (board, stats, menu,
 // a dish's options + recipe editors opened, inventory, tables, print sheet, team). Each in light and dark
 // (prefers-color-scheme emulation, nothing stored), at phone 390x844 and desktop 1440x900, plus tablet
@@ -42,6 +42,7 @@ import { inflateSync } from "node:zlib";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { prisma } from "../lib/prisma";
+import { auth } from "../lib/auth";
 import { hashClientIp } from "../lib/throttle";
 import { hashToken } from "../lib/invite-token";
 import { DEMO_CONFIG } from "../lib/demo-config";
@@ -70,7 +71,12 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Public", id: "landing-en", title: "Landing (en)" },
   { group: "Public", id: "landing-ar", title: "Landing (ar, RTL)" },
   { group: "Public", id: "sign-in", title: "Sign-in" },
-  { group: "Public", id: "invite", title: "Invitation page" },
+  { group: "Public", id: "invite", title: "Invitation: valid, new account (the create form)" },
+  { group: "Public", id: "invite-has-account", title: "Invitation: an account exists, signed out (sign in to join)" },
+  { group: "Public", id: "invite-other", title: "Invitation: signed in as another account" },
+  { group: "Public", id: "invite-expired", title: "Invitation: expired" },
+  { group: "Public", id: "invite-used", title: "Invitation: already used" },
+  { group: "Public", id: "invite-invalid", title: "Invitation: invalid link (cancelled, replaced or mistyped)" },
   { group: "Kitchen", id: "kitchen-board", title: "Kitchen board (as kitchen)" },
   { group: "Owner", id: "owner-board", title: "Kitchen board as owner (the owner's navigation)" },
   { group: "Owner", id: "owner-board-ar", title: "Kitchen board as owner, Arabic (the sidebar in RTL)" },
@@ -391,9 +397,24 @@ async function main() {
   const started = new Date();
   const demo = await prisma.restaurant.findUniqueOrThrow({ where: { slug }, select: { id: true } });
   const owner = await prisma.membership.findFirstOrThrow({ where: { restaurantId: demo.id, role: "OWNER" }, select: { userId: true } });
-  const inviteToken = randomBytes(24).toString("base64url");
-  const inviteEmail = `ui-snap-${randomBytes(3).toString("hex")}@example.test`;
-  await prisma.invitation.create({ data: { restaurantId: demo.id, email: inviteEmail, role: "KITCHEN", tokenHash: hashToken(inviteToken), expiresAt: new Date(Date.now() + 3_600_000), invitedById: owner.userId } });
+  // Invitation states (auth slice 4, Dec 12): a throwaway NON-demo restaurant (a demo restaurant's invitation shows
+  // the demo state), real 43-character tokens (32 random bytes, as lib/invitations-core.ts; the old 24-byte token
+  // was 32 characters, so the "invite" capture always showed the invalid page), a throwaway account for "has an
+  // account" and "signed in as another account". All removed in cleanup.
+  const snapTag = randomBytes(3).toString("hex");
+  const inviteEmail = (who: string) => `ui-snap-${who}-${snapTag}@example.test`;
+  const inviteRestaurant = await prisma.restaurant.create({ data: { name: "Dar Zitoun", slug: `ui-snap-auth-${snapTag}`, isDemo: false } });
+  const otherPassword = randomBytes(18).toString("base64url");
+  const otherUser = await auth.api.signUpEmail({ body: { name: "UI snap other", email: inviteEmail("other"), password: otherPassword } });
+  const invite = async (who: string, extra: { expiresAt?: Date; acceptedAt?: Date } = {}) => {
+    const token = randomBytes(32).toString("base64url");
+    await prisma.invitation.create({ data: { restaurantId: inviteRestaurant.id, email: inviteEmail(who), role: "KITCHEN", tokenHash: hashToken(token), expiresAt: extra.expiresAt ?? new Date(Date.now() + 3.5 * 86_400_000), acceptedAt: extra.acceptedAt, invitedById: owner.userId } });
+    return token;
+  };
+  const inviteToken = await invite("new");
+  const inviteOtherToken = await invite("other");
+  const inviteExpiredToken = await invite("late", { expiresAt: new Date(Date.now() - 3 * 86_400_000) });
+  const inviteUsedToken = await invite("done", { acceptedAt: new Date(Date.now() - 2 * 86_400_000) });
   let failed = false;
   try {
     // 1) Public pages and the customer flow (no account).
@@ -403,6 +424,10 @@ async function main() {
       await page(b, "landing-ar", "/ar", [PHONE, DESKTOP]);
       await page(b, "sign-in", "/en/sign-in", [PHONE, DESKTOP]);
       await page(b, "invite", `/en/invite/${inviteToken}`, [PHONE, DESKTOP]);
+      await page(b, "invite-has-account", `/en/invite/${inviteOtherToken}`, [PHONE, DESKTOP]);
+      await page(b, "invite-expired", `/fr/invite/${inviteExpiredToken}`, [PHONE, DESKTOP]);
+      await page(b, "invite-used", `/ar/invite/${inviteUsedToken}`, [PHONE, DESKTOP]);
+      await page(b, "invite-invalid", `/en/invite/${randomBytes(32).toString("base64url")}`, [PHONE, DESKTOP]);
       if (CUSTOMER.some((id) => want(id) || want(`${id}-ar`))) {
         for (const [locale, sfx] of [["en", ""], ["ar", "-ar"]] as const) for (const v of [PHONE, DESKTOP]) {
           await b.setViewport(v); await b.setTheme("light");
@@ -443,6 +468,21 @@ async function main() {
         }
       }
     } finally { await b.close(); }
+
+    // 1b) An invitation opened while signed in as ANOTHER account (a throwaway, signed in through the sign-in form).
+    if (want("invite-other")) {
+      b = await browser();
+      try {
+        await b.setViewport(DESKTOP); await b.go("/en/sign-in");
+        await b.evalJs(`(() => { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+          const f = (id, v) => { const e = document.getElementById(id); set.call(e, v); e.dispatchEvent(new Event("input", { bubbles: true })); };
+          f("email", ${JSON.stringify(inviteEmail("other"))}); f("password", ${JSON.stringify(otherPassword)}); document.querySelector("form").requestSubmit(); return true; })()`);
+        let signedIn = false;
+        for (let i = 0; i < 40 && !signedIn; i++) { await sleep(250); signedIn = (await b.evalJs<string>("location.pathname")).startsWith("/en/kitchen"); }
+        if (!signedIn) throw new Error("invite-other: the throwaway account could not sign in");
+        await page(b, "invite-other", `/en/invite/${inviteToken}`, [PHONE, DESKTOP]);
+      } finally { await b.close(); }
+    }
 
     // 2) Kitchen board as the kitchen account.
     if (want("kitchen-board")) {
@@ -520,13 +560,20 @@ async function main() {
     const keys = ["demo-login", "demo-write", "order-status"].map((p) => `${p}:ip:${hashClientIp(IP)}`).concat("order-status:global");
     await prisma.throttleBucket.deleteMany({ where: { key: { startsWith: "order-status:order:" } } });
     await prisma.throttleBucket.deleteMany({ where: { key: { in: keys } } });
-    await prisma.invitation.deleteMany({ where: { email: inviteEmail } });
+    await prisma.invitation.deleteMany({ where: { restaurantId: inviteRestaurant.id } });
+    await prisma.session.deleteMany({ where: { userId: otherUser.user.id } });
+    await prisma.account.deleteMany({ where: { userId: otherUser.user.id } });
+    await prisma.user.deleteMany({ where: { id: otherUser.user.id } });
+    await prisma.restaurant.deleteMany({ where: { id: inviteRestaurant.id } });
+    await prisma.rateLimit.deleteMany({ where: { key: { startsWith: IP } } });
     if (spreadExtra.length) await prisma.order.deleteMany({ where: { id: { in: spreadExtra } } });
     const left = {
       orders: await prisma.order.count({ where: orderWhere }),
       sessions: await prisma.session.count({ where: sessionWhere }),
       throttle: await prisma.throttleBucket.count({ where: { key: { in: keys } } }),
-      invitation: await prisma.invitation.count({ where: { email: inviteEmail } }),
+      invitation: await prisma.invitation.count({ where: { restaurantId: inviteRestaurant.id } }),
+      inviteAccount: (await prisma.user.count({ where: { id: otherUser.user.id } })) + (await prisma.restaurant.count({ where: { id: inviteRestaurant.id } })),
+      rateLimit: await prisma.rateLimit.count({ where: { key: { startsWith: IP } } }),
       spreadExtra: spreadExtra.length ? await prisma.order.count({ where: { id: { in: spreadExtra } } }) : 0,
       edge: snapPids().length,
     };

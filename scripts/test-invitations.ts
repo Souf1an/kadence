@@ -6,6 +6,7 @@
 // Throwaway data: restaurants inv-test-{a,b,d}-<hex>, users inv-<role>-<hex>@example.invalid; cleanup in
 // `finally` with proof of zero leftover rows (scripts/find-test-leftovers.ts knows these shapes).
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { prisma } from "../lib/prisma";
 import { auth } from "../lib/auth";
 import { createInvitation } from "../lib/invitations-core";
@@ -193,6 +194,62 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
   check("the invited user joins: membership with the invited role (KITCHEN), redirected to the board",
     m?.role === "KITCHEN" && joined.status === 200 && (joined.actionRedirect ?? "").split(";")[0].endsWith(`/kitchen/${a.slug}`), `${joined.status} ${joined.actionRedirect ?? ""}`);
   check("...and the invitation is used up (single use)", (await findValidInvitation(inv.token)) === null);
+
+  await testPageStates(a, users, cookies, inv.token);
+}
+
+// The invitation page's states (auth slice 3, Dec 12): lookupInvitation chooses the words; the actions keep their
+// own checks (above). Texts come from messages/en.json, so a copy change does not break the test.
+async function testPageStates(a: { id: string; slug: string; isDemo: boolean }, users: Record<string, { id: string; email: string; password: string }>, cookies: Record<string, string>, usedToken: string) {
+  console.log("\n== HTTP: the invitation page's states");
+  const base = BASE!;
+  const M = JSON.parse(readFileSync("messages/en.json", "utf8")).Invite as Record<string, string>;
+  const text = (html: string) =>
+    html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ")
+      .replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ");
+  const restaurant = (await prisma.restaurant.findUniqueOrThrow({ where: { id: a.id }, select: { name: true } })).name;
+  const fresh = async (who: string) => {
+    const r = await createInvitation(a, users.owner.id, mail(who), "KITCHEN");
+    if (!r.ok) throw new Error(`setup: ${r.error}`);
+    return r.token;
+  };
+  const noForm = (html: string) => renderedActions(html).length === 0 && !/name="password"/.test(html);
+
+  const used = await getPage(base, `/en/invite/${usedToken}`);
+  check("used invitation -> 'already used' page with the restaurant and the invited email, no form",
+    text(used.html).includes(M.usedTitle) && text(used.html).includes(restaurant) && text(used.html).includes(users.join.email) && noForm(used.html));
+
+  const lateToken = await fresh("late");
+  await prisma.invitation.update({ where: { tokenHash: hashToken(lateToken) }, data: { expiresAt: new Date(Date.now() - 60_000) } });
+  const late = await getPage(base, `/en/invite/${lateToken}`);
+  check("expired invitation -> 'expired' page naming the restaurant, no form", text(late.html).includes(M.expiredTitle) && text(late.html).includes(restaurant) && noForm(late.html));
+
+  const goneToken = await fresh("gone");
+  await prisma.invitation.delete({ where: { tokenHash: hashToken(goneToken) } });
+  const gone = await getPage(base, `/en/invite/${goneToken}`);
+  check("revoked (deleted) invitation -> 'link doesn't work', NO restaurant name, no form", text(gone.html).includes(M.invalidTitle) && !text(gone.html).includes(restaurant) && noForm(gone.html));
+  const bad = await getPage(base, "/en/invite/not-a-token");
+  check("malformed token -> the same invalid page", bad.status === 200 && text(bad.html).includes(M.invalidTitle) && noForm(bad.html));
+
+  const newToken = await fresh("fresh");
+  const asOther = await getPage(base, `/en/invite/${newToken}`, cookies.other);
+  const otherLead = text(asOther.html);
+  check("signed in as ANOTHER account -> 'for another account' page with both addresses, no action, no create form",
+    otherLead.includes(M.otherTitle) && otherLead.includes(users.other.email) && otherLead.includes(mail("fresh")) && noForm(asOther.html));
+
+  const anon = await getPage(base, `/en/invite/${newToken}`);
+  const html = anon.html;
+  check("signed out, no account -> the create form: name + 2 x new-password, the rule tied to the password field",
+    text(html).includes(M.createTitle) && (html.match(/autoComplete="new-password"|autocomplete="new-password"/g) ?? []).length === 2 && /id="password-rule"/.test(html) && /aria-describedby="password-rule"/.test(html) && /autocomplete="name"/i.test(html));
+  check("...the invited email is shown, never an input", text(html).includes(mail("fresh")) && !/<input[^>]*name="email"/.test(html));
+
+  const haveInv = await createInvitation(a, users.owner.id, users.other.email, "WAITER");
+  if (!haveInv.ok) throw new Error(`setup: ${haveInv.error}`);
+  const have = await getPage(base, `/en/invite/${haveInv.token}`);
+  check("signed out, an account exists -> 'sign in to join' linking to sign-in with a safe return to this invitation",
+    text(have.html).includes(M.haveTitle) && have.html.includes(`href="/en/sign-in?next=%2Fen%2Finvite%2F${haveInv.token}"`) && noForm(have.html));
+  const asSame = await getPage(base, `/en/invite/${haveInv.token}`, cookies.other);
+  check("...and signed in as that account -> the join form", renderedActions(asSame.html).length === 1 && text(asSame.html).includes(M.joinLead.split("<")[0].trim()));
 }
 
 async function main() {

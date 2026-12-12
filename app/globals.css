@@ -5244,8 +5244,10 @@
 .auth .a-btn:is(:disabled, [aria-disabled="true"]) {
   cursor: default;
 }
-.auth .a-btn-primary:is(:disabled, [aria-disabled="true"]) {
-  opacity: 0.72;
+/* Busy and countdown keep full colour (auth slice 4, contrast check): the countdown seconds are only on this
+   button, and at the mockup's opacity .72 they fell to 3.4:1. The label and the spinning stamp show the state. */
+.auth .a-btn-primary:is(:disabled, [aria-disabled="true"]):hover {
+  background: var(--accent);
 }
 .auth .a-btn-quiet {
   justify-content: center;
