@@ -83,6 +83,7 @@ const SCREENS: { group: string; id: string; title: string }[] = [
   { group: "Owner", id: "owner-stats", title: "Sales (default range, 7 days)" },
   { group: "Owner", id: "owner-stats-today", title: "Sales, today" },
   { group: "Owner", id: "owner-stats-ar", title: "Sales, today, Arabic" },
+  { group: "Owner", id: "owner-stats-week-ar", title: "Sales, 7 days, Arabic (both charts, RTL page)" },
   { group: "Owner", id: "owner-menu", title: "Menu editor" },
   { group: "Owner", id: "owner-menu-dish", title: "Menu editor: a dish opened (options + recipe)" },
   { group: "Owner", id: "owner-inventory", title: "Inventory" },
@@ -273,9 +274,39 @@ const AXE_RUN = (scopeSel: string | null) => `(async () => {
   return [...r.violations.flatMap(map("violation")), ...r.incomplete.flatMap(map("incomplete"))];
 })()`;
 
+// Chart labels (Dec 12, owner: "10,000" was cut to "),000" on the production Sales page): every axis, value and
+// day/hour label of a chart must be whole. A label is clipped when any clipping ancestor (overflow not visible; an
+// SVG clips at its viewBox) cannot show all of it: a scroll box only reaches what is right of / below its start, so
+// a label sticking out of its left or top edge is lost for good. Also a label that truncates its own text.
+const CHART_LABELS = `(() => {
+  const out = [];
+  const labels = document.querySelectorAll("[data-chart-label], .sales-card svg text");
+  labels.forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) return;
+    const text = (el.textContent || "").trim().slice(0, 24);
+    const why = [];
+    if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible") why.push("text truncated");
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      const isSvg = a instanceof SVGSVGElement;
+      if (!isSvg && cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+      const b = a.getBoundingClientRect();
+      const left = b.left + a.clientLeft - (isSvg ? 0 : a.scrollLeft), top = b.top + a.clientTop - (isSvg ? 0 : a.scrollTop);
+      const right = isSvg ? b.right : left + a.scrollWidth, bottom = isSvg ? b.bottom : top + a.scrollHeight;
+      const cut = [r.left < left - 0.5 && "left", r.top < top - 0.5 && "top", r.right > right + 0.5 && "right", r.bottom > bottom + 0.5 && "bottom"].filter(Boolean);
+      if (cut.length) { why.push("cut at the " + cut.join("+") + " of " + (isSvg ? "svg" : a.tagName.toLowerCase() + (a.className && typeof a.className === "string" ? "." + a.className.split(" ")[0] : ""))); break; }
+    }
+    if (why.length) out.push(text + ": " + why.join("; "));
+  });
+  // At tablet and desktop widths a chart must fit its card (sideways scrolling is the phone fallback only).
+  if (innerWidth >= 768) document.querySelectorAll(".chart-scroll").forEach((s) => { if (s.scrollWidth > s.clientWidth + 1) out.push("chart scrolls sideways at " + innerWidth + " px (" + s.scrollWidth + " > " + s.clientWidth + ")"); });
+  return { count: labels.length, clipped: out };
+})()`;
+
 type AxeNode = { kind: string; rule: string; target: string; text: string; k: number | null; ratio: number | null; fg: string | null; bg: string | null };
 type Shot = { screen: string; viewport: string; theme: Theme; file: string; url: string; width: number; height: number; truncated: boolean; hOverflow: number;
-  elements: Measured[]; axe: AxeNode[]; fails: { k: number; reasons: string[] }[] };
+  elements: Measured[]; axe: AxeNode[]; fails: { k: number; reasons: string[] }[]; chartLabels: number; clippedLabels: string[] };
 const shots: Shot[] = [];
 
 async function browser() {
@@ -328,6 +359,7 @@ async function browser() {
     }
     await evalJs("document.querySelectorAll('[data-uisnap]').forEach((e) => e.removeAttribute('data-uisnap'))");
     const els = await evalJs<El[]>(COLLECT(scope));
+    const chart = await evalJs<{ count: number; clipped: string[] }>(CHART_LABELS);
     if (!(await evalJs<boolean>("typeof axe !== 'undefined'"))) await evalJs(AXE_SOURCE + ";true");
     const axeNodes = await evalJs<AxeNode[]>(AXE_RUN(scope));
     let clip: { x: number; y: number; width: number; height: number } | undefined;
@@ -354,8 +386,9 @@ async function browser() {
       for (const a of axeNodes.filter((n) => n.k === e.k && n.kind === "violation")) reasons.push(`axe ${a.rule}${a.ratio ? ` ${a.ratio}:1` : ""}`);
       if (reasons.length) fails.push({ k: e.k, reasons });
     }
-    shots.push({ screen, viewport: v.id, theme, file, url: await evalJs<string>("location.pathname"), width: v.width, height: clip ? clip.height : height, truncated, hOverflow, elements: measured, axe: axeNodes, fails });
-    console.log(`shot ${file}: ${els.length} interactive, ${fails.length} failing, axe ${axeNodes.filter((n) => n.kind === "violation").length} violations`);
+    shots.push({ screen, viewport: v.id, theme, file, url: await evalJs<string>("location.pathname"), width: v.width, height: clip ? clip.height : height, truncated, hOverflow, elements: measured, axe: axeNodes, fails, chartLabels: chart.count, clippedLabels: chart.clipped });
+    console.log(`shot ${file}: ${els.length} interactive, ${fails.length} failing, axe ${axeNodes.filter((n) => n.kind === "violation").length} violations${chart.count ? `, chart labels ${chart.count} (${chart.clipped.length} clipped)` : ""}`);
+    for (const c of chart.clipped) console.log(`  CLIPPED  ${c}`);
     if (full) { await setViewport(v); await sleep(300); }
   };
   const close = async () => {
@@ -491,7 +524,7 @@ async function main() {
     }
 
     // 3) Owner pages.
-    const ownerScreens = ["owner-board", "owner-board-ar", "owner-stats", "owner-stats-today", "owner-stats-ar", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-inventory-ar", "owner-inventory-sheet", "owner-tables", "owner-tables-print", "owner-team"];
+    const ownerScreens = ["owner-board", "owner-board-ar", "owner-stats", "owner-stats-today", "owner-stats-ar", "owner-stats-week-ar", "owner-menu", "owner-menu-dish", "owner-inventory", "owner-inventory-ar", "owner-inventory-sheet", "owner-tables", "owner-tables-print", "owner-team"];
     if (ownerScreens.some(want)) {
       b = await browser();
       try {
@@ -502,6 +535,7 @@ async function main() {
         await page(b, "owner-stats", `/en/kitchen/${slug}/stats`, all);
         await page(b, "owner-stats-today", `/en/kitchen/${slug}/stats?range=today`, all);
         await page(b, "owner-stats-ar", `/ar/kitchen/${slug}/stats?range=today`, all);
+        await page(b, "owner-stats-week-ar", `/ar/kitchen/${slug}/stats`, all);
         await page(b, "owner-menu", `/en/kitchen/${slug}/menu`, all);
         if (want("owner-menu-dish")) {
           for (const v of all) {
@@ -582,7 +616,9 @@ async function main() {
     await prisma.$disconnect();
   }
   writeReports();
-  console.log(`${shots.length} screenshots, ${shots.reduce((n, s) => n + s.fails.length, 0)} failing interactive elements -> ${OUT}`);
+  const clipped = shots.reduce((n, s) => n + s.clippedLabels.length, 0);
+  console.log(`${shots.length} screenshots, ${shots.reduce((n, s) => n + s.fails.length, 0)} failing interactive elements, ${clipped} clipped chart labels (of ${shots.reduce((n, s) => n + s.chartLabels, 0)}) -> ${OUT}`);
+  if (clipped) failed = true;
   if (failed) process.exit(1);
 }
 
@@ -596,6 +632,8 @@ function writeReports() {
     const e = s.elements.find((x) => x.k === f.k)!;
     rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${e.tag}${e.disabled ? " (disabled)" : ""} | ${Math.round(e.w)}x${Math.round(e.h)} | ${e.text.replace(/\|/g, "/") || "(no text)"} | ${e.vsSurround ?? "-"} / ${e.labelVsFill ?? "-"} (fill ${e.fill ?? "-"} on ${e.surround ?? "-"}) | ${f.reasons.join("; ")} |`);
   }
+  rows.push("", "## Clipped chart labels", "", "| page | viewport | theme | label: why |", "|---|---|---|---|");
+  for (const s of shots) for (const c of s.clippedLabels) rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${c.replace(/\|/g, "/")} |`);
   rows.push("", "## axe color-contrast on non-interactive text", "", "| page | viewport | theme | text | ratio | fg / bg |", "|---|---|---|---|---|---|");
   for (const s of shots) for (const a of s.axe.filter((n) => n.kind === "violation" && n.k === null)) rows.push(`| ${s.screen} | ${s.viewport} | ${s.theme} | ${a.text.replace(/\|/g, "/")} | ${a.ratio ?? "-"} | ${a.fg ?? "-"} / ${a.bg ?? "-"} |`);
   rows.push("", "## axe incomplete (could not decide, e.g. text over gradients or translucent layers)", "", "| page | viewport | theme | rule | count |", "|---|---|---|---|---|");

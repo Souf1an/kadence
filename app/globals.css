@@ -2119,29 +2119,107 @@
     font-size: 0.8125rem;
     color: var(--muted);
   }
+  /* HTML bars (Dec 12): the axis column is as wide as its widest label (max-content), so no amount in any language
+     is cut; labels are real text at the dashboard's small sizes (ticks 12 px like the table meta, the peak value
+     13 px like .chart-aside) whatever the card's width. */
+  .chart-scroll {
+    overflow-x: auto;
+  }
+  .chart {
+    --chart-h: 12rem;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-rows: var(--chart-h) auto;
+    gap: 0.5rem 0.5rem;
+    min-width: 36rem; /* 40rem (the SVG's) made the hour chart scroll 10 px in its 630 px card at 1440 px */
+    padding-block-start: 1.5rem;
+    padding-inline-end: 1rem; /* room for the last day or hour label, centred on its bar */
+  }
+  .chart-y {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .chart-y > span {
+    grid-area: 1 / 1;
+    align-self: end;
+    text-align: end;
+    line-height: 1;
+    transform: translateY(calc(50% - var(--p) * var(--chart-h)));
+  }
+  .chart-plot {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+  }
+  .chart-plot > i {
+    position: absolute;
+    inset-inline: 0;
+    height: 0;
+    border-top: 1px dashed var(--hairline);
+  }
+  .chart-plot > i.chart-base {
+    border-top: 1px solid var(--input-border);
+  }
+  .chart-slot {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    height: 100%;
+  }
   .chart-bar {
-    fill: var(--chart-bar);
-    stroke: var(--chart-edge);
-    stroke-width: 1.5;
+    position: relative;
+    z-index: 1;
+    width: min(30px, 66%);
+    min-width: 3px;
+    background: var(--chart-bar);
+    border: 1.5px solid var(--chart-edge);
+    border-bottom: 0;
+    border-radius: 5px 5px 0 0;
   }
   .chart-peak {
-    fill: var(--chart-peak);
-    stroke: var(--chart-peak);
+    background: var(--chart-peak);
+    border-color: var(--chart-peak);
   }
-  .chart-grid {
-    stroke: var(--hairline);
-    stroke-dasharray: 3 4;
+  .chart-x {
+    display: flex;
+    grid-column: 2;
   }
-  .chart-base {
-    stroke: var(--input-border);
+  .chart-x > span {
+    display: flex;
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
   }
-  .chart-tick {
-    fill: var(--muted);
+  .chart-y > span,
+  .chart-x [data-chart-label] {
+    color: var(--muted);
     font-family: var(--face-mono, inherit);
+    font-size: 0.75rem;
+    white-space: nowrap;
   }
   .chart-peak-label {
-    fill: var(--ink);
+    position: absolute;
+    z-index: 2;
+    left: 50%;
+    color: var(--ink);
     font-family: var(--face-mono, inherit);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  .chart-peak-label[data-align="start"] {
+    left: 0;
+    transform: none;
+  }
+  .chart-peak-label[data-align="end"] {
+    right: 0;
+    left: auto;
+    transform: none;
   }
   /* Top dishes */
   .top-dishes {

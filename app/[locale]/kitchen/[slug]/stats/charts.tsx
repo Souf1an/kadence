@@ -1,19 +1,19 @@
-// Server-rendered SVG bar chart: no chart library, no client JavaScript.
+// Server-rendered bar chart: no chart library, no client JavaScript.
 // Time flows left to right in every language, so the chart is always dir="ltr".
 // Screen readers get role="img" + an aria-label summary, plus a visually hidden table with
 // the same data.
 //
 // Warm look (slice 4): soft bars with an edge, the highest bar filled and labelled with its value,
 // gridlines at round values (0, half, top) labelled on the start side.
+//
+// HTML and CSS, not SVG (Dec 12, owner: in production "10,000" was cut to "),000"). The SVG had a fixed gutter
+// for the axis labels and scaled its text with the card, so the full-width "Sales per day" drew 11 px labels at
+// about 19 px. Now the axis column is as wide as its widest formatted label (any language, any amount), and
+// every label is real text at the dashboard's sizes (globals.css "Chart"). scripts/ui-snapshots.ts fails on any
+// clipped chart label.
+import type { CSSProperties } from "react";
 
 export type Bar = { label: string; value: number; display: string };
-
-const W = 640;
-const H = 230;
-const PAD_TOP = 22;
-const PAD_BOTTOM = 26;
-const PAD_START = 34; // room for the gridline labels
-const PAD_END = 6;
 
 /** A round top for the axis: 1, 2, 2.5 or 5 times a power of ten, split in two steps. */
 function niceTop(max: number): { top: number; step: number } {
@@ -23,6 +23,8 @@ function niceTop(max: number): { top: number; step: number } {
   const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? 10 * pow;
   return { top: step * Math.ceil(max / step), step };
 }
+
+const pct = (v: number) => `${Math.round(v * 10000) / 100}%`;
 
 export function BarChart({
   title,
@@ -46,13 +48,11 @@ export function BarChart({
   const max = Math.max(0, ...bars.map((b) => b.value));
   const peak = bars.findIndex((b) => b.value === max && max > 0);
   const { top, step } = niceTop(max);
-  const plotW = W - PAD_START - PAD_END;
-  const plotH = H - PAD_TOP - PAD_BOTTOM;
-  const slot = plotW / Math.max(1, bars.length);
-  const barWidth = Math.max(3, Math.min(30, slot * 0.66));
   const every = Math.max(1, Math.ceil(bars.length / maxLabels));
-  const y = (v: number) => H - PAD_BOTTOM - (v / top) * plotH;
   const grid = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
+  // The peak's value label sits above its bar, centred; near either end it is anchored to that end instead, so it
+  // never runs past the chart.
+  const peakAlign = peak < 0 ? "center" : peak < bars.length * 0.15 ? "start" : peak >= bars.length * 0.85 ? "end" : "center";
 
   return (
     <figure className="sales-card min-w-0">
@@ -60,43 +60,41 @@ export function BarChart({
         <figcaption className="sales-card-title">{title}</figcaption>
         {aside && <span className="chart-aside">{aside}</span>}
       </div>
-      {/* Never drawn narrower than the viewBox (640 px), so the 11 px axis labels stay readable; on a
-          phone the chart scrolls sideways INSIDE its card (keyboard-focusable), the page does not. */}
-      <div dir="ltr" className="mt-3 overflow-x-auto" tabIndex={0}>
-        <svg role="img" aria-label={summary} viewBox={`0 0 ${W} ${H}`} className="chart h-auto w-full min-w-[40rem]">
-          {grid.map((v) => (
-            <g key={v}>
-              <line x1={PAD_START} x2={W - PAD_END} y1={y(v)} y2={y(v)} className={v === 0 ? "chart-base" : "chart-grid"} />
-              <text x={PAD_START - 6} y={y(v) + 4} fontSize="11" textAnchor="end" className="chart-tick">
+      {/* Never narrower than 36rem, so the labels stay readable; on a phone the chart scrolls sideways INSIDE its
+          card (keyboard-focusable), the page does not. */}
+      <div dir="ltr" className="chart-scroll mt-3" tabIndex={0}>
+        <div role="img" aria-label={summary} className="chart">
+          <div className="chart-y" aria-hidden="true">
+            {grid.map((v) => (
+              <span key={v} data-chart-label="" style={{ "--p": v / top } as CSSProperties}>
                 {format(v)}
-              </text>
-            </g>
-          ))}
-          {bars.map((b, i) => {
-            const h = (b.value / top) * plotH;
-            const x = PAD_START + i * slot + (slot - barWidth) / 2;
-            const isPeak = i === peak;
-            return (
-              <g key={`${b.label}-${i}`}>
-                {h > 0 && (
-                  <rect x={x} y={H - PAD_BOTTOM - h} width={barWidth} height={h} rx={Math.min(5, barWidth / 3)} className={isPeak ? "chart-bar chart-peak" : "chart-bar"}>
-                    <title>{`${b.label}: ${b.display}`}</title>
-                  </rect>
-                )}
-                {isPeak && (
-                  <text x={x + barWidth / 2} y={H - PAD_BOTTOM - h - 6} fontSize="11" fontWeight="600" textAnchor="middle" className="chart-peak-label">
-                    {b.display}
-                  </text>
-                )}
-                {i % every === 0 && (
-                  <text x={PAD_START + i * slot + slot / 2} y={H - PAD_BOTTOM + 16} fontSize="11" textAnchor="middle" className="chart-tick">
-                    {b.label}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
+              </span>
+            ))}
+          </div>
+          <div className="chart-plot" aria-hidden="true">
+            {grid.map((v) => (
+              <i key={v} className={v === 0 ? "chart-base" : "chart-grid"} style={{ bottom: pct(v / top) }} />
+            ))}
+            {bars.map((b, i) => {
+              const isPeak = i === peak;
+              return (
+                <div key={`${b.label}-${i}`} className="chart-slot">
+                  {b.value > 0 && <span className={isPeak ? "chart-bar chart-peak" : "chart-bar"} style={{ height: pct(b.value / top) }} title={`${b.label}: ${b.display}`} />}
+                  {isPeak && (
+                    <span data-chart-label="" className="chart-peak-label" data-align={peakAlign} style={{ bottom: `calc(${pct(b.value / top)} + 0.375rem)` }}>
+                      {b.display}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <div className="chart-x" aria-hidden="true">
+            {bars.map((b, i) => (
+              <span key={`${b.label}-${i}`}>{i % every === 0 && <span data-chart-label="">{b.label}</span>}</span>
+            ))}
+          </div>
+        </div>
       </div>
       <table className="sr-only">
         <caption>{title}</caption>
