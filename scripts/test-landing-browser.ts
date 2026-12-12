@@ -15,7 +15,7 @@
 //     fits at 360 and 390 px (phone) and 1280 px;
 //   - phone dock: shown past the hero, hidden while #demo is on screen.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -23,6 +23,9 @@ const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const PORT = 9341;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const ORG = "JC PROD"; // lib/brand.ts
+type Landing = Record<string, string>;
+const MSG = (l: string) => (JSON.parse(readFileSync(join(process.cwd(), "messages", `${l}.json`), "utf8")) as { Landing: Landing }).Landing;
 
 let passed = 0;
 let failed = 0;
@@ -162,6 +165,47 @@ async function main() {
       await b.key("Escape");
       const closed = await b.evalJs<{ onTrigger: boolean; hidden: boolean }>("({ onTrigger: document.activeElement.classList.contains('l-lang-trigger'), hidden: document.querySelector('.l-lang-pop').hidden })");
       check(`/${l}: language menu: Escape closes it and returns focus to the button`, closed.onTrigger && closed.hidden);
+
+      // ---- Contact form: fills a message, opens WhatsApp (or the e-mail app); nothing is sent to the server ----
+      await b.evalJs(`window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; true`);
+      const formState = await b.evalJs<{ has: boolean; enabled: boolean; wa: boolean }>(
+        "(() => { const f = document.querySelector('.l-cform'); const btn = f?.querySelector('button[type=submit]'); return { has: !!f, enabled: !!btn && !btn.disabled, wa: !!btn?.classList.contains('l-btn-wa') }; })()",
+      );
+      if (formState.has) {
+        const m = MSG(l);
+        const hello = m.composeHello.replace("{org}", ORG);
+        check(`/${l}: contact form: Send is enabled once the page script runs`, formState.enabled);
+        const before = await b.evalJs<number>("performance.getEntriesByType('resource').length");
+        const NEW_REQ = (from: number) => `performance.getEntriesByType('resource').slice(${from}).map((e) => e.initiatorType + ' ' + new URL(e.name).pathname)`;
+        // Empty fields -> the default message.
+        await b.evalJs("document.querySelector('.l-cform button[type=submit]').click(), true");
+        await sleep(200);
+        const SET = `((el, v) => { const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); })`;
+        await b.evalJs(`(() => { const f = document.querySelector('.l-cform'); const set = ${SET}; set(f.querySelector('[name=name]'), 'Salma'); set(f.querySelector('[name=cafe]'), 'Café Zitoun'); set(f.querySelector('[name=message]'), '12 tables, orders on paper.'); return true; })()`);
+        await sleep(200);
+        // Enter in a field submits it too (keyboard).
+        await b.evalJs("document.querySelector('.l-cform [name=cafe]').focus(), true");
+        await b.key("Enter");
+        // Images may load meanwhile (focusing a field scrolls lazy photos into view); anything else would be a request
+        // that could carry the fields (fetch, beacon, navigation...).
+        const newReqs = (await b.evalJs<string[]>(NEW_REQ(before))).filter((r) => !r.startsWith("img "));
+        const textOf = (u: string) => decodeURIComponent(u.split("?text=")[1] ?? "");
+        if (formState.wa) {
+          // Only the decoded message is compared or reported, never the URL (it holds the phone number).
+          const opened = await b.evalJs<string[]>("window.__opened");
+          const ok = opened.length === 2 && opened.every((u) => /^https:\/\/wa\.me\/\d+\?text=/.test(u));
+          check(`/${l}: contact form opens wa.me twice (click, then Enter)`, ok, `${opened.length} opened`);
+          const [t0, t1] = opened.map(textOf);
+          check(`/${l}: empty fields -> "${hello}" + the default message`, t0 === `${hello}\n\n${m.composeDefault}`, t0);
+          check(`/${l}: filled fields -> greeting, name, café and message, in this language`, (t1 ?? "").startsWith(`${hello}\n\n`) && ["Salma", "Café Zitoun", "12 tables, orders on paper."].every((x) => t1.includes(x)) && !t1.includes(m.composeDefault), t1);
+        }
+        const mail = await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.getAttribute('href') ?? ''");
+        if (mail) check(`/${l}: the e-mail link beside the form carries the same message`, decodeURIComponent(mail.split("&body=")[1] ?? "").includes("Salma") && decodeURIComponent(mail).includes("12 tables"));
+        check(`/${l}: sending makes no request to the site (images aside)`, newReqs.length === 0, newReqs.join("; "));
+        check(`/${l}: the page did not navigate or put the fields in the URL`, (await b.evalJs<string>("location.pathname + location.search")) === `/${l}`);
+      } else {
+        check(`/${l}: no contact form (no WhatsApp and no e-mail in this build)`, true);
+      }
 
       // ---- Header and dock across widths ----
       check(`/${l}: staff sign-in goes to /${l}/sign-in`, (await b.evalJs<string>("document.querySelector('.l-staff').getAttribute('href')")) === `/${l}/sign-in`);

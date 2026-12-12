@@ -591,7 +591,6 @@
     "whatsapp": "راسلنا على واتساب",
     "whatsappText": "مرحبًا {org}، أودّ معرفة المزيد عن Kadence.",
     "mailSubject": "Kadence: الانضمام إلى المرحلة التجريبية",
-    "mailBody": "مرحبًا {org}،\n\nأودّ معرفة المزيد عن Kadence لمطعمي.\n\nشكرًا لكم.",
     "contactWebsite": "الموقع",
     "contactRepo": "الشيفرة المصدرية",
     "footerCopyright": "© {org}",
@@ -723,7 +722,18 @@
     "contactTitle": "لنتحدث",
     "contactLead": "حدّثنا عن مقهاك أو مطعمك: كم طاولة لديك، وكيف تصل الطلبات إلى المطبخ اليوم. نساعدك على الانطلاق في المرحلة التجريبية.",
     "emailLead": "أو عبر البريد:",
-    "byline": "<kad>Kadence</kad> من {org}"
+    "byline": "<kad>Kadence</kad> من {org}",
+    "formOptional": "الحقول الثلاثة اختيارية.",
+    "formName": "اسمك",
+    "formCafe": "المقهى أو المطعم",
+    "formMessage": "الرسالة",
+    "formSendWhatsapp": "إرسال عبر واتساب",
+    "formSendEmail": "إرسال بالبريد الإلكتروني",
+    "formNoteWhatsapp": "يفتح هذا واتساب ورسالتك جاهزة للإرسال. لا يُرسَل إلينا شيء ولا تحفظ هذه الصفحة شيئًا.",
+    "formNoteEmail": "يفتح هذا تطبيق البريد ورسالتك جاهزة للإرسال. لا يُرسَل إلينا شيء ولا تحفظ هذه الصفحة شيئًا.",
+    "composeHello": "مرحبًا {org}،",
+    "composeIntro": "{hasName, select, yes {{hasCafe, select, yes {أنا {name} من {cafe}.} other {أنا {name}.}}} other {{hasCafe, select, yes {أكتب إليكم من {cafe}.} other {}}}}",
+    "composeDefault": "أودّ معرفة المزيد عن Kadence."
   },
   "System": {
     "notFoundTitle": "الصفحة غير موجودة",

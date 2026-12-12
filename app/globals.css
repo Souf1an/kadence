@@ -4780,3 +4780,61 @@
   font-family: inherit;
   letter-spacing: 0;
 }
+
+/* ---- Landing slice 4 (Dec 12): contact form (three optional fields, nothing posted) ---------------------------- */
+.landing .l-cform {
+  display: grid;
+  gap: 16px;
+  justify-self: stretch;
+  max-width: 560px;
+  margin: 0;
+}
+.landing .l-cform-hint,
+.landing .l-cform-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.landing .l-cform-row {
+  display: grid;
+  gap: 16px;
+}
+@media (min-width: 640px) {
+  .landing .l-cform-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.landing .l-field {
+  display: grid;
+  gap: 6px;
+}
+.landing .l-field label {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+.landing .l-field input,
+.landing .l-field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 11px 16px;
+  border: 1.5px solid var(--input-border);
+  border-radius: 14px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.5;
+}
+.landing .l-field textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+.landing .l-cform-actions {
+  display: flex;
+}
+.landing .l-cform .l-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

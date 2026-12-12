@@ -9,7 +9,7 @@ import { getAppUrl } from "@/lib/app-url";
 import { qrSvgPath, tableUrl } from "@/lib/qr";
 import { DEMO_CONFIG } from "@/lib/demo-config";
 import { ORG_NAME } from "@/lib/brand";
-import { getPublicContact, isWhatsappEnabled, mailtoHref } from "@/lib/contact";
+import { getPublicContact, isWhatsappEnabled } from "@/lib/contact";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { BrandLogo } from "@/components/brand-logo";
 import { CasablancaClock } from "@/components/landing/casablanca-clock";
@@ -18,7 +18,7 @@ import { LanguageMenu } from "@/components/landing/language-menu";
 import { ScrollState } from "@/components/landing/scroll-state";
 import { LOCALE_LABELS } from "@/lib/locale-labels";
 import { ROLE_SHOTS } from "@/components/landing/role-shots";
-import { WhatsappLink } from "@/components/landing/whatsapp-link";
+import { ContactForm } from "@/components/landing/contact-form";
 import heroPhoto from "@/public/landing/kitchen-pass.jpg";
 import photoTickets from "@/public/landing/tickets.jpg";
 import photoTerrace from "@/public/landing/terrace.jpg";
@@ -122,7 +122,6 @@ export default async function LandingPage({ params }: { params: Params }) {
   const demoUrl = tableUrl(getAppUrl().url, DEMO_CONFIG.slug, DEMO_CONFIG.table1Code);
   const qr = qrSvgPath(demoUrl);
   const contact = getPublicContact();
-  const mailto = contact.email ? mailtoHref(contact.email, t("mailSubject"), t("mailBody", org)) : null;
 
   const whatsappOn = contact.hasPhone && isWhatsappEnabled(process.env.NEXT_PUBLIC_CONTACT_WHATSAPP);
   const shotLocale = locale === "ar" ? "ar" : "en";
@@ -402,8 +401,9 @@ export default async function LandingPage({ params }: { params: Params }) {
           </div>
         </section>
 
-        {/* ---- Contact: WhatsApp first, then e-mail (both from the environment; hidden when unset). No form until
-             slice 4, no price, no date. ---- */}
+        {/* ---- Contact: three optional fields that fill a message opened in WhatsApp (or the e-mail app), and the
+             e-mail link beside it (components/landing/contact-form.tsx). Nothing posts to our server. Without WhatsApp
+             or e-mail in the environment the form is not shown; a phone alone gets the "Show phone number" button. ---- */}
         <section id="contact" className="l-block l-contact-block" aria-labelledby="contact-title">
           <div className="l-wrap l-contact">
             <div>
@@ -411,17 +411,9 @@ export default async function LandingPage({ params }: { params: Params }) {
                 {t("contactTitle")}
               </h2>
               <p className="l-lead">{t("contactLead")}</p>
-              {(whatsappOn || mailto || contact.hasPhone) && (
+              {(whatsappOn || contact.email || contact.hasPhone) && (
                 <div className="l-contact-list">
-                  {whatsappOn && <WhatsappLink className="l-btn l-btn-wa" />}
-                  {mailto && contact.email && (
-                    <p className="l-email">
-                      {t("emailLead")}{" "}
-                      <a href={mailto} dir="ltr">
-                        {contact.email}
-                      </a>
-                    </p>
-                  )}
+                  <ContactForm email={contact.email} />
                   {contact.hasPhone && !whatsappOn && <PhoneReveal />}
                 </div>
               )}

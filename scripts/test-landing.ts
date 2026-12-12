@@ -268,13 +268,29 @@ async function landingChecks() {
     // T2 (owner OK, Dec 11): "Talk to us" -> #contact replaces "Subscribe" -> #subscribe.
     check(`/${l}: "Try the live demo" -> #demo and "Talk to us" -> #contact`, new RegExp(`href="#demo"[^>]*>${m.tryDemo}`).test(decode(html)) && new RegExp(`href="#contact"[^>]*>${m.talkToUs}<`).test(decode(html)));
     check(`/${l}: no #subscribe link or section left`, !html.includes('href="#subscribe"') && !html.includes('id="subscribe"'));
-    // T3 (owner OK, Dec 11): #contact replaces #subscribe. Until slice 4 it still has no form at all.
+    // T3 (owner OK, Dec 11): #contact replaces #subscribe. Slice 4: its only form is the contact form, which posts
+    // nothing: no action, no method, Send disabled in the server HTML (enabled by its script, which opens WhatsApp or
+    // the e-mail app), three labelled optional fields, no phone or e-mail field.
     const subscribe = /<section[^>]*id="contact"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
     check(`/${l}: #contact exists`, subscribe.length > 0);
-    check(`/${l}: #contact has no form and no input`, !/<form|<input|<textarea|<select/.test(subscribe));
+    const cform = /<form class="l-cform"[^>]*>[\s\S]*?<\/form>/.exec(subscribe)?.[0] ?? "";
+    const formExpected = whatsappOn || !!expectContact.email;
+    check(`/${l}: #contact has the contact form ${formExpected ? "" : "NOT "}(WhatsApp or e-mail ${formExpected ? "set" : "unset"})`, !!cform === formExpected);
+    check(`/${l}: #contact has no other form`, (subscribe.match(/<form\b/g) ?? []).length === (formExpected ? 1 : 0));
+    if (cform) {
+      const tag = /<form\b[^>]*>/.exec(cform)![0];
+      check(`/${l}: contact form has no action and no method (nothing posts to our server)`, !/\b(action|method)=/.test(tag));
+      check(`/${l}: contact form Send is a submit button, disabled in the server HTML`, /<button type="submit"[^>]*disabled=""/.test(cform));
+      const fields = [...cform.matchAll(/<(input|textarea)\b[^>]*>/g)].map((f) => f[0]);
+      const labelled = fields.every((f) => { const fid = /id="([^"]+)"/.exec(f)?.[1]; return !!fid && cform.includes(`for="${fid}"`); });
+      check(`/${l}: contact form: name, café and message, each with a visible label, none required`, fields.length === 3 && ["name", "cafe", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && !fields.some((f) => /\brequired\b|placeholder=/.test(f)));
+      check(`/${l}: contact form asks for no phone and no e-mail`, !/type="(tel|email)"/.test(cform));
+      check(`/${l}: contact form labels in this language, with the "optional" line`, [m.formName, m.formCafe, m.formMessage, m.formOptional].every((x) => decode(cform).includes(`>${x}<`)));
+    }
     // T4 (owner OK, Dec 11): nothing on the page posts to our server except the three demo sign-in forms.
     const allForms = [...html.matchAll(/<form\b[^>]*>/g)].map((f) => f[0]);
-    check(`/${l}: exactly 3 forms on the page, all POST to /api/demo-login`, allForms.length === 3 && allForms.every((f) => /method="post"/i.test(f) && /action="\/api\/demo-login"/.test(f)), String(allForms.length));
+    const postForms = allForms.filter((f) => /method="post"/i.test(f));
+    check(`/${l}: exactly 3 POST forms on the page, all to /api/demo-login; any other form is the contact form`, postForms.length === 3 && postForms.every((f) => /action="\/api\/demo-login"/.test(f)) && allForms.filter((f) => !postForms.includes(f)).every((f) => f.startsWith('<form class="l-cform"') && !/\b(action|method)=/.test(f)) && allForms.length - postForms.length <= 1, `${allForms.length} forms`);
     // T5 (owner OK, Dec 11): no price and no date anywhere in the visible text of the page.
     const visible = decode(html.replace(/<head\b[\s\S]*?<\/head>/, " ").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " "));
     check(`/${l}: no price and no date anywhere on the page`, !/\d+([.,]\d+)?\s*(MAD|DH|dhs?|€|\$|EUR|USD|درهم)|\/\s*(month|mois)|\b20\d\d\b|\b\d{1,2}\/\d{1,2}\b/i.test(visible));
@@ -316,8 +332,9 @@ async function landingChecks() {
     const plain = decode(html);
     const rendered = {
       email: /href="mailto:/.test(html),
-      // The phone item is the WhatsApp button when NEXT_PUBLIC_CONTACT_WHATSAPP is "true", else "Show phone number".
-      phone: new RegExp(`>\\s*${m.showPhone}\\s*<`).test(plain) || new RegExp(`</svg>${m.whatsapp}</a>`).test(plain),
+      // The phone item is the contact form's "Send on WhatsApp" when NEXT_PUBLIC_CONTACT_WHATSAPP is "true", else
+      // "Show phone number".
+      phone: new RegExp(`>\\s*${m.showPhone}\\s*<`).test(plain) || new RegExp(`</svg>${m.formSendWhatsapp}</button>`).test(plain),
       website: new RegExp(`>\\s*${m.contactWebsite}\\s*</a>`).test(plain),
       repo: new RegExp(`>\\s*${m.contactRepo}\\s*</a>`).test(plain),
       legal: new RegExp(`>\\s*${m.legalLink}\\s*</a>`).test(plain),
@@ -339,6 +356,8 @@ async function landingChecks() {
       const decodedHref = decode(href);
       check(`/${l}: email is a mailto to the configured address with an encoded subject and body`,
         decodedHref.startsWith(`mailto:${expectContact.email}?subject=`) && decodedHref.includes(encodeURIComponent(m.mailSubject)) && decodedHref.includes("&body=") && !/\s/.test(decodedHref));
+      const body = decodeURIComponent(decodedHref.split("&body=")[1] ?? "");
+      check(`/${l}: with the fields empty, the e-mail body is the default message`, body === `${m.composeHello.replace("{org}", ORG_NAME)}\n\n${m.composeDefault}`, body);
     }
     if (expectContact.websiteUrl) check(`/${l}: website link points at the configured URL`, html.includes(`href="${expectContact.websiteUrl}"`));
     if (expectContact.repoUrl) check(`/${l}: repo link points at the configured URL`, html.includes(`href="${expectContact.repoUrl}"`));

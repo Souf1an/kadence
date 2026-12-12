@@ -591,7 +591,6 @@
     "whatsapp": "Nous écrire sur WhatsApp",
     "whatsappText": "Bonjour {org}, je souhaiterais en savoir plus sur Kadence.",
     "mailSubject": "Kadence : rejoindre la bêta",
-    "mailBody": "Bonjour {org},\n\nJe souhaiterais en savoir plus sur Kadence pour mon restaurant.\n\nMerci.",
     "contactWebsite": "Site web",
     "contactRepo": "Code source",
     "footerCopyright": "© {org}",
@@ -723,7 +722,18 @@
     "contactTitle": "Parlons-en",
     "contactLead": "Parlez-nous de votre café ou restaurant : combien de tables, et comment les commandes arrivent en cuisine aujourd'hui. On vous aide à démarrer la bêta.",
     "emailLead": "Ou par e-mail :",
-    "byline": "<kad>Kadence</kad> par {org}"
+    "byline": "<kad>Kadence</kad> par {org}",
+    "formOptional": "Les trois champs sont facultatifs.",
+    "formName": "Votre nom",
+    "formCafe": "Café ou restaurant",
+    "formMessage": "Message",
+    "formSendWhatsapp": "Envoyer sur WhatsApp",
+    "formSendEmail": "Envoyer par e-mail",
+    "formNoteWhatsapp": "Cela ouvre WhatsApp avec votre message prêt à envoyer. Rien ne nous est transmis ni enregistré par cette page.",
+    "formNoteEmail": "Cela ouvre votre messagerie avec votre message prêt à envoyer. Rien ne nous est transmis ni enregistré par cette page.",
+    "composeHello": "Bonjour {org},",
+    "composeIntro": "{hasName, select, yes {{hasCafe, select, yes {Je suis {name}, de {cafe}.} other {Je suis {name}.}}} other {{hasCafe, select, yes {Je vous écris de la part de {cafe}.} other {}}}}",
+    "composeDefault": "J'aimerais en savoir plus sur Kadence."
   },
   "System": {
     "notFoundTitle": "Page introuvable",
