@@ -560,17 +560,15 @@
   },
   "Landing": {
     "metaTitle": "Kadence by {org}: QR ordering for restaurants",
-    "metaDescription": "QR ordering and kitchen management for restaurants, by {org}. Under construction: try the live demo; subscriptions are not open yet.",
+    "metaDescription": "Kadence by {org}: QR ordering and a kitchen board that shows each order's tempo. Free during the beta: try the live demo.",
     "skipToContent": "Skip to content",
     "staffSignIn": "Staff sign-in",
     "languageLabel": "Language",
     "themeToggle": "Dark mode",
     "brandBy": "by {org}",
-    "status": "Under construction: subscriptions are not open yet.",
-    "heroTitle": "QR ordering and kitchen management for restaurants.",
-    "heroLead": "Your customers order from the QR code on their table. The menu interface is in French, English or Arabic, and you can translate dish names and descriptions. New orders appear on the kitchen board without reloading, and you follow your menu, stock and margins in one place.",
+    "heroTitle": "Every order, on tempo.",
+    "heroLead": "Customers order from the QR code on their table. The kitchen sees how long each order has waited. You follow sales and stock as the evening goes.",
     "tryDemo": "Try the live demo",
-    "subscribeCta": "Subscribe",
     "benefitsTitle": "In practice, in your restaurant",
     "benefitCounterTitle": "Orders arrive in writing",
     "benefitCounterText": "Each order arrives in writing, with its options and notes, directly from the table.",
@@ -636,8 +634,8 @@
     "secTests": "A test suite covers ordering, permissions, stock, costs and the demo; it is run manually (no continuous integration yet).",
     "builtWithTitle": "Built with",
     "hostingTarget": "{name} (hosting target)",
-    "subscribeTitle": "Subscribe",
-    "subscribeText": "Subscriptions are not open yet: Kadence is still under construction. To ask a question or to be told when subscriptions open, contact {org}.",
+    "subscribeTitle": "Talk to us",
+    "subscribeText": "Tell us about your café or restaurant: how many tables, and how orders reach the kitchen today. We'll help you get started with the beta.",
     "contactEmail": "Email",
     "contactPhone": "Phone",
     "showPhone": "Show phone number",
@@ -652,7 +650,64 @@
     "footerCopyright": "© {org}",
     "footerDemo": "The demo accounts are shared and public, and the demo data is reset every day. Do not enter personal data.",
     "legalLink": "Legal notice",
-    "privacyLink": "Privacy policy"
+    "privacyLink": "Privacy policy",
+    "beta": "Free during the beta",
+    "tryDemoShort": "Try the demo",
+    "talkToUs": "Talk to us",
+    "staffShort": "Staff",
+    "city": "Casablanca",
+    "clockLabel": "Time in Casablanca",
+    "languageMenu": "Language: {name}",
+    "heroTicket": {
+      "table": "Table {n}",
+      "placed": "Placed {time}",
+      "minutes": "{n} min",
+      "drifting": "Drifting",
+      "label": "A kitchen ticket: table {table}, {n, plural, one {# minute} other {# minutes}} in preparation{drifting, select, yes {, drifting} other {}}",
+      "pause": "Pause the ticket",
+      "play": "Play the ticket",
+      "tickets": [
+        {
+          "table": "4",
+          "items": [
+            {
+              "q": "2",
+              "name": "Mint tea"
+            },
+            {
+              "q": "1",
+              "name": "Msemen with honey"
+            }
+          ]
+        },
+        {
+          "table": "7",
+          "items": [
+            {
+              "q": "1",
+              "name": "Harira"
+            },
+            {
+              "q": "2",
+              "name": "Orange juice"
+            }
+          ]
+        },
+        {
+          "table": "12",
+          "items": [
+            {
+              "q": "2",
+              "name": "Nous-nous coffee"
+            },
+            {
+              "q": "1",
+              "name": "Moroccan breakfast"
+            }
+          ]
+        }
+      ]
+    }
   },
   "System": {
     "notFoundTitle": "Page not found",

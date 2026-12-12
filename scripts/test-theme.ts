@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { backgrounds, contrast, over, parseColor, readCustomerPalette, readMappings, readPalette, readWarmSwitch, REQUIRED_TOKENS } from "./contrast-lib";
 import { GLASS_INIT_SCRIPT, looksLowEnd, probeFailed } from "../lib/glass";
-import { glassAllowed, LANDING_GLASS_SCRIPT, type GlassPrefs } from "../lib/landing-glass";
+import { glassAllowed, LANDING_GLASS_SCRIPT, refractAllowed, type GlassPrefs } from "../lib/landing-glass";
 import { currentTheme, THEME_COLORS, THEME_INIT_SCRIPT, THEME_STORAGE_KEY, themeFor } from "../lib/theme";
 
 let passed = 0;
@@ -87,7 +87,8 @@ async function main() {
   // wrapper is the script's parent element, and the server default is "off".
   const landingScript = (prefs: GlassPrefs, device: object) => {
     let value = "";
-    const wrapper = { setAttribute: (_: string, v: string) => (value = v) };
+    let refract = "";
+    const wrapper = { setAttribute: (k: string, v: string) => (k === "data-glass" ? (value = v) : (refract = v)) };
     const media: Record<string, boolean> = { "(prefers-reduced-transparency: reduce)": prefs.reducedTransparency, "(prefers-reduced-motion: reduce)": prefs.reducedMotion };
     new Function("navigator", "document", "matchMedia", "CSS", LANDING_GLASS_SCRIPT)(
       device,
@@ -95,13 +96,16 @@ async function main() {
       (q: string) => ({ matches: !!media[q] }),
       { supports: () => prefs.backdropFilter },
     );
-    return value;
+    return value + (refract ? "+refract" : "");
   };
   const prefCases: GlassPrefs[] = [];
   for (const reducedTransparency of [false, true]) for (const reducedMotion of [false, true]) for (const backdropFilter of [false, true]) prefCases.push({ reducedTransparency, reducedMotion, backdropFilter });
-  const landingCases = prefCases.flatMap((p) => devices.map((d) => [p, d] as const));
+  const chromium = { userAgentData: { brands: [{ brand: "Chromium" }, { brand: "Google Chrome" }] } };
+  const landingDevices = [...devices, chromium, { ...chromium, deviceMemory: 2 }, { userAgentData: { brands: [{ brand: "Firefox" }] } }];
+  const landingCases = prefCases.flatMap((p) => landingDevices.map((d) => [p, d] as const));
   check("landing glass script and glassAllowed() agree on every preference and device case",
-    landingCases.every(([p, d]) => landingScript(p, d) === (glassAllowed(p, d) ? "on" : "off")), String(landingCases.length));
+    landingCases.every(([p, d]) => landingScript(p, d) === (glassAllowed(p, d) ? "on" : "off") + (refractAllowed(glassAllowed(p, d), d) ? "+refract" : "")), String(landingCases.length));
+  check("refraction: Chromium with glass on only", refractAllowed(true, chromium) && !refractAllowed(false, chromium) && !refractAllowed(true, {}));
   check("landing glass is on only with no reduced preference, blur support and a capable device",
     landingCases.filter(([p, d]) => glassAllowed(p, d)).every(([p, d]) => !p.reducedMotion && !p.reducedTransparency && p.backdropFilter && !looksLowEnd(d)) &&
     glassAllowed({ reducedTransparency: false, reducedMotion: false, backdropFilter: true }, { deviceMemory: 8, hardwareConcurrency: 8 }));

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { getTranslations } from "next-intl/server";
@@ -9,8 +10,14 @@ import { qrSvgPath, tableUrl } from "@/lib/qr";
 import { DEMO_CONFIG } from "@/lib/demo-config";
 import { ORG_NAME } from "@/lib/brand";
 import { getPublicContact, mailtoHref } from "@/lib/contact";
-import { LanguageSwitcher } from "@/components/language-switcher";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BrandLogo } from "@/components/brand-logo";
+import { CasablancaClock } from "@/components/landing/casablanca-clock";
+import { HeroTicket } from "@/components/landing/hero-ticket";
+import { LanguageMenu } from "@/components/landing/language-menu";
+import { ScrollState } from "@/components/landing/scroll-state";
+import { LOCALE_LABELS } from "@/lib/locale-labels";
+import heroPhoto from "@/public/landing/kitchen-pass.jpg";
 import { DemoNotice } from "@/components/demo-notice";
 import { PhoneReveal } from "@/components/phone-reveal";
 import { InlineScript } from "@/components/inline-script";
@@ -18,9 +25,11 @@ import { LandingGlass } from "@/components/landing-glass";
 import { readex } from "@/components/landing-fonts";
 import { LANDING_GLASS_SCRIPT } from "@/lib/landing-glass";
 
-// Public landing page: Kadence, a product by JC PROD, UNDER CONSTRUCTION (step 17c). Prerendered per
-// locale: no database access, nothing request-time (no current date: the footer has no year).
-// Client JS: language switcher, theme toggle, demo notice (reads ?demo=) and phone reveal.
+// Public landing page: Kadence, a product by JC PROD, free during the beta (rebuild Dec 11 from the approved
+// mockup, kadence-handoff/proposals/landing-build.md). Prerendered per locale: no database access, nothing
+// request-time (no current date: the footer has no year; the clock and the ticket times fill in the browser).
+// Client JS: glass decision, scroll state, Casablanca clock, language menu, theme toggle, hero ticket, demo notice
+// (reads ?demo=) and phone reveal.
 // Honesty rules (HANDOFF 9h/9i): no invented customers, testimonials, logos, numbers, awards or
 // certifications; no individual names (only the organization, lib/brand.ts); subscriptions are not
 // open (no form, no price, no date, no payment); the demo credentials are never shown (the role
@@ -95,6 +104,53 @@ function IconBadge({ name }: { name: keyof typeof ICONS }) {
   );
 }
 
+// The round stamp in the primary button (a play mark: "try it"); mirrored in Arabic by CSS.
+function Stamp({ size }: { size: number }) {
+  return (
+    <span className="l-stamp" aria-hidden="true">
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" focusable="false">
+        <path d="M8 5l11 7-11 7z" />
+      </svg>
+    </span>
+  );
+}
+
+// The hero metronome, drawn (no free photo shows one in a kitchen without a maker's mark). Still: the ticket is
+// the hero's one heartbeat (owner, Dec 11). Fixed photo colours (globals.css .l-m-*), as the hero is always dark.
+function Metronome() {
+  return (
+    <div className="l-metro" aria-hidden="true">
+      <svg viewBox="0 0 200 330" focusable="false">
+        <defs>
+          <linearGradient id="l-mw" x1="0" x2="1">
+            <stop offset="0" className="l-m-wood-1" />
+            <stop offset=".45" className="l-m-wood-2" />
+            <stop offset="1" className="l-m-wood-3" />
+          </linearGradient>
+          <linearGradient id="l-mb" x1="0" x2="1">
+            <stop offset="0" className="l-m-base-1" />
+            <stop offset=".5" className="l-m-base-2" />
+            <stop offset="1" className="l-m-base-3" />
+          </linearGradient>
+        </defs>
+        <path d="M84 30h32l46 236H38z" fill="url(#l-mw)" />
+        <path d="M92 30h16l-2-10h-12z" className="l-m-cap" />
+        <path d="M90 58h20l30 196H60z" className="l-m-face" />
+        <g className="l-m-scale" strokeWidth="2" strokeLinecap="round">
+          <path d="M100 74v6M100 90v6M100 106v6M100 122v6M100 138v6M100 154v6M100 170v6M100 186v6M100 202v6M100 218v6" />
+        </g>
+        <rect x="30" y="262" width="140" height="56" rx="4" fill="url(#l-mb)" />
+        <rect x="30" y="262" width="140" height="5" className="l-m-shadow" />
+        <g transform="rotate(14 100 262)">
+          <path d="M100 262V44" className="l-m-arm" strokeWidth="4" strokeLinecap="round" />
+          <rect x="88" y="104" width="24" height="20" rx="3" className="l-m-weight" />
+        </g>
+        <circle cx="100" cy="262" r="6" className="l-m-pivot" />
+      </svg>
+    </div>
+  );
+}
+
 const STACK = ["Next.js", "TypeScript", "PostgreSQL", "Prisma", "Better Auth", "next-intl", "Tailwind CSS", "Supabase"];
 const H2 = "text-3xl font-semibold tracking-tight text-ink";
 
@@ -146,69 +202,108 @@ export default async function LandingPage({ params }: { params: Params }) {
       className={`landing ${readex.variable} relative min-h-dvh text-ink`}
       data-ui="warm"
       data-glass="off"
+      data-scrolled="0"
       suppressHydrationWarning
     >
       <InlineScript html={LANDING_GLASS_SCRIPT} />
       <LandingGlass targetId="landing" />
-      <a
-        href="#main"
-        className="btn btn-primary sr-only focus:not-sr-only focus:absolute focus:start-4 focus:top-4 focus:z-50"
-      >
+      <a href="#main" className="l-skip">
         {t("skipToContent")}
       </a>
 
-      {/* Non-sticky below 640 px (a two-row sticky header would cover too much of a phone screen). */}
-      <header className="z-20 px-3 pt-3 sm:sticky sm:top-0 sm:px-6">
-        <div className="glass mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <span className="inline-flex items-center gap-2">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-on-accent">
-              <Icon name="logo" className="h-5 w-5" />
+      <ScrollState targetId="landing" heroId="hero" />
+      {/* Refraction filter for the small glass elements (badge, ticket); used only where data-refract="1". */}
+      <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+        <filter id="l-refract" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves={2} seed={7} result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale={34} xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </svg>
+
+      {/* Header: Pill (owner, Dec 11). Brand and Casablanca clock; staff sign-in, the demo (desktop), language, theme. */}
+      <header className="l-top">
+        <div className="l-wrap l-bar l-glass">
+          <div className="l-h-left">
+            <a className="l-brand" href="#main">
+              <BrandLogo size={32} />
+              <span className="l-brand-word" dir="ltr">
+                Kadence
+              </span>
+              <span className="sr-only">{t("brandBy", org)}</span>
+            </a>
+            <span className="l-clock" role="group" aria-label={t("clockLabel")}>
+              <span className="l-clock-dot" aria-hidden="true" />
+              <span className="l-clock-city">{t("city")}</span>
+              <span className="l-clock-sep" aria-hidden="true">
+                ·
+              </span>
+              <CasablancaClock />
             </span>
-            {/* Stacked below 640 px so the brand and "Staff sign-in" share one row on a phone. */}
-            <span className="flex flex-col leading-tight sm:flex-row sm:items-baseline sm:gap-2">
-              <span className="text-lg font-semibold tracking-tight" dir="ltr">Kadence</span>
-              <span className="text-sm text-muted">{t("brandBy", org)}</span>
-            </span>
-          </span>
-          {/* Below 640 px: a 44 px icon button (the text stays its accessible name), so the brand and the
-              link share the first row in every language. */}
-          <a href={`/${locale}/sign-in`} className="btn btn-ghost btn-sm max-sm:w-11 max-sm:px-0 sm:order-last" title={t("staffSignIn")}>
-            <Icon name="staff" className="h-5 w-5 sm:hidden" />
-            <span className="max-sm:sr-only">{t("staffSignIn")}</span>
-          </a>
-          {/* Language switcher + theme switch: always ONE row (short labels below 640 px). */}
-          <div className="flex w-full flex-nowrap items-center justify-end gap-2 sm:w-auto">
-            <div role="group" aria-label={t("languageLabel")}>
-              <Suspense fallback={<div className="h-12 w-36 sm:w-56" />}>
-                <LanguageSwitcher />
-              </Suspense>
-            </div>
+          </div>
+          <span className="l-grow" />
+          <div className="l-h-right">
+            <a className="l-staff" href={`/${locale}/sign-in`}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+                <path d="M10 16l4-4-4-4" />
+                <path d="M14 12H4" />
+              </svg>
+              <span className="l-staff-long">{t("staffSignIn")}</span>
+              <span className="l-staff-short" aria-hidden="true">
+                {t("staffShort")}
+              </span>
+            </a>
+            <a className="l-btn l-btn-primary l-hcta" href="#demo">
+              {t("tryDemoShort")}
+              <Stamp size={14} />
+            </a>
+            <LanguageMenu locale={locale} label={t("languageMenu", { name: LOCALE_LABELS[locale] })} />
             <ThemeToggle />
           </div>
         </div>
       </header>
+      <div className="l-dock l-glass">
+        <a className="l-btn l-btn-primary" href="#demo">
+          {t("tryDemo")}
+          <Stamp size={14} />
+        </a>
+      </div>
 
-      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-        {/* ---- Hero ---- */}
-        <section aria-labelledby="hero-title" className="glass glass-sheen mt-6 px-6 py-10 sm:px-10 sm:py-14">
-          <p className="badge badge-warning text-sm">
-            <Icon name="construction" className="h-4 w-4" />
-            {t("status")}
-          </p>
-          <h1 id="hero-title" className="mt-5 max-w-3xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
-            {t("heroTitle")}
-          </h1>
-          <p className="mt-5 max-w-2xl text-lg leading-8 text-muted">{t("heroLead")}</p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a href="#demo" className="btn btn-primary">
-              {t("tryDemo")}
-              <Icon name="arrow" className="h-5 w-5 rtl:-scale-x-100" />
-            </a>
-            <a href="#subscribe" className="btn btn-secondary">
-              {t("subscribeCta")}
-            </a>
+      <main id="main" tabIndex={-1}>
+        {/* ---- Hero: the kitchen pass at night, a still metronome, ONE live ticket (owner, Dec 11) ---- */}
+        <section id="hero" className="l-hero on-photo" aria-labelledby="hero-title">
+          <Image src={heroPhoto} alt="" fill sizes="100vw" fetchPriority="high" className="l-hero-bg" />
+          <div className="l-hero-shade" aria-hidden="true" />
+          <div className="l-wrap">
+            <div className="l-hero-copy">
+              <p className="l-badge l-glass l-glass-photo l-refract">
+                <span className="l-bdot" aria-hidden="true" />
+                {t("beta")}
+              </p>
+              <h1 id="hero-title" className="l-display">
+                {t("heroTitle")}
+              </h1>
+              <p className="l-lead">{t("heroLead")}</p>
+              <div className="l-actions">
+                <a href="#demo" className="l-btn l-btn-primary">
+                  {t("tryDemo")}
+                  <Stamp size={16} />
+                </a>
+                <a href="#contact" className="l-btn l-btn-secondary l-glass l-glass-photo">
+                  {t("talkToUs")}
+                </a>
+              </div>
+            </div>
+            <div className="l-scene">
+              <div className="l-glow" aria-hidden="true" />
+              <div className="l-counter" aria-hidden="true" />
+              <Metronome />
+              <HeroTicket />
+            </div>
           </div>
         </section>
+
+        <div className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
 
         {/* ---- Benefits ---- */}
         <section aria-labelledby="benefits-title" className="py-12">
@@ -362,16 +457,12 @@ export default async function LandingPage({ params }: { params: Params }) {
           </div>
         </section>
 
-        {/* ---- Subscribe (not open yet: no form, no price, no date) ---- */}
-        <section id="subscribe" aria-labelledby="subscribe-title" className="scroll-mt-28 py-12">
+        {/* ---- Contact (replaced in slice 3; no form, no price, no date) ---- */}
+        <section id="contact" aria-labelledby="subscribe-title" className="scroll-mt-28 py-12">
           <div className="glass glass-sheen p-6 sm:p-8">
             <h2 id="subscribe-title" className="text-2xl font-semibold tracking-tight">
               {t("subscribeTitle")}
             </h2>
-            <p className="badge badge-warning mt-4 text-sm">
-              <Icon name="construction" className="h-4 w-4" />
-              {t("status")}
-            </p>
             <p className="mt-4 max-w-2xl text-muted">{t("subscribeText", org)}</p>
             {(mailto || contact.hasPhone) && (
               <ul className="mt-6 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-8">
@@ -425,6 +516,7 @@ export default async function LandingPage({ params }: { params: Params }) {
             )}
           </div>
         </section>
+        </div>
       </main>
 
       <footer className="px-3 pb-6 sm:px-6">
@@ -432,7 +524,7 @@ export default async function LandingPage({ params }: { params: Params }) {
           <p className="font-semibold text-ink" dir="ltr">
             {t("footerCopyright", org)}
           </p>
-          <p>{t("status")}</p>
+          <p>{t("beta")}</p>
           <p>{t("footerDemo")}</p>
           {(contact.legalUrl || contact.privacyUrl) && (
             <p className="flex flex-wrap gap-x-6">

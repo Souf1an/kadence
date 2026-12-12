@@ -1,0 +1,202 @@
+// Landing page in a real browser (landing slice 2, Dec 11): the things the HTTP checks (test-landing.ts) cannot see.
+// The installed Edge, headless, driven over its DevTools protocol (temporary profile; only the process this script
+// started is stopped). Run against a local production server:
+//
+//   npx tsx scripts/with-server.ts scripts/test-landing-browser.ts
+//
+// Checks, in fr, ar and en:
+//   - glass: data-glass follows the rule (lib/landing-glass.ts) as the browser reports it; under emulated
+//     prefers-reduced-motion it is "off" (solid);
+//   - the hero has ONE heartbeat: the ticket advances on its own; nothing in the hero animates forever (the
+//     metronome is still); under reduced motion the ticket starts paused (Play button) and does not change, and
+//     Play starts it;
+//   - language menu by keyboard: Enter opens it on the current language, Escape closes it and returns focus;
+//   - header: data-scrolled flips past the hero; staff link per locale; no horizontal overflow and the Pill bar
+//     fits at 360 and 390 px (phone) and 1280 px;
+//   - phone dock: shown past the hero, hidden while #demo is on screen.
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const BASE = process.env.BASE_URL ?? "http://localhost:3100";
+const PORT = 9341;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let passed = 0;
+let failed = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${detail && !ok ? `  (${detail})` : ""}`);
+}
+
+async function browser() {
+  const profile = mkdtempSync(join(tmpdir(), "kadence-landing-"));
+  const edge = spawn(EDGE, ["--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions", "--hide-scrollbars", `--user-data-dir=${profile}`, `--remote-debugging-port=${PORT}`, "about:blank"], { stdio: "ignore" });
+  let target: { webSocketDebuggerUrl: string } | undefined;
+  for (let i = 0; i < 40 && !target; i++) {
+    await sleep(250);
+    try {
+      target = ((await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page");
+    } catch {
+      /* not up yet */
+    }
+  }
+  if (!target) throw new Error("no DevTools endpoint");
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((res) => ws.addEventListener("open", res));
+  let id = 0;
+  const pending = new Map<number, (m: { result?: unknown; error?: { message: string } }) => void>();
+  const events: ((m: { method: string }) => void)[] = [];
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(String(e.data));
+    if (m.id) pending.get(m.id)?.(m);
+    else events.forEach((f) => f(m));
+  });
+  const send = <T>(method: string, params: object = {}) =>
+    new Promise<T>((res, rej) => {
+      const i = ++id;
+      pending.set(i, (m) => (m.error ? rej(new Error(`${method}: ${m.error.message}`)) : res(m.result as T)));
+      ws.send(JSON.stringify({ id: i, method, params }));
+    });
+  await send("Page.enable");
+  const evalJs = async <T = unknown>(expression: string) => {
+    const r = await send<{ result: { value: T }; exceptionDetails?: { text: string; exception?: { description?: string } } }>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (r.exceptionDetails) throw new Error(`page script: ${r.exceptionDetails.exception?.description ?? r.exceptionDetails.text}`);
+    return r.result?.value;
+  };
+  const go = async (path: string) => {
+    const loaded = new Promise<void>((res) => {
+      const t = setTimeout(res, 30000);
+      events.push((m) => {
+        if (m.method === "Page.loadEventFired") {
+          clearTimeout(t);
+          res();
+        }
+      });
+    });
+    await send("Page.navigate", { url: BASE + path });
+    await loaded;
+    await evalJs("document.fonts.ready.then(() => true)");
+    await sleep(900);
+  };
+  const viewport = (width: number, height: number) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+  const media = (reduce: boolean) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
+  const key = async (k: "Enter" | "Escape") => {
+    const code = k === "Enter" ? 13 : 27;
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" ? { text: "\r" } : {}) });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: code });
+    await sleep(250);
+  };
+  const close = async () => {
+    try {
+      await send("Browser.close");
+    } catch {
+      /* already gone */
+    }
+    ws.close();
+    edge.kill();
+    await sleep(500);
+    try {
+      rmSync(profile, { recursive: true, force: true });
+    } catch {
+      /* */
+    }
+  };
+  return { evalJs, go, viewport, media, key, close };
+}
+
+const TICKET_LABEL = "document.querySelector('#hero .l-ticket')?.getAttribute('aria-label') ?? ''";
+const PAUSE_LABEL = "document.querySelector('#hero .l-pause')?.getAttribute('aria-label') ?? ''";
+const GLASS = "document.getElementById('landing').dataset.glass";
+// What the rule says for this browser (same inputs as lib/landing-glass.ts glassAllowed + looksLowEnd).
+const EXPECTED_GLASS = `(() => { const n = navigator, c = n.connection; const m = (q) => matchMedia(q).matches;
+  const b = CSS.supports("backdrop-filter","blur(1px)") || CSS.supports("-webkit-backdrop-filter","blur(1px)");
+  const off = m("(prefers-reduced-transparency: reduce)") || m("(prefers-reduced-motion: reduce)") || !b || n.deviceMemory <= 2 || n.hardwareConcurrency <= 4 || (c && c.saveData === true);
+  return off ? "off" : "on"; })()`;
+const ENDLESS_IN_HERO = `document.getAnimations().filter((a) => a.effect?.target && document.getElementById('hero').contains(a.effect.target) && a.effect.getTiming().iterations === Infinity).length`;
+
+async function main() {
+  const b = await browser();
+  try {
+    for (const l of ["fr", "ar", "en"] as const) {
+      // ---- Motion and glass, default preferences ----
+      await b.viewport(1280, 860);
+      await b.media(false);
+      await b.go(`/${l}`);
+      check(`/${l}: glass follows the rule for this browser`, (await b.evalJs<string>(GLASS)) === (await b.evalJs<string>(EXPECTED_GLASS)), await b.evalJs<string>(GLASS));
+      const t0 = await b.evalJs<string>(TICKET_LABEL);
+      await sleep(7000);
+      const t1 = await b.evalJs<string>(TICKET_LABEL);
+      check(`/${l}: the hero ticket advances on its own`, t0.length > 10 && t1.length > 10 && t0 !== t1, `${t0} -> ${t1}`);
+      check(`/${l}: nothing in the hero animates forever (the metronome is still)`, (await b.evalJs<number>(ENDLESS_IN_HERO)) === 0);
+      // Pause stops it.
+      await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
+      await sleep(300);
+      const p0 = await b.evalJs<string>(TICKET_LABEL);
+      await sleep(6500);
+      check(`/${l}: Pause stops the ticket`, (await b.evalJs<string>(TICKET_LABEL)) === p0);
+
+      // ---- Reduced motion: solid glass, ticket paused, Play starts it ----
+      await b.media(true);
+      await b.go(`/${l}`);
+      check(`/${l}: reduced motion -> glass off (solid)`, (await b.evalJs<string>(GLASS)) === "off");
+      const r0 = await b.evalJs<string>(TICKET_LABEL);
+      const playLabel = await b.evalJs<string>(PAUSE_LABEL);
+      await sleep(6500);
+      check(`/${l}: reduced motion -> the ticket starts paused and does not change`, (await b.evalJs<string>(TICKET_LABEL)) === r0 && playLabel.length > 3);
+      await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
+      await sleep(6500);
+      check(`/${l}: reduced motion -> Play starts the ticket`, (await b.evalJs<string>(TICKET_LABEL)) !== r0 && (await b.evalJs<string>(PAUSE_LABEL)) !== playLabel);
+      await b.media(false);
+
+      // ---- Language menu by keyboard ----
+      await b.evalJs("document.querySelector('.l-lang-trigger').focus(), true");
+      await b.key("Enter");
+      const opened = await b.evalJs<{ cur: string | null; lang: string; expanded: string | null; hidden: boolean }>(
+        "({ cur: document.activeElement.getAttribute('aria-current'), lang: document.activeElement.lang, expanded: document.querySelector('.l-lang-trigger').getAttribute('aria-expanded'), hidden: document.querySelector('.l-lang-pop').hidden })",
+      );
+      check(`/${l}: language menu: Enter opens it with focus on the current language`, opened.cur === "true" && opened.lang === l && opened.expanded === "true" && !opened.hidden, JSON.stringify(opened));
+      await b.key("Escape");
+      const closed = await b.evalJs<{ onTrigger: boolean; hidden: boolean }>("({ onTrigger: document.activeElement.classList.contains('l-lang-trigger'), hidden: document.querySelector('.l-lang-pop').hidden })");
+      check(`/${l}: language menu: Escape closes it and returns focus to the button`, closed.onTrigger && closed.hidden);
+
+      // ---- Header and dock across widths ----
+      check(`/${l}: staff sign-in goes to /${l}/sign-in`, (await b.evalJs<string>("document.querySelector('.l-staff').getAttribute('href')")) === `/${l}/sign-in`);
+      for (const w of [360, 390, 1280]) {
+        await b.viewport(w, w < 768 ? 800 : 860);
+        await b.go(`/${l}`);
+        const fit = await b.evalJs<{ page: number; bar: number; barClient: number; vw: number }>(
+          "(() => { const bar = document.querySelector('.l-bar'); return { page: document.documentElement.scrollWidth, vw: innerWidth, bar: bar.scrollWidth, barClient: bar.clientWidth }; })()",
+        );
+        check(`/${l} @${w}: no horizontal overflow; the Pill bar fits`, fit.page <= fit.vw && fit.bar <= fit.barClient + 1, JSON.stringify(fit));
+        const small = await b.evalJs<string[]>(
+          "[...document.querySelectorAll('.l-top a, .l-top button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.width < 44 || r.height < 44); }).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))",
+        );
+        check(`/${l} @${w}: header targets are at least 44 px`, small.length === 0, small.join("; "));
+        check(`/${l} @${w}: over the hero, data-scrolled="0"`, (await b.evalJs<string>("document.getElementById('landing').dataset.scrolled")) === "0");
+        await b.evalJs("window.scrollTo(0, document.getElementById('hero').offsetHeight + 200), true");
+        await sleep(400);
+        check(`/${l} @${w}: past the hero, data-scrolled="1"`, (await b.evalJs<string>("document.getElementById('landing').dataset.scrolled")) === "1");
+        const dockShown = await b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-dock')).display !== 'none'");
+        check(`/${l} @${w}: phone dock ${w < 768 ? "shown" : "hidden"} past the hero`, dockShown === w < 768);
+        if (w < 768) {
+          await b.evalJs("document.getElementById('demo').scrollIntoView({ block: 'center' }), true");
+          await sleep(400);
+          check(`/${l} @${w}: phone dock hidden while #demo is on screen`, !(await b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-dock')).display !== 'none'")));
+        }
+      }
+    }
+  } finally {
+    await b.close();
+  }
+  console.log(`\n${passed} passed, ${failed} failed`);
+  process.exitCode = failed === 0 ? 0 : 1;
+}
+
+main().catch((e) => {
+  console.error("test-landing-browser crashed", e);
+  process.exitCode = 1;
+});

@@ -219,7 +219,7 @@ async function landingChecks() {
   const demoUrl = tableUrl(getAppUrl().url, DEMO_CONFIG.slug, DEMO_CONFIG.table1Code);
   const secrets = ["DEMO_PASSWORD", "CRON_SECRET", "BETTER_AUTH_SECRET"].map((n) => process.env[n]).filter((v): v is string => !!v && v.length >= 8);
   const emails = Object.values(DEMO_CONFIG.emails);
-  const messages = Object.fromEntries(LOCALES.map((l) => [l, JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).Landing as Record<string, string>]));
+  const messages = Object.fromEntries(LOCALES.map((l) => [l, JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).Landing as Record<string, string> & { heroTicket: Record<string, string> }]));
   const decode = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   // Configured contact values are the owner's, not our copy: removed before the "portfolio" scan.
   const configured = [expectContact.websiteUrl, expectContact.repoUrl, expectContact.legalUrl, expectContact.privacyUrl, expectContact.email].filter((v): v is string => !!v);
@@ -257,13 +257,34 @@ async function landingChecks() {
     check(`/${l}: <title> names ${ORG_NAME}, under 60 characters`, title.includes(ORG_NAME) && title.length < 60, `${title.length} chars`);
     check(`/${l}: meta description under 160 characters`, description.length > 0 && description.length < 160, `${description.length} chars`);
     check(`/${l}: openGraph title and description`, /<meta property="og:title" content="[^"]+"/.test(html) && /<meta property="og:description" content="[^"]+"/.test(html));
-    const status = { en: "Under construction: subscriptions are not open yet.", fr: "En construction : les abonnements ne sont pas encore ouverts.", ar: "قيد الإنشاء: لم يُفتح الاشتراك بعد." }[l];
-    check(`/${l}: the exact under-construction line is rendered`, m.status === status && (decode(html).match(new RegExp(`>${status.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}<`, "g")) ?? []).length >= 2);
-    check(`/${l}: "Try the live demo" -> #demo and "Subscribe" -> #subscribe`, new RegExp(`href="#demo"[^>]*>${m.tryDemo}`).test(decode(html)) && new RegExp(`href="#subscribe"[^>]*>${m.subscribeCta.replace("'", "'")}<`).test(decode(html)));
-    const subscribe = /<section[^>]*id="subscribe"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
-    check(`/${l}: #subscribe exists`, subscribe.length > 0);
-    check(`/${l}: #subscribe has no form and no input`, !/<form|<input|<textarea|<select/.test(subscribe));
-    check(`/${l}: #subscribe has no price and no date`, !/\d+([.,]\d+)?\s*(MAD|DH|dhs?|€|\$|EUR|USD|درهم)|\/\s*(month|mois)|\b20\d\d\b|\b\d{1,2}\/\d{1,2}\b/i.test(subscribe.replace(/<[^>]+>/g, " ")));
+    // T1 (owner OK, Dec 11): the beta badge replaces the under-construction line; no "under construction" left.
+    const beta = { en: "Free during the beta", fr: "Gratuit pendant la bêta", ar: "مجاني خلال المرحلة التجريبية" }[l];
+    check(`/${l}: the exact beta badge is rendered`, m.beta === beta && decode(html).includes(`>${beta}<`));
+    check(`/${l}: no "under construction" line left`, !/under construction|en construction|قيد الإنشاء/i.test(decode(html)));
+    // T2 (owner OK, Dec 11): "Talk to us" -> #contact replaces "Subscribe" -> #subscribe.
+    check(`/${l}: "Try the live demo" -> #demo and "Talk to us" -> #contact`, new RegExp(`href="#demo"[^>]*>${m.tryDemo}`).test(decode(html)) && new RegExp(`href="#contact"[^>]*>${m.talkToUs}<`).test(decode(html)));
+    check(`/${l}: no #subscribe link or section left`, !html.includes('href="#subscribe"') && !html.includes('id="subscribe"'));
+    // T3 (owner OK, Dec 11): #contact replaces #subscribe. Until slice 4 it still has no form at all.
+    const subscribe = /<section[^>]*id="contact"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
+    check(`/${l}: #contact exists`, subscribe.length > 0);
+    check(`/${l}: #contact has no form and no input`, !/<form|<input|<textarea|<select/.test(subscribe));
+    check(`/${l}: #contact has no price and no date`, !/\d+([.,]\d+)?\s*(MAD|DH|dhs?|€|\$|EUR|USD|درهم)|\/\s*(month|mois)|\b20\d\d\b|\b\d{1,2}\/\d{1,2}\b/i.test(subscribe.replace(/<[^>]+>/g, " ")));
+
+    // ---- Header (Pill) and hero (landing slice 2, Dec 11) ----
+    const header = /<header[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
+    check(`/${l}: header: staff sign-in links to /${l}/sign-in with its full label`, new RegExp(`<a class="l-staff" href="/${l}/sign-in">[\\s\\S]*?>${m.staffSignIn}<`).test(decode(header)));
+    const langLinks = [...header.matchAll(/<a href="\/(fr|ar|en)" lang="(fr|ar|en)" hrefLang="(fr|ar|en)"/g)].map((x) => x[1] + x[2] + x[3]);
+    check(`/${l}: language menu: one link per locale with lang and hreflang`, langLinks.sort().join() === "ararar,enenen,frfrfr", langLinks.join());
+    check(`/${l}: language menu: native names, no flags`, ["Français", "العربية", "English"].every((n) => decode(header).includes(`>${n}<`)) && !/flag|[\u{1F1E6}-\u{1F1FF}]/iu.test(header));
+    check(`/${l}: language button names the current language`, decode(header).includes(`aria-label="${m.languageMenu.replace("{name}", { en: "English", fr: "Français", ar: "العربية" }[l])}"`));
+    check(`/${l}: header clock: Casablanca, filled in the browser (empty <time> in the server HTML)`, decode(header).includes(`>${m.city}<`) && /<time class="l-mono[^"]*"><\/time>/.test(header));
+    const hero = /<section id="hero"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+    check(`/${l}: hero: the h1 is the new headline, with the lead`, decode(hero).includes(`>${m.heroTitle}</h1>`) && decode(hero).includes(`>${m.heroLead}<`));
+    check(`/${l}: hero photo is the high-priority image, decorative`, /<img[^>]*alt=""[^>]*fetchPriority="high"|<img[^>]*fetchPriority="high"[^>]*alt=""/i.test(hero));
+    check(`/${l}: hero: one ticket (role img, named) with its pause button; no floating devices`, (hero.match(/class="l-ticket /g) ?? []).length === 1 && /class="l-ticket[^"]*" role="img" aria-label="[^"]{10,}"/.test(hero) && (decode(hero).includes(`aria-label="${m.heroTicket.pause}"`) || decode(hero).includes(`aria-label="${m.heroTicket.play}"`)));
+    check(`/${l}: hero: no screenshot images (only the photo)`, (hero.match(/<img\b/g) ?? []).length === 1);
+    check(`/${l}: refraction only on the badge and the ticket`, (html.match(/class="[^"]*\bl-refract\b/g) ?? []).length === 2 && html.includes('id="l-refract"'));
+    check(`/${l}: glass starts solid on the server (data-glass="off"), header over the hero (data-scrolled="0")`, /id="landing"[^>]*data-glass="off"[^>]*data-scrolled="0"/.test(html));
     const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
     check(`/${l}: footer "© ${ORG_NAME}" with no year`, footer.includes(`© ${ORG_NAME}`) && !/\b(19|20)\d\d\b/.test(footer.replace(/<[^>]+>/g, " ")));
     check(`/${l}: no individual name: the about text names only ${ORG_NAME}`, decode(html).includes(`>${m.aboutText.replace("{org}", ORG_NAME)}<`));

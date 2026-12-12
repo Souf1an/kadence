@@ -190,6 +190,35 @@ for (const theme of ["light", "dark"] as Theme[]) {
   const info = Math.min(...textScrim.map((c) => contrast(col("photo-accent"), c)));
   infos.push(`INFO  land  both   ui    ${info.toFixed(2).padStart(5)}:1  (not counted)  photo-accent fill on text scrim over photo`);
   add("text", "selection-ink", "selection", [col("selection-bg")]);
+  // Landing glass in the theme, light = surface at .86, dark = panel at .82 (globals.css "Landing slice 2"). Warm palette.
+  // Header, dock and language list past the hero: anything can scroll under them, bounded by black and white; their
+  // text is ink or muted, their control borders muted. The hero ticket sits on the hero photo under at least the
+  // 0.55 scrim (desktop; 0.78 on phones), so its bound is that scrim over white, and black; its tint is denser (.92).
+  const warm = readPalette(css, "warm");
+  const mid = stack([{ ...scrim, a: 0.55 }], WHITE);
+  for (const [theme, tint, a] of [["light", "surface", 0.86], ["dark", "panel", 0.82]] as const) {
+    const p = warm[theme];
+    const addW = (kind: "text" | "ui", fg: string, on: string, under: RGBA[]) => {
+      const behind = under.map((b) => stack([{ ...p[tint], a }], b));
+      const min = Math.min(...behind.map((c) => contrast(p[fg], c)));
+      const need = kind === "text" ? 4.5 : 3;
+      if (min < need) failures++;
+      rows.push(`${min >= need ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on ${on}`);
+    };
+    for (const fg of ["ink", "muted"]) addW("text", fg, `header glass (${tint} ${a})`, [WHITE, BLACK]);
+    addW("ui", "muted", `header glass (${tint} ${a}): control borders`, [WHITE, BLACK]);
+    const ticket = (kind: "text" | "ui", fg: string, what: string) => {
+      const behind = [mid, BLACK].map((b) => stack([{ ...p[tint], a: 0.92 }], b));
+      const min = Math.min(...behind.map((c) => contrast(p[fg], c)));
+      const need = kind === "text" ? 4.5 : 3;
+      if (min < need) failures++;
+      rows.push(`${min >= need ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} 0.92 over scrim .55): ${what}`);
+    };
+    for (const fg of ["ink", "muted", "accent-ink"]) ticket("text", fg, "text");
+    ticket("ui", "ink", "reached ticks");
+    ticket("ui", "accent-ink", "drift edge, drifting ticks, drift pill border");
+    ticket("ui", "input-border", "ticks not reached");
+  }
 }
 
 for (const r of rows) console.log(r);

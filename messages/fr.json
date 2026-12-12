@@ -560,17 +560,15 @@
   },
   "Landing": {
     "metaTitle": "Kadence par {org} : commande QR pour restaurants",
-    "metaDescription": "Commande par QR code et gestion de cuisine pour restaurants, par {org}. En construction : essayez la démo ; abonnements pas encore ouverts.",
+    "metaDescription": "Kadence par {org} : commande par QR code et un écran cuisine qui montre le tempo de chaque commande. Gratuit pendant la bêta : essayez la démo.",
     "skipToContent": "Aller au contenu",
     "staffSignIn": "Connexion du personnel",
     "languageLabel": "Langue",
     "themeToggle": "Mode sombre",
     "brandBy": "par {org}",
-    "status": "En construction : les abonnements ne sont pas encore ouverts.",
-    "heroTitle": "La commande par QR code et la gestion de cuisine pour restaurants.",
-    "heroLead": "Vos clients commandent depuis le QR code de leur table. L'interface du menu est en français, en anglais ou en arabe, et vous pouvez traduire les noms et les descriptions des plats. Les nouvelles commandes apparaissent sur l'écran cuisine sans recharger la page, et vous suivez votre menu, vos stocks et vos marges au même endroit.",
-    "tryDemo": "Essayer la démo",
-    "subscribeCta": "S'abonner",
+    "heroTitle": "Chaque commande, en tempo.",
+    "heroLead": "Vos clients commandent depuis le QR code de leur table. La cuisine voit depuis combien de temps chaque commande attend. Vous suivez ventes et stock au fil du service.",
+    "tryDemo": "Essayer la démo en direct",
     "benefitsTitle": "Concrètement, dans votre restaurant",
     "benefitCounterTitle": "Des commandes par écrit",
     "benefitCounterText": "Chaque commande arrive par écrit, avec ses options et ses notes, directement depuis la table.",
@@ -636,8 +634,8 @@
     "secTests": "Une suite de tests couvre la commande, les permissions, les stocks, les coûts et la démo ; elle est lancée manuellement (pas encore d'intégration continue).",
     "builtWithTitle": "Technologies",
     "hostingTarget": "{name} (hébergement prévu)",
-    "subscribeTitle": "S'abonner",
-    "subscribeText": "Les abonnements ne sont pas encore ouverts : Kadence est encore en construction. Pour poser une question ou être prévenu à l'ouverture des abonnements, contactez {org}.",
+    "subscribeTitle": "Nous écrire",
+    "subscribeText": "Parlez-nous de votre café ou restaurant : combien de tables, et comment les commandes arrivent en cuisine aujourd'hui. On vous aide à démarrer la bêta.",
     "contactEmail": "E-mail",
     "contactPhone": "Téléphone",
     "showPhone": "Afficher le numéro de téléphone",
@@ -652,7 +650,64 @@
     "footerCopyright": "© {org}",
     "footerDemo": "Les comptes de démonstration sont partagés et publics, et les données de la démo sont réinitialisées chaque jour. N'entrez aucune donnée personnelle.",
     "legalLink": "Mentions légales",
-    "privacyLink": "Politique de confidentialité"
+    "privacyLink": "Politique de confidentialité",
+    "beta": "Gratuit pendant la bêta",
+    "tryDemoShort": "Essayer la démo",
+    "talkToUs": "Nous écrire",
+    "staffShort": "Équipe",
+    "city": "Casablanca",
+    "clockLabel": "Heure à Casablanca",
+    "languageMenu": "Langue : {name}",
+    "heroTicket": {
+      "table": "Table {n}",
+      "placed": "Passée à {time}",
+      "minutes": "{n} min",
+      "drifting": "En dérive",
+      "label": "Un ticket de cuisine : table {table}, {n, plural, one {# minute} other {# minutes}} en préparation{drifting, select, yes {, en dérive} other {}}",
+      "pause": "Mettre le ticket en pause",
+      "play": "Relancer le ticket",
+      "tickets": [
+        {
+          "table": "4",
+          "items": [
+            {
+              "q": "2",
+              "name": "Thé à la menthe"
+            },
+            {
+              "q": "1",
+              "name": "Msemen au miel"
+            }
+          ]
+        },
+        {
+          "table": "7",
+          "items": [
+            {
+              "q": "1",
+              "name": "Harira"
+            },
+            {
+              "q": "2",
+              "name": "Jus d'orange"
+            }
+          ]
+        },
+        {
+          "table": "12",
+          "items": [
+            {
+              "q": "2",
+              "name": "Café nous-nous"
+            },
+            {
+              "q": "1",
+              "name": "Petit-déjeuner marocain"
+            }
+          ]
+        }
+      ]
+    }
   },
   "System": {
     "notFoundTitle": "Page introuvable",

@@ -14,6 +14,12 @@ export function glassAllowed(prefs: GlassPrefs, device: object): boolean {
   return !prefs.reducedTransparency && !prefs.reducedMotion && prefs.backdropFilter && !looksLowEnd(device);
 }
 
+// Refraction (an SVG displacement inside backdrop-filter) renders only in Chromium; only with glass on.
+type Brands = { userAgentData?: { brands?: { brand: string }[] } };
+export function refractAllowed(glassOn: boolean, device: object): boolean {
+  return glassOn && !!(device as Brands).userAgentData?.brands?.some((b) => /Chromium/.test(b.brand));
+}
+
 // Browser side: what the browser reports. Only call in the browser.
 export function readGlassPrefs(): GlassPrefs {
   const mm = (q: string) => window.matchMedia(q).matches;
@@ -25,11 +31,13 @@ export function readGlassPrefs(): GlassPrefs {
 }
 
 // The same rule as a tiny inline script, run while the HTML is parsed (before first paint). It sets data-glass on
-// the element that contains it (the landing wrapper).
+// the element that contains it (the landing wrapper), and data-refract="1" where refraction renders.
 export const LANDING_GLASS_SCRIPT =
   `(function(){try{var e=document.currentScript&&document.currentScript.parentElement;if(!e)return;` +
   `var n=navigator,c=n.connection,m=function(q){return matchMedia(q).matches},` +
   `b=CSS.supports("backdrop-filter","blur(1px)")||CSS.supports("-webkit-backdrop-filter","blur(1px)"),` +
   `off=m("(prefers-reduced-transparency: reduce)")||m("(prefers-reduced-motion: reduce)")||!b||` +
   `n.deviceMemory<=2||n.hardwareConcurrency<=4||(c&&c.saveData===true);` +
-  `e.setAttribute("data-glass",off?"off":"on")}catch(x){}})();`;
+  `e.setAttribute("data-glass",off?"off":"on");` +
+  `var u=n.userAgentData;if(!off&&u&&u.brands&&u.brands.some(function(x){return /Chromium/.test(x.brand)}))e.setAttribute("data-refract","1")` +
+  `}catch(x){}})();`;

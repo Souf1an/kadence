@@ -3453,3 +3453,824 @@
     color: var(--land-photo-kadence);
   }
 }
+
+/* ---- Landing slice 2 (Dec 11): type, buttons, glass, Pill header, phone dock, hero ----------------------- */
+/* From the approved mockup (index.html, Readex model B). Unlayered so it wins over the warm staff rules that
+   also match data-ui="warm"; every selector starts with .landing and uses l-* classes, so no app screen is touched. */
+.landing {
+  --lnd-photo-scrim-text: rgb(22 16 18 / var(--land-scrim-text));
+  --lnd-photo-scrim-mid: rgb(22 16 18 / 0.55);
+  --lnd-tint: var(--surface);
+  --lnd-tint-a: 0.86;
+  --lnd-canvas: var(--bg-top);
+  font-size: 18px;
+  line-height: 1.7;
+  background: var(--lnd-canvas);
+}
+[data-theme="dark"] .landing {
+  --lnd-tint: var(--panel);
+  --lnd-tint-a: 0.82;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .landing {
+    --lnd-tint: var(--panel);
+    --lnd-tint-a: 0.82;
+  }
+}
+.landing .l-wrap {
+  width: min(1240px, 100% - 32px);
+  margin-inline: auto;
+}
+@media (min-width: 768px) {
+  .landing .l-wrap {
+    width: min(1240px, 100% - 96px);
+  }
+}
+.landing .l-mono {
+  font-family: var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.landing :focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+.landing .on-photo :focus-visible,
+.landing[data-scrolled="0"] .l-top :focus-visible {
+  outline-color: var(--land-photo-ink);
+}
+
+/* Display type: Readex Pro 600, tight in Latin; Arabic gets more line height and no tracking. */
+.landing .l-display {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+[dir="rtl"] .landing .l-display {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+.landing .l-lead {
+  margin: 0;
+  max-width: 38ch;
+  font-size: 19px;
+  font-weight: 300;
+}
+@media (min-width: 1024px) {
+  .landing .l-lead {
+    font-size: 21px;
+  }
+}
+
+/* Buttons: one primary (the demo), one secondary (contact). Pill, 48 px (44 in the header). */
+.landing .l-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.landing .l-btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.landing .l-btn-primary:hover {
+  background: var(--accent-hover);
+}
+.landing .l-stamp {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-inline-end: -12px;
+  border-radius: 50%;
+  background: var(--on-accent);
+  color: var(--accent);
+}
+[dir="rtl"] .landing .l-stamp svg {
+  transform: scaleX(-1);
+}
+.landing .l-btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--input-border);
+}
+.landing .on-photo .l-btn-primary,
+.landing[data-scrolled="0"] .l-top .l-btn-primary {
+  background: var(--land-photo-accent);
+  color: var(--land-photo-on-accent);
+}
+.landing .on-photo .l-btn-primary .l-stamp,
+.landing[data-scrolled="0"] .l-top .l-btn-primary .l-stamp {
+  background: var(--land-photo-on-accent);
+  color: var(--land-photo-accent);
+}
+.landing .on-photo .l-btn-secondary {
+  color: var(--land-photo-ink);
+  border-color: var(--land-photo-ink);
+}
+.landing .on-photo .l-btn-secondary.l-glass {
+  border-color: transparent;
+}
+.landing .l-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.landing .on-photo .l-badge {
+  color: var(--land-photo-ink);
+}
+.landing .l-bdot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Liquid glass, with guardrails: only on things that float (header, badge, ticket, dock, language list). The tint
+   is opaque enough that text passes 4.5:1 with the worst thing behind it (scripts/check-contrast.ts), so the blur
+   never makes it readable. Rim and sheen are decoration, never under text. data-glass="off": solid, same colours. */
+.landing .l-glass {
+  --lnd-ga: var(--lnd-tint-a);
+  --lnd-g: var(--lnd-tint);
+  --lnd-blur: 26px;
+  position: relative;
+  isolation: isolate;
+  background: color-mix(in srgb, var(--lnd-g) calc(var(--lnd-ga) * 100%), transparent);
+  -webkit-backdrop-filter: blur(var(--lnd-blur)) saturate(180%);
+  backdrop-filter: blur(var(--lnd-blur)) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.38),
+    inset 0 -1px 0 rgb(255 255 255 / 0.07),
+    0 1px 2px rgb(0 0 0 / 0.25),
+    0 30px 64px -24px rgb(0 0 0 / 0.62);
+}
+.landing .l-glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(140deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.2) 28%, rgb(255 255 255 / 0.05) 58%, rgb(255 255 255 / 0.55));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.landing .l-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(110% 70% at 12% -12%, rgb(255 255 255 / 0.13), transparent 58%),
+    linear-gradient(to top, rgb(255 255 255 / 0.05), transparent 28%);
+}
+.landing .l-glass-photo,
+.landing[data-scrolled="0"] .l-top .l-glass {
+  --lnd-g: var(--land-scrim);
+  --lnd-ga: var(--land-photo-glass);
+}
+/* Refraction (SVG displacement, Chromium only): small elements only, the badge and the ticket (owner, Dec 11). */
+.landing[data-refract="1"] .l-refract {
+  -webkit-backdrop-filter: url(#l-refract) blur(var(--lnd-blur)) saturate(180%);
+  backdrop-filter: url(#l-refract) blur(var(--lnd-blur)) saturate(180%);
+}
+.landing[data-glass="off"] .l-glass {
+  background: var(--lnd-g);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.landing[data-glass="off"] .l-glass::after {
+  display: none;
+}
+
+/* Header: Pill variant (owner, Dec 11). A floating glass capsule; dark photo glass over the hero, the theme's
+   glass past it (data-scrolled, components/landing/scroll-state.tsx). */
+.landing .l-top {
+  --lnd-fg: var(--ink);
+  --lnd-fg-muted: var(--muted);
+  --lnd-mark: var(--accent);
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 20;
+  padding-top: 12px;
+  color: var(--lnd-fg);
+}
+[data-theme="dark"] .landing .l-top {
+  --lnd-mark: var(--lnd-fg);
+}
+.landing[data-scrolled="0"] .l-top {
+  --lnd-fg: var(--land-photo-ink);
+  --lnd-fg-muted: var(--land-photo-muted);
+  --lnd-mark: var(--land-photo-ink);
+}
+.landing .l-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding-inline: 10px;
+  border-radius: 999px;
+}
+.landing .l-h-left,
+.landing .l-h-right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.landing .l-grow {
+  flex: 1;
+}
+.landing .l-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 4px;
+  color: var(--lnd-fg);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.landing .l-brand svg {
+  color: var(--lnd-mark);
+}
+.landing .l-brand-word {
+  display: none;
+}
+@media (min-width: 768px) {
+  .landing .l-brand-word {
+    display: inline;
+  }
+}
+.landing .l-clock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lnd-fg-muted);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.landing .l-clock-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.landing[data-scrolled="0"] .l-clock-dot {
+  background: var(--land-photo-accent);
+}
+.landing .l-clock time:empty::before {
+  content: "--:--";
+}
+.landing .l-staff,
+.landing .l-iconbtn,
+.landing .l-lang-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--lnd-fg-muted);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--lnd-fg);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.landing .l-staff {
+  padding: 0 14px 0 12px;
+}
+.landing .l-staff:hover,
+.landing .l-lang-trigger:hover {
+  background: rgb(127 127 127 / 0.14);
+}
+[dir="rtl"] .landing .l-staff svg {
+  transform: scaleX(-1);
+}
+.landing .l-staff-short {
+  display: none;
+}
+.landing .l-hcta {
+  display: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.landing .l-hcta .l-stamp {
+  width: 28px;
+  height: 28px;
+  margin-inline-end: -10px;
+}
+@media (min-width: 1024px) {
+  .landing .l-hcta {
+    display: inline-flex;
+  }
+}
+/* The theme switch (components/theme-toggle.tsx) as a 44 px round icon button in the header. */
+.landing .l-top .theme-switch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  justify-content: center;
+  border: 1px solid var(--lnd-fg-muted);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--lnd-fg);
+}
+.landing .l-top .theme-switch-thumb,
+.landing .l-top .theme-switch[aria-checked="true"] .theme-switch-thumb {
+  width: auto;
+  height: auto;
+  background: transparent;
+  color: inherit;
+  transform: none;
+}
+.landing .l-top .theme-switch-thumb svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Language menu: one button with the current language's native name; a glass list of native names (no flags). */
+.landing .l-lang {
+  position: relative;
+}
+.landing .l-lang-trigger {
+  padding: 0 14px 0 12px;
+}
+.landing .l-lang-trigger::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+.landing .l-lang-trigger[aria-expanded="true"]::after {
+  transform: translateY(2px) rotate(-135deg);
+}
+.landing .l-lang-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: 20px;
+  color: var(--lnd-fg);
+}
+.landing .l-lang-pop.l-glass {
+  --lnd-ga: 0.92;
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
+}
+.landing .l-lang-pop[hidden] {
+  display: none;
+}
+.landing .l-lang-pop a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
+}
+.landing .l-lang-pop a:hover {
+  background: rgb(127 127 127 / 0.14);
+}
+.landing .l-lang-pop [aria-current="true"] {
+  font-weight: 700;
+}
+.landing .l-lang-pop .l-chk {
+  visibility: hidden;
+  margin-inline-start: auto;
+}
+.landing .l-lang-pop [aria-current="true"] .l-chk {
+  visibility: visible;
+}
+
+@media (max-width: 767px) {
+  .landing .l-bar {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .landing .l-h-left,
+  .landing .l-h-right {
+    gap: 5px;
+  }
+  /* The clock folds into two small lines (city over time) beside the mark. */
+  .landing .l-clock {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    font-size: 11px;
+  }
+  .landing .l-clock-dot,
+  .landing .l-clock-sep {
+    display: none;
+  }
+  .landing .l-clock time {
+    color: var(--lnd-fg);
+    font-size: 15px;
+  }
+  /* Staff: the short label shows, the full one stays for screen readers. */
+  .landing .l-staff-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .landing .l-staff-short {
+    display: inline;
+  }
+  .landing .l-staff {
+    gap: 5px;
+    padding: 0 10px 0 8px;
+    font-size: 13px;
+  }
+  .landing .l-lang-trigger {
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .landing .l-lang-trigger::after {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .landing .l-clock-city {
+    display: none;
+  }
+}
+/* Skip link: off screen until focused, then above the fixed header. */
+.landing .l-skip {
+  position: fixed;
+  inset-inline-start: 12px;
+  top: -80px;
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.landing .l-skip:focus {
+  top: 12px;
+}
+.landing :is(#demo, #contact, #main) {
+  scroll-margin-top: 96px;
+}
+
+/* Phone: past the hero the main action stays in reach in a glass dock (hidden while #demo is on screen). */
+.landing .l-dock {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: 12px;
+  z-index: 19;
+  display: none;
+  padding: 8px;
+  border-radius: 28px;
+}
+.landing .l-dock .l-btn {
+  width: 100%;
+  justify-content: space-between;
+}
+@media (max-width: 767px) {
+  .landing[data-scrolled="1"]:not([data-at-demo="1"]) .l-dock {
+    display: block;
+  }
+}
+
+/* Hero: the kitchen pass at night, a still metronome on the counter, and ONE live ticket (owner, Dec 11:
+   one heartbeat, no floating devices). Text sits on the scrim (--land-scrim-text, measured over white). */
+.landing .l-hero {
+  position: relative;
+  overflow: hidden;
+  min-height: min(100svh, 980px);
+  background: var(--land-scrim);
+  color: var(--land-photo-ink);
+}
+.landing .l-hero-bg {
+  object-fit: cover;
+  object-position: 50% 60%;
+}
+.landing .l-hero-shade {
+  position: absolute;
+  inset: 0;
+  background: var(--lnd-photo-scrim-text);
+}
+@media (min-width: 1024px) {
+  .landing .l-hero-shade {
+    background: linear-gradient(to right, var(--lnd-photo-scrim-text) 0%, var(--lnd-photo-scrim-text) 46%, var(--lnd-photo-scrim-mid) 70%, var(--lnd-photo-scrim-mid) 100%);
+  }
+  [dir="rtl"] .landing .l-hero-shade {
+    background: linear-gradient(to left, var(--lnd-photo-scrim-text) 0%, var(--lnd-photo-scrim-text) 46%, var(--lnd-photo-scrim-mid) 70%, var(--lnd-photo-scrim-mid) 100%);
+  }
+  [dir="rtl"] .landing .l-hero-bg {
+    transform: scaleX(-1);
+  }
+}
+.landing .l-hero > .l-wrap {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: 40px;
+  min-height: inherit;
+  padding-block: 120px 40px;
+}
+@media (min-width: 1024px) {
+  .landing .l-hero > .l-wrap {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-content: center;
+    align-items: center;
+    gap: 48px;
+    padding-block: 120px 72px;
+  }
+}
+.landing .l-hero .l-display {
+  font-size: clamp(44px, 6.4vw, 96px);
+}
+.landing .l-hero .l-lead {
+  color: var(--land-photo-muted);
+}
+.landing .l-hero-copy {
+  display: grid;
+  justify-items: start;
+  gap: 34px;
+}
+.landing .l-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* The scene: logical positions, so Arabic mirrors it. */
+.landing .l-scene {
+  position: relative;
+  height: 420px;
+}
+@media (min-width: 1024px) {
+  .landing .l-scene {
+    height: 560px;
+  }
+}
+.landing .l-counter {
+  position: absolute;
+  inset-inline: -40px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(to right, transparent, rgb(245 234 231 / 0.25), transparent);
+}
+.landing .l-glow {
+  position: absolute;
+  inset-inline-start: -6%;
+  bottom: -8%;
+  width: 52%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(194 71 94 / 0.3), transparent 65%);
+  pointer-events: none;
+}
+.landing .l-metro {
+  position: absolute;
+  inset-inline-start: 4%;
+  bottom: 0;
+  width: 32%;
+  max-width: 210px;
+  filter: drop-shadow(0 18px 30px rgb(0 0 0 / 0.55));
+}
+.landing .l-metro svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.landing .l-ticket-slot {
+  position: absolute;
+  inset-inline-end: 6%;
+  top: 8%;
+  z-index: 2;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  width: min(320px, 60%);
+}
+@media (max-width: 767px) {
+  .landing .l-scene {
+    height: 380px;
+  }
+  .landing .l-ticket-slot {
+    inset-inline-end: 0;
+    top: 0;
+    width: 72%;
+  }
+  .landing .l-metro {
+    width: 28%;
+    inset-inline-start: 2%;
+  }
+}
+
+/* The live ticket: the kitchen board's anatomy (table, placed time, time pill, tick scale, state). */
+.landing .l-ticket {
+  --lnd-ga: 0.92; /* denser than the header: the tick scale must pass 3:1 over the darkest photo pixel */
+  width: 100%;
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.landing .l-ticket.is-fresh {
+  animation: l-ticket-in 320ms ease-out;
+}
+@keyframes l-ticket-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.landing .l-ticket.is-drift {
+  border-inline-start: 6px solid var(--accent-ink);
+}
+.landing .l-t-top {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.landing .l-t-table {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.landing .l-t-placed {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.landing .l-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.landing .l-pill.is-on {
+  border: 1px solid var(--hairline);
+  background: var(--sunk);
+  color: var(--ink);
+}
+.landing .l-pill.is-drift {
+  border: 1.5px solid var(--accent-ink);
+  background: var(--surface);
+  color: var(--accent-ink);
+}
+.landing .l-ticks {
+  display: flex;
+  align-items: end;
+  gap: 3px;
+  height: 18px;
+  margin: 12px 0 8px;
+}
+.landing .l-ticks i {
+  width: 3px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--input-border);
+}
+/* As the kitchen board: reached ticks in ink, accent ink once drifting. */
+.landing .l-ticks i.hit {
+  height: 18px;
+  background: var(--ink);
+}
+.landing .is-drift .l-ticks i.hit {
+  background: var(--accent-ink);
+}
+[dir="rtl"] .landing .l-ticks {
+  transform: scaleX(-1);
+}
+.landing .l-t-state {
+  min-height: 20px;
+  margin: 0 0 6px;
+  color: var(--accent-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.landing .l-t-items {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+.landing .l-t-items b {
+  display: inline-block;
+  min-width: 30px;
+  font-weight: 600;
+}
+/* Pause / play for the ticket (WCAG 2.2.2: auto-updating content can be paused). */
+.landing .l-pause {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--land-photo-ink);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing .l-ticket.is-fresh {
+    animation: none;
+  }
+}
+
+/* The drawn metronome (app/[locale]/page.tsx Metronome): fixed colours, the hero is always dark. */
+.landing .l-m-wood-1 {
+  stop-color: #4a1220;
+}
+.landing .l-m-wood-2 {
+  stop-color: #8a2a3c;
+}
+.landing .l-m-wood-3 {
+  stop-color: #3a0e19;
+}
+.landing .l-m-base-1 {
+  stop-color: #3a1a14;
+}
+.landing .l-m-base-2 {
+  stop-color: #6b3626;
+}
+.landing .l-m-base-3 {
+  stop-color: #2e140f;
+}
+.landing .l-m-cap {
+  fill: #2b0c14;
+}
+.landing .l-m-face {
+  fill: #1a0d10;
+}
+.landing .l-m-scale {
+  stroke: rgb(245 234 231 / 0.55);
+}
+.landing .l-m-arm {
+  stroke: #efe2df;
+}
+.landing .l-m-weight {
+  fill: #c2475e;
+}
+.landing .l-m-pivot {
+  fill: #efe2df;
+}
+.landing .l-m-shadow {
+  fill: rgb(0 0 0 / 0.25);
+}
