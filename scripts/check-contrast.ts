@@ -214,20 +214,13 @@ for (const theme of ["light", "dark"] as Theme[]) {
     };
     for (const fg of ["ink", "muted"]) addW("text", fg, `header glass (${tint} ${a})`, [WHITE, BLACK]);
     addW("ui", "muted", `header glass (${tint} ${a}): control borders`, [WHITE, BLACK]);
-    const ta = a; // the ticket is the mockup's glass exactly (globals.css .l-ticket): the theme tint
+    const ta = theme === "light" ? 0.88 : 0.83; // the ticket's glass: the theme tint + .02 (globals.css --lnd-ticket-a, owner approved Dec 13)
     const ticket = (kind: "text" | "ui", fg: string, what: string) => {
       const behind = [mid, BLACK].map((b) => stack([{ ...p[tint], a: ta }], b));
       const min = Math.min(...behind.map((c) => contrast(p[fg], c)));
       const need = kind === "text" ? 4.5 : 3;
-      // Owner, round 3: the ticket keeps the mockup's look. A pair under its need is reported as MOCKUP (counted as a
-      // finding, not a failure) with the smallest tint alpha that passes, until the owner decides.
-      if (min < need) {
-        let alpha = ta;
-        while (alpha < 1 && Math.min(...[mid, BLACK].map((b) => contrast(p[fg], stack([{ ...p[tint], a: alpha }], b)))) < need) alpha = Math.round((alpha + 0.01) * 100) / 100;
-        infos.push(`MOCKUP  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta}): ${what}. Smallest change: tint ${alpha}`);
-        return;
-      }
-      rows.push(`PASS  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta} over scrim .55): ${what}`);
+      if (min < need) failures++;
+      rows.push(`${min >= need ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta} over scrim .55): ${what}`);
     };
     for (const fg of ["ink", "muted", "accent-ink"]) ticket("text", fg, "text");
     ticket("ui", "accent", "reached ticks, drift edge, drift pill border");

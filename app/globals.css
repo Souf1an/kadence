@@ -3540,6 +3540,9 @@
   --lnd-photo-scrim-mid: rgb(22 16 18 / 0.55);
   --lnd-tint: var(--surface);
   --lnd-tint-a: 0.86;
+  /* The hero ticket's glass: the mockup's tint plus .02 (light .88, dark .83), the smallest change that lifts the
+     ticks to 3:1 (owner approved, Dec 13). */
+  --lnd-ticket-a: 0.88;
   --lnd-canvas: var(--bg-top);
   font-size: 18px;
   line-height: 1.7;
@@ -3548,11 +3551,13 @@
 [data-theme="dark"] .landing {
   --lnd-tint: var(--panel);
   --lnd-tint-a: 0.82;
+  --lnd-ticket-a: 0.83;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) .landing {
     --lnd-tint: var(--panel);
     --lnd-tint-a: 0.82;
+    --lnd-ticket-a: 0.83;
   }
 }
 .landing .l-wrap {
@@ -4359,8 +4364,9 @@ html:has(.landing) {
 
 /* The live ticket: the kitchen board's anatomy (table, placed time, time pill, tick scale, state). */
 .landing .l-ticket {
-  /* The mockup's ticket exactly (Dec 13, round 3): the theme glass tint (.86 light / .82 dark), blur 26 px, and its
-     own shadow (it replaces the glass rim shadow). scripts/check-contrast.ts reports the one pair under 3:1. */
+  /* The mockup's ticket (Dec 13, round 3): blur 26 px and its own shadow (it replaces the glass rim shadow); the tint
+     is the theme's plus .02 (--lnd-ticket-a), so the ticks reach 3:1 (checked by scripts/check-contrast.ts). */
+  --lnd-ga: var(--lnd-ticket-a);
   width: 100%;
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
   padding: 18px 18px 16px;
