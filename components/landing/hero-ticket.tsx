@@ -108,7 +108,7 @@ export function HeroTicket() {
       </div>
       <button
         type="button"
-        className="l-pause l-glass l-glass-photo"
+        className="l-pause"
         aria-label={playing ? t("pause") : t("play")}
         title={playing ? t("pause") : t("play")}
         onClick={() => setPlaying((p) => !p)}

@@ -83,23 +83,22 @@ async function pureChecks() {
   check("tel: link uses + and digits only", telHref("+212 6 00 11-22") === "tel:+21260011" + "22" && telHref("06 00 11 22") === "tel:06001122");
   check("wa.me link uses digits only and an encoded message", whatsappHref("+212 6 00 11 22", "Hello JC PROD, a b") === "https://wa.me/212600112" + "2?text=Hello%20JC%20PROD%2C%20a%20b");
 
-  // Contact form message (lib/contact-message.ts, slice 4): the 4 name/café variants and the default, per language.
+  // Contact form message (lib/contact-message.ts; two fields since Dec 13): who and message, the default, per language.
   for (const l of LOCALES) {
     const all = JSON.parse(readFileSync(`messages/${l}.json`, "utf8"));
     const t = createTranslator({ locale: l, messages: all, namespace: "Landing" });
     const L = all.Landing as Record<string, string>;
     const hello = `${L.composeHello.replace("{org}", ORG_NAME)}\n\n`;
-    const make = (name: string, cafe: string, message = "") => composeContactMessage(t, ORG_NAME, { name, cafe, message });
-    const both = make("  Salma ", "Café  Zitoun", "12 tables.");
-    const nameOnly = make("Salma", "");
-    const cafeOnly = make("", "Café Zitoun");
+    const make = (who: string, message = "") => composeContactMessage(t, ORG_NAME, { who, message });
+    const both = make("  Salma,  Café Zitoun ", "12 tables.");
+    const whoOnly = make("Salma, Café Zitoun");
+    const msgOnly = make("", "12 tables.");
     const none = make(" ", " ");
     const clean = (x: string) => !/[{}]/.test(x) && !x.includes("  ") && !x.includes("undefined");
-    check(`compose (${l}): name + café + message -> greeting, both names, the message, no default`, both.startsWith(hello) && both.includes("Salma") && both.includes("Café Zitoun") && both.endsWith("12 tables.") && !both.includes(L.composeDefault) && clean(both), both);
-    check(`compose (${l}): name only -> the name, no café, the default sentence`, nameOnly.startsWith(hello) && nameOnly.includes("Salma") && !nameOnly.includes("Zitoun") && nameOnly.endsWith(L.composeDefault) && clean(nameOnly), nameOnly);
-    check(`compose (${l}): café only -> the café, no name, the default sentence`, cafeOnly.startsWith(hello) && cafeOnly.includes("Café Zitoun") && !cafeOnly.includes("Salma") && cafeOnly.endsWith(L.composeDefault) && clean(cafeOnly), cafeOnly);
+    check(`compose (${l}): who + message -> greeting, the name and café, the message, no default`, both.startsWith(hello) && both.includes("Salma, Café Zitoun") && both.endsWith("12 tables.") && !both.includes(L.composeDefault) && clean(both), both);
+    check(`compose (${l}): who only -> the name and café, the default sentence`, whoOnly.startsWith(hello) && whoOnly.includes("Salma, Café Zitoun") && whoOnly.endsWith(L.composeDefault) && clean(whoOnly), whoOnly);
+    check(`compose (${l}): message only -> no intro, exactly the greeting and the message`, msgOnly === hello + "12 tables.", msgOnly);
     check(`compose (${l}): all empty -> exactly the greeting and the default sentence`, none === hello + L.composeDefault, none);
-    check(`compose (${l}): the four intros differ`, new Set([both, nameOnly, cafeOnly, none].map((x) => x.split("\n\n")[1].replace(L.composeDefault, "").replace("12 tables.", ""))).size === 4);
   }
   const mail = mailtoHref("a@example.com", "Kadence: subscription", "Hello,\n\nThanks.");
   check("mailto: subject and body are URL-encoded", mail === "mailto:a@example.com?subject=Kadence%3A%20subscription&body=Hello%2C%0A%0AThanks.");
@@ -291,7 +290,7 @@ async function landingChecks() {
     check(`/${l}: no #subscribe link or section left`, !html.includes('href="#subscribe"') && !html.includes('id="subscribe"'));
     // T3 (owner OK, Dec 11): #contact replaces #subscribe. Slice 4: its only form is the contact form, which posts
     // nothing: no action, no method, Send disabled in the server HTML (enabled by its script, which opens WhatsApp or
-    // the e-mail app), three labelled optional fields, no phone or e-mail field.
+    // the e-mail app), two labelled optional fields (Dec 13), the café example only in the message, no phone or e-mail field.
     const subscribe = /<section[^>]*id="contact"[^>]*>([\s\S]*?)<\/section>/.exec(html)?.[1] ?? "";
     check(`/${l}: #contact exists`, subscribe.length > 0);
     const cform = /<form class="l-cform"[^>]*>[\s\S]*?<\/form>/.exec(subscribe)?.[0] ?? "";
@@ -304,9 +303,10 @@ async function landingChecks() {
       check(`/${l}: contact form Send is a submit button, disabled in the server HTML`, /<button type="submit"[^>]*disabled=""/.test(cform));
       const fields = [...cform.matchAll(/<(input|textarea)\b[^>]*>/g)].map((f) => f[0]);
       const labelled = fields.every((f) => { const fid = /id="([^"]+)"/.exec(f)?.[1]; return !!fid && cform.includes(`for="${fid}"`); });
-      check(`/${l}: contact form: name, café and message, each with a visible label, none required`, fields.length === 3 && ["name", "cafe", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && !fields.some((f) => /\brequired\b|placeholder=/.test(f)));
+      check(`/${l}: contact form: "name and café" and message, each with a visible label, none required`, fields.length === 2 && ["who", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && !fields.some((f) => /\brequired\b/.test(f)));
+      check(`/${l}: contact form: the café example is the message placeholder, the other field has none`, !fields[0].includes("placeholder=") && decode(fields[1]).includes(`placeholder="${m.formMessageExample}"`));
       check(`/${l}: contact form asks for no phone and no e-mail`, !/type="(tel|email)"/.test(cform));
-      check(`/${l}: contact form labels in this language, with the "optional" line`, [m.formName, m.formCafe, m.formMessage, m.formOptional].every((x) => decode(cform).includes(`>${x}<`)));
+      check(`/${l}: contact form labels in this language, with the "optional" line`, [m.formWho, m.formMessage, m.formOptional].every((x) => decode(cform).includes(`>${x}<`)));
     }
     // T4 (owner OK, Dec 11): nothing on the page posts to our server except the three demo sign-in forms.
     const allForms = [...html.matchAll(/<form\b[^>]*>/g)].map((f) => f[0]);

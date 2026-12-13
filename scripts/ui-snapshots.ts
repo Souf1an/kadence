@@ -301,6 +301,13 @@ const CHART_LABELS = `(() => {
   });
   // At tablet and desktop widths a chart must fit its card (sideways scrolling is the phone fallback only).
   if (innerWidth >= 768) document.querySelectorAll(".chart-scroll").forEach((s) => { if (s.scrollWidth > s.clientWidth + 1) out.push("chart scrolls sideways at " + innerWidth + " px (" + s.scrollWidth + " > " + s.clientWidth + ")"); });
+  // Landing demo head (Dec 13): the desktop QR card rises beside the headline's last line; it must never meet the
+  // headline's glyphs (line boxes, so a longer translation that reaches the far edge fails here).
+  const qrCard = document.querySelector(".l-demo-head .l-qr-card"), head = document.querySelector("#demo-title");
+  if (qrCard && head && qrCard.getClientRects().length) {
+    const q = qrCard.getBoundingClientRect(), range = document.createRange(); range.selectNodeContents(head);
+    for (const r of range.getClientRects()) if (r.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top) { out.push("landing: the demo QR card overlaps the demo headline at " + innerWidth + " px"); break; }
+  }
   return { count: labels.length, clipped: out };
 })()`;
 

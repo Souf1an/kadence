@@ -207,7 +207,8 @@ export default async function LandingPage({ params }: { params: Params }) {
               <Stamp size={14} />
             </a>
             <LanguageMenu locale={locale} label={t("languageMenu", { name: LOCALE_LABELS[locale] })} />
-            <ThemeToggle />
+            {/* As the customer menu (Dec 13): the icon of the theme a tap switches to, named "Switch theme". */}
+            <ThemeToggle showsNext label={t("themeSwitch")} />
           </div>
         </div>
       </header>
@@ -322,11 +323,27 @@ export default async function LandingPage({ params }: { params: Params }) {
         {/* ---- Demo: the same three sign-in forms (POST /api/demo-login), the rules, the customer menu ---- */}
         <section id="demo" className="l-block l-demo" aria-labelledby="demo-title">
           <div className="l-wrap">
-            <p className="l-kicker">{t("demoKicker")}</p>
-            <h2 className="l-h" id="demo-title">
-              {t("demoTitle")}
-            </h2>
-            <p className="l-lead">{t("demoLead")}</p>
+            <div className="l-demo-head">
+              <p className="l-kicker">{t("demoKicker")}</p>
+              <h2 className="l-h" id="demo-title">
+                {t("demoTitle")}
+              </h2>
+              <p className="l-lead">{t("demoLead")}</p>
+              {/* Desktop only (owner, Dec 11): scan it, order on the phone, watch the board here. Beside the lead, the
+                  card at the far edge (Dec 13): the headline keeps the full width and the section is no taller than
+                  the mockup (scripts/ui-snapshots.ts checks the card never meets the headline).
+                  QR: explicit black modules on a SOLID white background with the quiet zone, in both themes. */}
+              <div className="l-qr">
+                <p>{t("qrCaption")}</p>
+                <div className="l-qr-card bg-[#ffffff]">
+                  {/* 123 px: 3 px per module for the production URL (41 modules with the quiet zone). */}
+                  <svg viewBox={`0 0 ${qr.size} ${qr.size}`} width={123} height={123} shapeRendering="crispEdges" role="img" aria-label={t("qrLabel")}>
+                    <rect width={qr.size} height={qr.size} fill="#fff" />
+                    <path d={qr.path} fill="#000" />
+                  </svg>
+                </div>
+              </div>
+            </div>
             <div className="l-notice">
               <Suspense fallback={null}>
                 <DemoNotice />
@@ -350,17 +367,6 @@ export default async function LandingPage({ params }: { params: Params }) {
             </div>
             <div className="l-demo-foot">
               <div className="l-demo-customer">
-                {/* Desktop only (owner, Dec 11): scan it, order on the phone, watch the board here. QR: explicit
-                    black modules on a SOLID white background with the quiet zone, in both themes. */}
-                <div className="l-qr">
-                  <div className="l-qr-card bg-[#ffffff]">
-                    <svg viewBox={`0 0 ${qr.size} ${qr.size}`} width={144} height={144} shapeRendering="crispEdges" role="img" aria-label={t("qrLabel")}>
-                      <rect width={qr.size} height={qr.size} fill="#fff" />
-                      <path d={qr.path} fill="#000" />
-                    </svg>
-                  </div>
-                  <p>{t("qrCaption")}</p>
-                </div>
                 <span className="l-note-reset">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
                     <path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5" />
@@ -401,7 +407,7 @@ export default async function LandingPage({ params }: { params: Params }) {
           </div>
         </section>
 
-        {/* ---- Contact: three optional fields that fill a message opened in WhatsApp (or the e-mail app), and the
+        {/* ---- Contact: two optional fields (since Dec 13) that fill a message opened in WhatsApp (or the e-mail app), and the
              e-mail link beside it (components/landing/contact-form.tsx). Nothing posts to our server. Without WhatsApp
              or e-mail in the environment the form is not shown; a phone alone gets the "Show phone number" button. ---- */}
         <section id="contact" className="l-block l-contact-block" aria-labelledby="contact-title">
@@ -446,6 +452,11 @@ export default async function LandingPage({ params }: { params: Params }) {
             {contact.repoUrl && <a href={contact.repoUrl}>{t("contactRepo")}</a>}
             {contact.legalUrl && <a href={contact.legalUrl}>{t("legalLink")}</a>}
             {contact.privacyUrl && <a href={contact.privacyUrl}>{t("privacyLink")}</a>}
+            <span className="l-fine-clock" role="group" aria-label={t("clockLabel")}>
+              <span>{t("city")}</span>
+              <span aria-hidden="true">·</span>
+              <CasablancaClock />
+            </span>
           </div>
         </div>
       </footer>

@@ -181,10 +181,10 @@ async function main() {
         await b.evalJs("document.querySelector('.l-cform button[type=submit]').click(), true");
         await sleep(200);
         const SET = `((el, v) => { const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); })`;
-        await b.evalJs(`(() => { const f = document.querySelector('.l-cform'); const set = ${SET}; set(f.querySelector('[name=name]'), 'Salma'); set(f.querySelector('[name=cafe]'), 'Café Zitoun'); set(f.querySelector('[name=message]'), '12 tables, orders on paper.'); return true; })()`);
+        await b.evalJs(`(() => { const f = document.querySelector('.l-cform'); const set = ${SET}; set(f.querySelector('[name=who]'), 'Salma, Café Zitoun'); set(f.querySelector('[name=message]'), '12 tables, orders on paper.'); return true; })()`);
         await sleep(200);
         // Enter in a field submits it too (keyboard).
-        await b.evalJs("document.querySelector('.l-cform [name=cafe]').focus(), true");
+        await b.evalJs("document.querySelector('.l-cform [name=who]').focus(), true");
         await b.key("Enter");
         // Images may load meanwhile (focusing a field scrolls lazy photos into view); anything else would be a request
         // that could carry the fields (fetch, beacon, navigation...).
@@ -197,7 +197,7 @@ async function main() {
           check(`/${l}: contact form opens wa.me twice (click, then Enter)`, ok, `${opened.length} opened`);
           const [t0, t1] = opened.map(textOf);
           check(`/${l}: empty fields -> "${hello}" + the default message`, t0 === `${hello}\n\n${m.composeDefault}`, t0);
-          check(`/${l}: filled fields -> greeting, name, café and message, in this language`, (t1 ?? "").startsWith(`${hello}\n\n`) && ["Salma", "Café Zitoun", "12 tables, orders on paper."].every((x) => t1.includes(x)) && !t1.includes(m.composeDefault), t1);
+          check(`/${l}: filled fields -> greeting, name and café, message, in this language`, (t1 ?? "").startsWith(`${hello}\n\n`) && ["Salma, Café Zitoun", "12 tables, orders on paper."].every((x) => t1.includes(x)) && !t1.includes(m.composeDefault), t1);
         }
         const mail = await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.getAttribute('href') ?? ''");
         if (mail) check(`/${l}: the e-mail link beside the form carries the same message`, decodeURIComponent(mail.split("&body=")[1] ?? "").includes("Salma") && decodeURIComponent(mail).includes("12 tables"));

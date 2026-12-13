@@ -33,7 +33,8 @@ const SUN = ["M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z", "M12 2v2", "M12 20v2", "M4.9 
 const MOON = ["M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"];
 
 // `showsNext` (the customer menu's single round button): the icon of the theme a tap switches to.
-export function ThemeToggle({ className = "", showsNext = false }: { className?: string; showsNext?: boolean }) {
+// `label` replaces the accessible name "Dark mode" (the landing: "Switch theme", as its approved mockup).
+export function ThemeToggle({ className = "", showsNext = false, label }: { className?: string; showsNext?: boolean; label?: string }) {
   const t = useTranslations("Landing");
   const [dark, setDark] = useState(false);
 
@@ -63,8 +64,8 @@ export function ThemeToggle({ className = "", showsNext = false }: { className?:
       type="button"
       role="switch"
       aria-checked={dark}
-      aria-label={t("themeToggle")}
-      title={t("themeToggle")}
+      aria-label={label ?? t("themeToggle")}
+      title={label ?? t("themeToggle")}
       onClick={toggle}
       className={`theme-switch ${className}`}
     >

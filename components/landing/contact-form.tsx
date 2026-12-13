@@ -6,8 +6,8 @@ import { ORG_NAME } from "@/lib/brand";
 import { isValidPhone, isWhatsappEnabled, mailtoHref, whatsappHref } from "@/lib/contact";
 import { composeContactMessage, CONTACT_LIMITS } from "@/lib/contact-message";
 
-// Landing contact form (owner decision A, Dec 11): three optional fields (name, café, message) fill a message that
-// opens in WhatsApp (or, when WhatsApp is off, in the e-mail app). Nothing is sent to our server or stored:
+// Landing contact form (owner decision A, Dec 11; two fields as the approved mockup, Dec 13): two optional fields
+// ("Your name and café", "Your message", the café example as the message placeholder) fill a message that opens in WhatsApp (or, when WhatsApp is off, in the e-mail app). Nothing is sent to our server or stored:
 // the form has no action and no method, and its button stays disabled until this script runs, so neither a click
 // nor Enter can submit it to the page (fields would end up in the URL). The phone number is read here (inlined
 // into this bundle) and the wa.me link is built on submit only, as in components/phone-reveal.tsx: neither is in
@@ -19,8 +19,7 @@ export function ContactForm({ email }: { email: string | null }) {
   const t = useTranslations("Landing");
   const id = useId();
   const [ready, setReady] = useState(false);
-  const [name, setName] = useState("");
-  const [cafe, setCafe] = useState("");
+  const [who, setWho] = useState("");
   const [message, setMessage] = useState("");
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- enables Send once the submit handler exists
@@ -30,7 +29,7 @@ export function ContactForm({ email }: { email: string | null }) {
   const mode = WHATSAPP_ON ? "whatsapp" : email ? "email" : null;
   if (!mode) return null;
 
-  const text = composeContactMessage(t, ORG_NAME, { name, cafe, message });
+  const text = composeContactMessage(t, ORG_NAME, { who, message });
   const mail = email ? mailtoHref(email, t("mailSubject"), text) : null;
 
   const send = (e: FormEvent<HTMLFormElement>) => {
@@ -43,19 +42,13 @@ export function ContactForm({ email }: { email: string | null }) {
     <>
       <form className="l-cform" onSubmit={send} noValidate aria-describedby={`${id}-note`}>
         <p className="l-cform-hint">{t("formOptional")}</p>
-        <div className="l-cform-row">
-          <div className="l-field">
-            <label htmlFor={`${id}-name`}>{t("formName")}</label>
-            <input id={`${id}-name`} name="name" type="text" autoComplete="name" maxLength={CONTACT_LIMITS.name} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-          <div className="l-field">
-            <label htmlFor={`${id}-cafe`}>{t("formCafe")}</label>
-            <input id={`${id}-cafe`} name="cafe" type="text" autoComplete="organization" maxLength={CONTACT_LIMITS.cafe} value={cafe} onChange={(e) => setCafe(e.target.value)} />
-          </div>
+        <div className="l-field">
+          <label htmlFor={`${id}-who`}>{t("formWho")}</label>
+          <input id={`${id}-who`} name="who" type="text" autoComplete="off" maxLength={CONTACT_LIMITS.who} value={who} onChange={(e) => setWho(e.target.value)} />
         </div>
         <div className="l-field">
           <label htmlFor={`${id}-message`}>{t("formMessage")}</label>
-          <textarea id={`${id}-message`} name="message" rows={4} maxLength={CONTACT_LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <textarea id={`${id}-message`} name="message" rows={4} maxLength={CONTACT_LIMITS.message} placeholder={t("formMessageExample")} value={message} onChange={(e) => setMessage(e.target.value)} />
         </div>
         <div className="l-cform-actions">
           <button type="submit" className={`l-btn ${mode === "whatsapp" ? "l-btn-wa" : "l-btn-primary"}`} disabled={!ready}>
