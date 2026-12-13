@@ -98,8 +98,13 @@ async function testHeaders(owner: Owner) {
 
   // The pages still work with the headers (served-HTML level; the browser part is checked separately).
   check("landing HTML still carries the inline theme script (kadence-theme)", html.includes("kadence-theme"));
-  check("landing HTML still has the language switch (buttons for fr and ar, en disabled)",
-    /<button[^>]*lang="fr"/.test(html) && /<button[^>]*lang="ar"/.test(html) && /<button[^>]*lang="en"[^>]*disabled/.test(html));
+  // The landing's language menu (Dec 12): one link per language with lang and hreflang, the current one marked
+  // aria-current="true" (attribute order not assumed; React writes hrefLang, HTML attribute names ignore case).
+  const langLinks = [...html.matchAll(/<a\s[^>]*>/g)].map((m) => m[0]);
+  const langLink = (l: string, current: boolean) => langLinks.some((t) => t.includes(`href="/${l}"`) && t.includes(`lang="${l}"`)
+    && t.toLowerCase().includes(`hreflang="${l}"`) && t.includes('aria-current="true"') === current);
+  check("landing HTML still has the language menu (links to /fr, /ar, /en with lang and hreflang; en aria-current)",
+    langLink("fr", false) && langLink("ar", false) && langLink("en", true));
   check("landing HTML still has the three demo sign-in forms", (html.match(/action="\/api\/demo-login"/g) ?? []).length === 3);
   const print = await req(`/en/kitchen/${owner.slug}/tables/print`, { headers: { cookie: owner.cookie } });
   const printHtml = await print.text();
