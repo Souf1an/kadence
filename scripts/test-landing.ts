@@ -304,7 +304,8 @@ async function landingChecks() {
       const fields = [...cform.matchAll(/<(input|textarea)\b[^>]*>/g)].map((f) => f[0]);
       const labelled = fields.every((f) => { const fid = /id="([^"]+)"/.exec(f)?.[1]; return !!fid && cform.includes(`for="${fid}"`); });
       check(`/${l}: contact form: "name and café" and message, each with a visible label; only the message is required`, fields.length === 2 && ["who", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && fields[0].indexOf("required") < 0 && /\brequired\b/.test(fields[1]) && fields[1].includes('aria-required="true"'));
-      check(`/${l}: contact form: the café example is the message placeholder, the other field has none`, !fields[0].includes("placeholder=") && decode(fields[1]).includes(`placeholder="${m.formMessageExample}"`));
+      check(`/${l}: contact form: each field has its example placeholder (name, café example)`, decode(fields[0]).includes(`placeholder="${m.formWhoExample}"`) && decode(fields[1]).includes(`placeholder="${m.formMessageExample}"`));
+      check(`/${l}: contact form: the line above the fields (WhatsApp icon) says nothing is sent until Send in WhatsApp`, decode(cform).includes(`>${m.formIntroWhatsapp}<`) && /class="l-cform-intro"[^>]*><svg/.test(cform) && /class="l-btn l-btn-wa"[^>]*>(<!-- -->)?<svg/.test(cform));
       check(`/${l}: contact form asks for no phone and no e-mail`, !/type="(tel|email)"/.test(cform));
       check(`/${l}: contact form labels in this language, with the "optional" line`, [m.formWho, m.formMessage, m.formOptional].every((x) => decode(cform).includes(`>${x}<`)));
     }

@@ -774,6 +774,8 @@
     "emailCopyLabel": "Copy the e-mail address",
     "emailCopiedLive": "E-mail address copied",
     "formOptional": "Your name is optional. Your message is needed.",
+    "formIntroWhatsapp": "These fields prepare a WhatsApp message. Nothing is sent until you press Send in WhatsApp.",
+    "formWhoExample": "Example: Salma, Café Zitoun",
     "formWho": "Your name and café",
     "formMessage": "Your message",
     "formMessageExample": "Example: a café in Agdal, 14 tables, orders taken on paper today.",

@@ -63,10 +63,10 @@ export function HeroTicket() {
     return () => window.clearInterval(id);
   }, [playing, visible, tickets.length]);
 
-  // Placed time: now minus the minutes in preparation (plus the 2 minutes the order waited as "new").
+  // Placed time: now minus the minutes in preparation (plus the 4 minutes of the mockup).
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the clock is only known in the browser
-    setPlaced(casablancaTime(new Date(Date.now() - (n + 2) * 60000)));
+    setPlaced(casablancaTime(new Date(Date.now() - (n + 4) * 60000)));
   }, [n, idx]);
 
   // The scene's CSS motion follows the same state (the global reduced-motion rule removes it altogether).
@@ -82,7 +82,7 @@ export function HeroTicket() {
 
   const ticket = tickets[idx];
   const drifting = n >= DRIFT;
-  const reached = Math.min(TICKS, Math.round((n / 15) * TICKS));
+  const reached = Math.min(TICKS, Math.round(n / 2)); // the mockup's scale: one tick per 2 minutes
 
   return (
     <>

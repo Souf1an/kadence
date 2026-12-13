@@ -55,10 +55,8 @@ export function LanguageMenu({ locale, label, path = "" }: { locale: (typeof rou
         aria-label={label}
         onClick={() => setOpen((o) => !o)}
       >
-        <span lang={locale} className="max-md:hidden">
-          {LOCALE_LABELS[locale]}
-        </span>
-        <span lang={locale} className="md:hidden" aria-hidden="true">
+        {/* The short code at every width, as the mockup (round 3): the bar has no room for the full name beside "Connexion équipe". The menu lists the full names. */}
+        <span lang={locale} aria-hidden="true">
           {SHORT[locale]}
         </span>
       </button>

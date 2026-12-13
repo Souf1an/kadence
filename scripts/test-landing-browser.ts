@@ -192,6 +192,7 @@ async function main() {
       await sleep(6500);
       check(`/${l}: reduced motion -> the ticket starts paused and does not change`, (await b.evalJs<string>(TICKET_LABEL)) === r0 && playLabel.length > 3);
       check(`/${l}: reduced motion -> no swing and no float at all`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).n === 0);
+      check(`/${l}: reduced motion -> the Copy swap is instant`, (await b.evalJs<string>("document.querySelector('.l-copy-t-done') ? getComputedStyle(document.querySelector('.l-copy-t-done')).transitionDuration : '0s'")) === "0s");
       check(`/${l}: reduced motion -> no smooth scrolling, no header beat`, (await b.evalJs<string>("getComputedStyle(document.documentElement).scrollBehavior")) === "auto" && (await b.evalJs<number>("document.querySelector('.l-beat').getAnimations().length")) === 0);
       if (l === "fr") {
         // Save-Data: everything starts paused (the ticket, the swing, the floats).
@@ -262,15 +263,17 @@ async function main() {
         const mail = await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.getAttribute('href') ?? ''");
         if (mail) check(`/${l}: the e-mail link beside the form carries the same message`, decodeURIComponent(mail.split("&body=")[1] ?? "").includes("Salma") && decodeURIComponent(mail).includes("12 tables"));
         // E-mail address as visible text with a Copy button: "Copied" for 2 s, announced in a polite live region.
-        const copyLabel = await b.evalJs<string>("document.querySelector('.l-email .l-copy')?.textContent?.trim() ?? ''");
+        const VIS = "[...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? ''";
+        const copyLabel = await b.evalJs<string>(`document.querySelector('.l-copy') ? ${VIS} : ''`);
+        const w0 = await b.evalJs<number>("document.querySelector('.l-copy').getBoundingClientRect().width");
         if (copyLabel) {
           check(`/${l}: the e-mail address is visible text, next to a Copy button`, (await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.textContent ?? ''")).includes("@") && copyLabel === m.emailCopy);
           await b.evalJs("document.querySelector('.l-email .l-copy').click(), true");
           await sleep(300);
-          const copied = await b.evalJs<{ label: string; live: string; role: string | null }>("({ label: document.querySelector('.l-email .l-copy').textContent.trim(), live: document.querySelector('.l-email [role=status]').textContent, role: document.querySelector('.l-email [role=status]').getAttribute('aria-live') })");
-          check(`/${l}: Copy shows "${m.emailCopied}" and announces it (polite live region)`, copied.label === m.emailCopied && copied.live === m.emailCopiedLive && copied.role === "polite", JSON.stringify(copied));
+          const copied = await b.evalJs<{ label: string; icon: string; w: number; live: string; role: string | null }>("({ label: [...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? '', icon: getComputedStyle(document.querySelector('.l-copy-i-done')).opacity, w: document.querySelector('.l-copy').getBoundingClientRect().width, live: document.querySelector('.l-email [role=status]').textContent, role: document.querySelector('.l-email [role=status]').getAttribute('aria-live') })");
+          check(`/${l}: Copy swaps to a check and "${m.emailCopied}" with no size change, and announces it (polite live region)`, copied.label === m.emailCopied && copied.icon === "1" && Math.abs(copied.w - w0) < 0.5 && copied.live === m.emailCopiedLive && copied.role === "polite", JSON.stringify(copied));
           await sleep(2000);
-          check(`/${l}: "${m.emailCopied}" goes back to "${m.emailCopy}" after 2 s`, (await b.evalJs<string>("document.querySelector('.l-email .l-copy').textContent.trim()")) === m.emailCopy);
+          check(`/${l}: "${m.emailCopied}" goes back to "${m.emailCopy}" after 2 s`, (await b.evalJs<string>(VIS)) === m.emailCopy && (await b.evalJs<number>("document.querySelector('.l-copy').getBoundingClientRect().width")) === w0);
         }
         check(`/${l}: sending makes no request to the site (images aside)`, newReqs.length === 0, newReqs.join("; "));
         check(`/${l}: the page did not navigate or put the fields in the URL`, (await b.evalJs<string>("location.pathname + location.search")) === `/${l}`);
@@ -291,6 +294,8 @@ async function main() {
           "[...document.querySelectorAll('.l-top a, .l-top button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.width < 44 || r.height < 44); }).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))",
         );
         check(`/${l} @${w}: header targets are at least 44 px`, small.length === 0, small.join("; "));
+        const wrapped = await b.evalJs<string[]>("[...document.querySelectorAll('.l-top a, .l-top button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 50; }).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().height))");
+        check(`/${l} @${w}: no header control wraps onto two lines`, wrapped.length === 0, wrapped.join("; "));
         const centre = await b.evalJs<{ dx: number; gridCols: string; beat: string }>("(() => { const r = document.querySelector('.l-h-mid .l-clock').getBoundingClientRect(); return { dx: Math.abs((r.left + r.right) / 2 - innerWidth / 2), gridCols: getComputedStyle(document.querySelector('.l-bar')).display, beat: getComputedStyle(document.querySelector('.l-beat')).display }; })()");
         check(`/${l} @${w}: Tempo header: the clock is centred in the bar on desktop, the beat shows only on desktop`, centre.gridCols === "grid" && (w < 768 || centre.dx <= 12) && (w >= 768 ? centre.beat !== "none" : centre.beat === "none"), JSON.stringify(centre));
         check(`/${l} @${w}: over the hero, data-scrolled="0"`, (await b.evalJs<string>("document.getElementById('landing').dataset.scrolled")) === "0");

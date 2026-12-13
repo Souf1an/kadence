@@ -10,9 +10,10 @@ const SIZES = {
 const GAP = 2.5;
 const TURN = "rotate(36 32 46)";
 
-export function BrandLogo({ size = 40, className = "" }: { size?: number; className?: string }) {
+// detail: the landing header draws the master at 32 px too (the approved mockup); elsewhere below 40 px the heavier drawing.
+export function BrandLogo({ size = 40, className = "", detail }: { size?: number; className?: string; detail?: "master" | "small" }) {
   const id = useId();
-  const s = SIZES[size < 40 ? "small" : "master"];
+  const s = SIZES[detail ?? (size < 40 ? "small" : "master")];
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" className={`shrink-0 ${className}`} aria-hidden="true" focusable="false" fill="none" strokeLinecap="round" strokeLinejoin="round">
       <defs>

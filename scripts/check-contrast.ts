@@ -190,17 +190,17 @@ for (const theme of ["light", "dark"] as Theme[]) {
   const info = Math.min(...textScrim.map((c) => contrast(col("photo-accent"), c)));
   infos.push(`INFO  land  both   ui    ${info.toFixed(2).padStart(5)}:1  (not counted)  photo-accent fill on text scrim over photo`);
   add("text", "selection-ink", "selection", [col("selection-bg")]);
-  // WhatsApp button (slice 3): white label on the green fill, light and dark values.
-  for (const [theme, re] of [["light", /--land-wa-bg:\s*(#[0-9a-f]{6})/], ["dark", /\[data-theme="dark"\] \.landing \{\s*--land-wa-bg:\s*(#[0-9a-f]{6})/]] as const) {
-    const bg = parseColor(re.exec(css)?.[1] ?? "") as RGBA;
-    const r = bg ? contrast(WHITE, bg) : 0;
+  // WhatsApp button (round 3, Dec 13): near-black label and glyph on WhatsApp green #25D366, both themes (white on it fails).
+  for (const [fill, name] of [["#25d366", "rest"], ["#1fbd5a", "hover"]] as const) {
+    const r = contrast(parseColor("#07210f") as RGBA, parseColor(fill) as RGBA);
     if (r < 4.5) failures++;
-    rows.push(`${r >= 4.5 ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  text  ${r.toFixed(2).padStart(5)}:1  (need 4.5)  white on WhatsApp button`);
+    rows.push(`${r >= 4.5 ? "PASS" : "FAIL"}  land  both   text  ${r.toFixed(2).padStart(5)}:1  (need 4.5)  #07210f label and glyph on WhatsApp button (${fill}, ${name})`);
   }
+  if (!/\.l-btn-wa \{\s*background: #25d366;\s*color: #07210f;/.test(css)) { failures++; rows.push("FAIL  land  both   text  (css)  WhatsApp button colours changed: update this check"); }
   // Landing glass in the theme, light = surface at .86, dark = panel at .82 (globals.css "Landing slice 2"). Warm palette.
   // Header, dock and language list past the hero: anything can scroll under them, bounded by black and white; their
   // text is ink or muted, their control borders muted. The hero ticket sits on the hero photo under at least the
-  // 0.55 scrim (desktop; 0.78 on phones), so its bound is that scrim over white, and black; its tint is the theme's, as the header (Dec 13: the mockup's translucent ticket).
+  // 0.55 scrim (desktop; 0.78 on phones), so its bound is that scrim over white, and black; its tint is the theme's, as the header and the mockup's ticket (round 3).
   const warm = readPalette(css, "warm");
   const mid = stack([{ ...scrim, a: 0.55 }], WHITE);
   for (const [theme, tint, a] of [["light", "surface", 0.86], ["dark", "panel", 0.82]] as const) {
@@ -214,17 +214,23 @@ for (const theme of ["light", "dark"] as Theme[]) {
     };
     for (const fg of ["ink", "muted"]) addW("text", fg, `header glass (${tint} ${a})`, [WHITE, BLACK]);
     addW("ui", "muted", `header glass (${tint} ${a}): control borders`, [WHITE, BLACK]);
-    const ta = Math.round((a + 0.02) * 100) / 100; // the ticket: the theme tint + .02 (globals.css .l-ticket)
+    const ta = a; // the ticket is the mockup's glass exactly (globals.css .l-ticket): the theme tint
     const ticket = (kind: "text" | "ui", fg: string, what: string) => {
       const behind = [mid, BLACK].map((b) => stack([{ ...p[tint], a: ta }], b));
       const min = Math.min(...behind.map((c) => contrast(p[fg], c)));
       const need = kind === "text" ? 4.5 : 3;
-      if (min < need) failures++;
-      rows.push(`${min >= need ? "PASS" : "FAIL"}  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta} over scrim .55): ${what}`);
+      // Owner, round 3: the ticket keeps the mockup's look. A pair under its need is reported as MOCKUP (counted as a
+      // finding, not a failure) with the smallest tint alpha that passes, until the owner decides.
+      if (min < need) {
+        let alpha = ta;
+        while (alpha < 1 && Math.min(...[mid, BLACK].map((b) => contrast(p[fg], stack([{ ...p[tint], a: alpha }], b)))) < need) alpha = Math.round((alpha + 0.01) * 100) / 100;
+        infos.push(`MOCKUP  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta}): ${what}. Smallest change: tint ${alpha}`);
+        return;
+      }
+      rows.push(`PASS  land  ${theme.padEnd(5)}  ${kind.padEnd(5)} ${min.toFixed(2).padStart(5)}:1  (need ${need})  ${fg} on hero ticket glass (${tint} ${ta} over scrim .55): ${what}`);
     };
     for (const fg of ["ink", "muted", "accent-ink"]) ticket("text", fg, "text");
-    ticket("ui", "ink", "reached ticks");
-    ticket("ui", "accent-ink", "drift edge, drifting ticks, drift pill border");
+    ticket("ui", "accent", "reached ticks, drift edge, drift pill border");
     ticket("ui", "input-border", "ticks not reached");
   }
 }

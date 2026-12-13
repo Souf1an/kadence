@@ -27,7 +27,7 @@ import { DemoNotice } from "@/components/demo-notice";
 import { PhoneReveal } from "@/components/phone-reveal";
 import { InlineScript } from "@/components/inline-script";
 import { LandingGlass } from "@/components/landing-glass";
-import { readex } from "@/components/landing-fonts";
+import { plexMono, readex } from "@/components/landing-fonts";
 import { LANDING_GLASS_SCRIPT } from "@/lib/landing-glass";
 
 // Public landing page: Kadence, a product by JC PROD, free during the beta (rebuild Dec 11 from the approved
@@ -150,7 +150,7 @@ export default async function LandingPage({ params }: { params: Params }) {
     // client-side navigation. suppressHydrationWarning: the script changes data-glass before React hydrates.
     <div
       id="landing"
-      className={`landing ${readex.variable} relative min-h-dvh text-ink`}
+      className={`landing ${readex.variable} ${plexMono.variable} relative min-h-dvh text-ink`}
       data-ui="warm"
       data-glass="off"
       data-scrolled="0"
@@ -176,7 +176,7 @@ export default async function LandingPage({ params }: { params: Params }) {
         <div className="l-wrap l-bar l-glass">
           <div className="l-h-left">
             <a className="l-brand" href="#main">
-              <BrandLogo size={32} />
+              <BrandLogo size={32} detail="master" />
               <span className="l-brand-word" dir="ltr">
                 Kadence
               </span>

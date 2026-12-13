@@ -3884,6 +3884,7 @@
 }
 .landing .l-staff {
   padding: 0 14px 0 12px;
+  white-space: nowrap;
 }
 .landing .l-staff:hover,
 .landing .l-lang-trigger:hover {
@@ -4323,15 +4324,12 @@ html:has(.landing) {
   height: auto;
   overflow: visible;
 }
-/* The pause/play button sits under the ticket, at its start edge: over the photo, clear of the devices. */
+/* The ticket's slot: the mockup's .ticket-slot (the pause/play pill is its own element since round 2). */
 .landing .l-ticket-slot {
   position: absolute;
   inset-inline-start: 12%;
   top: 6%;
   z-index: 2;
-  display: grid;
-  justify-items: start;
-  gap: 10px;
   width: min(300px, 52%);
 }
 @media (max-width: 767px) {
@@ -4361,14 +4359,13 @@ html:has(.landing) {
 
 /* The live ticket: the kitchen board's anatomy (table, placed time, time pill, tick scale, state). */
 .landing .l-ticket {
-  /* Liquid glass as the approved mockup (Dec 13): the theme's tint (+.02: the unreached ticks need 3:1 over the
-     lightest photo), translucent and blurred; scripts/check-contrast.ts measures it. */
-  --lnd-ga: calc(var(--lnd-tint-a) + 0.02);
+  /* The mockup's ticket exactly (Dec 13, round 3): the theme glass tint (.86 light / .82 dark), blur 26 px, and its
+     own shadow (it replaces the glass rim shadow). scripts/check-contrast.ts reports the one pair under 3:1. */
   width: 100%;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
   padding: 18px 18px 16px;
   border-radius: 20px;
   color: var(--ink);
-  line-height: 1.4;
 }
 .landing .l-ticket.is-fresh {
   animation: l-ticket-in 320ms ease-out;
@@ -4380,7 +4377,7 @@ html:has(.landing) {
   }
 }
 .landing .l-ticket.is-drift {
-  border-inline-start: 6px solid var(--accent-ink);
+  border-inline-start: 6px solid var(--accent);
 }
 .landing .l-t-top {
   display: flex;
@@ -4417,7 +4414,7 @@ html:has(.landing) {
   color: var(--ink);
 }
 .landing .l-pill.is-drift {
-  border: 1.5px solid var(--accent-ink);
+  border: 1.5px solid var(--accent);
   background: var(--surface);
   color: var(--accent-ink);
 }
@@ -4434,13 +4431,10 @@ html:has(.landing) {
   border-radius: 2px;
   background: var(--input-border);
 }
-/* As the kitchen board: reached ticks in ink, accent ink once drifting. */
+/* As the mockup: reached ticks are the accent (rose / burgundy), taller; unreached small and dim. */
 .landing .l-ticks i.hit {
   height: 18px;
-  background: var(--ink);
-}
-.landing .is-drift .l-ticks i.hit {
-  background: var(--accent-ink);
+  background: var(--accent);
 }
 [dir="rtl"] .landing .l-ticks {
   transform: scaleX(-1);
@@ -5021,9 +5015,28 @@ html:has(.landing) {
   gap: 12px;
   margin-top: 28px;
 }
+/* The WhatsApp button (Dec 13, round 3): WhatsApp green #25D366 with a near-black label and glyph (white on that
+   green fails; the dark ink is 8.6:1), in both themes. */
 .landing .l-btn-wa {
-  background: var(--land-wa-bg);
-  color: #ffffff;
+  background: #25d366;
+  color: #07210f;
+}
+.landing .l-btn-wa:hover {
+  background: #1fbd5a;
+}
+.landing .l-cform-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.landing .l-cform-intro svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ink);
 }
 .landing .l-email {
   display: flex;
@@ -5061,6 +5074,34 @@ html:has(.landing) {
 }
 .landing .l-copy:hover {
   background: rgb(127 127 127 / 0.14);
+}
+/* Copy -> Copied: icon swaps to a check and the label changes, cross-faded (150 ms, opacity only). Both states sit in
+   one grid cell, so the width is the wider of the two and nothing shifts. Instant under reduced motion (the global
+   rule removes transitions). */
+.landing .l-copy {
+  gap: 8px;
+}
+.landing .l-copy-ico,
+.landing .l-copy-txt {
+  display: inline-grid;
+}
+.landing .l-copy-ico > svg,
+.landing .l-copy-txt > span {
+  grid-area: 1 / 1;
+  transition: opacity 150ms ease;
+}
+.landing .l-copy-txt > span {
+  text-align: center;
+}
+.landing .l-copy-i-done,
+.landing .l-copy-t-done,
+.landing .l-copy[data-copied="1"] .l-copy-i-copy,
+.landing .l-copy[data-copied="1"] .l-copy-t-copy {
+  opacity: 0;
+}
+.landing .l-copy[data-copied="1"] .l-copy-i-done,
+.landing .l-copy[data-copied="1"] .l-copy-t-done {
+  opacity: 1;
 }
 .landing .l-field-error {
   margin: 0;
