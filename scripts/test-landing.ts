@@ -303,7 +303,7 @@ async function landingChecks() {
       check(`/${l}: contact form Send is a submit button, disabled in the server HTML`, /<button type="submit"[^>]*disabled=""/.test(cform));
       const fields = [...cform.matchAll(/<(input|textarea)\b[^>]*>/g)].map((f) => f[0]);
       const labelled = fields.every((f) => { const fid = /id="([^"]+)"/.exec(f)?.[1]; return !!fid && cform.includes(`for="${fid}"`); });
-      check(`/${l}: contact form: "name and café" and message, each with a visible label, none required`, fields.length === 2 && ["who", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && !fields.some((f) => /\brequired\b/.test(f)));
+      check(`/${l}: contact form: "name and café" and message, each with a visible label; only the message is required`, fields.length === 2 && ["who", "message"].every((n, i) => fields[i].includes(`name="${n}"`)) && labelled && fields[0].indexOf("required") < 0 && /\brequired\b/.test(fields[1]) && fields[1].includes('aria-required="true"'));
       check(`/${l}: contact form: the café example is the message placeholder, the other field has none`, !fields[0].includes("placeholder=") && decode(fields[1]).includes(`placeholder="${m.formMessageExample}"`));
       check(`/${l}: contact form asks for no phone and no e-mail`, !/type="(tel|email)"/.test(cform));
       check(`/${l}: contact form labels in this language, with the "optional" line`, [m.formWho, m.formMessage, m.formOptional].every((x) => decode(cform).includes(`>${x}<`)));
@@ -329,7 +329,7 @@ async function landingChecks() {
     check(`/${l}: three role screenshots, each in light and dark with its alt text`, roleCopy.every((r) => (decode(noHero).match(new RegExp(`alt="${r.alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "g")) ?? []).length === 2) && (noHero.match(/class="l-only-light"/g) ?? []).length === 3 && (noHero.match(/class="l-only-dark"/g) ?? []).length === 3);
     check(`/${l}: role screenshots for this locale (${l === "ar" ? "Arabic" : "English"} captures), lazy`, [...html.matchAll(/<img[^>]*class="l-only-(?:light|dark)"[^>]*>/g)].every((x) => /loading="lazy"/.test(x[0]) && (l === "ar" ? /-ar__/.test(x[0]) : !/-ar__/.test(x[0]))));
 
-    // ---- Header (Pill) and hero (landing slice 2, Dec 11) ----
+    // ---- Header (Tempo since Dec 13) and hero (landing slice 2, Dec 11) ----
     const header = /<header[\s\S]*?<\/header>/.exec(html)?.[0] ?? "";
     check(`/${l}: header: staff sign-in links to /${l}/sign-in with its full label`, new RegExp(`<a class="l-staff" href="/${l}/sign-in">[\\s\\S]*?>${m.staffSignIn}<`).test(decode(header)));
     const langLinks = [...header.matchAll(/<a href="\/(fr|ar|en)" lang="(fr|ar|en)" hrefLang="(fr|ar|en)"/g)].map((x) => x[1] + x[2] + x[3]);
@@ -340,7 +340,8 @@ async function landingChecks() {
     const hero = /<section id="hero"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
     check(`/${l}: hero: the h1 is the new headline, with the lead`, decode(hero).includes(`>${m.heroTitle}</h1>`) && decode(hero).includes(`>${m.heroLead}<`));
     check(`/${l}: hero photo is the high-priority image, decorative`, /<img[^>]*alt=""[^>]*fetchPriority="high"|<img[^>]*fetchPriority="high"[^>]*alt=""/i.test(hero));
-    check(`/${l}: hero: one ticket (role img, named) with its pause button`, (hero.match(/class="l-ticket /g) ?? []).length === 1 && /class="l-ticket[^"]*" role="img" aria-label="[^"]{10,}"/.test(hero) && (decode(hero).includes(`aria-label="${m.heroTicket.pause}"`) || decode(hero).includes(`aria-label="${m.heroTicket.play}"`)));
+    check(`/${l}: hero: one ticket (role img, named) with its labelled pause/play pill (aria-pressed)`, (hero.match(/class="l-ticket /g) ?? []).length === 1 && /class="l-ticket[^"]*" role="img" aria-label="[^"]{10,}"/.test(hero) && /<button type="button" class="l-pause l-glass l-glass-photo" aria-pressed="(true|false)">/.test(hero) && (decode(hero).includes(`${m.heroTicket.pause}</button>`) || decode(hero).includes(`${m.heroTicket.play}</button>`)));
+    check(`/${l}: header is Tempo: brand, the Casablanca clock in the centre (with its beat), then the actions`, /class="l-h-left"[\s\S]*class="l-h-mid"[\s\S]*class="l-beat"[\s\S]*class="l-clock"[\s\S]*class="l-h-right"/.test(header) && !/l-grow/.test(header) && (header.match(/<time\b/g) ?? []).length === 1);
     // Floating devices restored (owner, Dec 13, as the mockup): a tablet (kitchen board) and a phone (customer menu),
     // decorative, each with its light and dark screenshot in this language; still in the server HTML (no data-motion).
     const devices = [...hero.matchAll(/<div class="l-device (l-device-tablet|l-device-phone)[^"]*" aria-hidden="true">([\s\S]*?)<\/div>/g)];

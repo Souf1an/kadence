@@ -5,8 +5,8 @@
 //   npx tsx scripts/with-server.ts scripts/test-landing-browser.ts
 //
 // Checks, in fr, ar and en:
-//   - glass: data-glass follows the rule (lib/landing-glass.ts) as the browser reports it; under emulated
-//     prefers-reduced-motion it is "off" (solid);
+//   - glass: data-glass follows the rule (lib/landing-glass.ts) as the browser reports it; "off" (solid) only under
+//     emulated prefers-reduced-transparency (reduced motion alone keeps it);
 //   - the hero has ONE heartbeat: the ticket advances on its own; nothing in the hero animates forever (the
 //     metronome is still); under reduced motion the ticket starts paused (Play button) and does not change, and
 //     Play starts it;
@@ -86,7 +86,8 @@ async function browser() {
     await sleep(900);
   };
   const viewport = (width: number, height: number) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
-  const media = (reduce: boolean) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
+  const media = (reduce: boolean, transparency = false) =>
+    send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }, { name: "prefers-reduced-transparency", value: transparency ? "reduce" : "no-preference" }] });
   const key = async (k: "Enter" | "Escape") => {
     const code = k === "Enter" ? 13 : 27;
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: code, ...(k === "Enter" ? { text: "\r" } : {}) });
@@ -120,12 +121,13 @@ async function browser() {
 }
 
 const TICKET_LABEL = "document.querySelector('#hero .l-ticket')?.getAttribute('aria-label') ?? ''";
-const PAUSE_LABEL = "document.querySelector('#hero .l-pause')?.getAttribute('aria-label') ?? ''";
+const PAUSE_LABEL = "document.querySelector('#hero .l-pause')?.textContent?.trim() ?? ''";
+const PAUSE_PRESSED = "document.querySelector('#hero .l-pause')?.getAttribute('aria-pressed') ?? ''";
 const GLASS = "document.getElementById('landing').dataset.glass";
-// What the rule says for this browser (same inputs as lib/landing-glass.ts glassAllowed + looksLowEnd).
-const EXPECTED_GLASS = `(() => { const n = navigator, c = n.connection; const m = (q) => matchMedia(q).matches;
+// What the rule says for this browser (same inputs as lib/landing-glass.ts glassAllowed: reduced transparency, blur support).
+const EXPECTED_GLASS = `(() => { const m = (q) => matchMedia(q).matches;
   const b = CSS.supports("backdrop-filter","blur(1px)") || CSS.supports("-webkit-backdrop-filter","blur(1px)");
-  const off = m("(prefers-reduced-transparency: reduce)") || m("(prefers-reduced-motion: reduce)") || !b || n.deviceMemory <= 2 || n.hardwareConcurrency <= 4 || (c && c.saveData === true);
+  const off = m("(prefers-reduced-transparency: reduce)") || !b;
   return off ? "off" : "on"; })()`;
 // The hero's endless motion (owner, Dec 13): the metronome swing and the three floats, transform only, all under
 // the one pause/play. Returns the play states and every animated property.
@@ -150,8 +152,10 @@ async function main() {
       const on = await b.evalJs<Endless>(ENDLESS_IN_HERO);
       check(`/${l}: the metronome swings and the tablet, phone and ticket float, running, transform only`, on.n === 4 && on.names === "l-float,l-float,l-float,l-swing" && on.states === "running" && on.props === "transform", JSON.stringify(on));
       // Pause stops all of it.
+      check(`/${l}: the pause pill is a labelled button ("${(await b.evalJs<string>(PAUSE_LABEL))}"), aria-pressed=false while playing, 44 px, bottom-right of the hero`, (await b.evalJs<string>(PAUSE_LABEL)).length > 4 && (await b.evalJs<string>(PAUSE_PRESSED)) === "false" && (await b.evalJs<boolean>("(() => { const r = document.querySelector('#hero .l-pause').getBoundingClientRect(); const h = document.getElementById('hero').getBoundingClientRect(); return r.height >= 44 && r.bottom <= h.bottom && (document.dir === 'rtl' ? r.left < h.left + h.width / 2 : r.right > h.left + h.width / 2) && r.top > h.top + h.height / 2; })()")));
       await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
       await sleep(300);
+      check(`/${l}: paused: aria-pressed=true and the label says Play`, (await b.evalJs<string>(PAUSE_PRESSED)) === "true");
       const p0 = await b.evalJs<string>(TICKET_LABEL);
       check(`/${l}: Pause pauses the swing and the floats too`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).states === "paused", JSON.stringify(await b.evalJs<Endless>(ENDLESS_IN_HERO)));
       await sleep(6500);
@@ -159,16 +163,36 @@ async function main() {
       await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
       await sleep(300);
       check(`/${l}: Play runs the swing and the floats again`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).states === "running");
+      // The header's beat follows the same pause/play.
+      const BEAT = "document.querySelector('.l-beat').getAnimations().map((a) => a.playState).join()";
+      check(`/${l}: the header beat runs while playing`, (await b.evalJs<string>(BEAT)) === "running");
+      // Smooth in-page scrolling (CSS only) with the anchored section clear of the sticky header.
+      const SM = await b.evalJs<{ sb: string; mt: number; barBottom: number }>("({ sb: getComputedStyle(document.documentElement).scrollBehavior, mt: parseFloat(getComputedStyle(document.getElementById('contact')).scrollMarginTop), barBottom: document.querySelector('.l-bar').getBoundingClientRect().bottom })");
+      check(`/${l}: smooth scrolling is on and #contact keeps a scroll margin below the header`, SM.sb === "smooth" && SM.mt >= SM.barBottom + 8, JSON.stringify(SM));
+      await b.evalJs("document.querySelector('.l-hero .l-actions a[href=\"#contact\"]').click(), true");
+      await sleep(60);
+      const y1 = await b.evalJs<number>("scrollY");
+      await sleep(1800);
+      const y2 = await b.evalJs<number>("scrollY");
+      const top = await b.evalJs<number>("document.getElementById('contact').getBoundingClientRect().top");
+      check(`/${l}: the in-page link scrolls gradually and stops below the header`, y2 > 500 && y1 < y2 - 100 && top >= SM.barBottom && top <= SM.mt + 4, `y1=${y1} y2=${y2} top=${top}`);
+      await b.evalJs("window.scrollTo({ top: 0, behavior: 'instant' }), true");
 
-      // ---- Reduced motion: solid glass, ticket paused, Play starts it ----
+      // ---- Reduced transparency: solid. Reduced motion alone keeps the glass (owner, Dec 13). ----
+      await b.media(false, true);
+      await b.go(`/${l}`);
+      check(`/${l}: reduced transparency -> glass off (solid), no backdrop blur on the ticket`, (await b.evalJs<string>(GLASS)) === "off" && (await b.evalJs<string>("getComputedStyle(document.querySelector('#hero .l-ticket')).backdropFilter")) === "none");
+
+      // ---- Reduced motion: glass stays, ticket paused, Play starts it ----
       await b.media(true);
       await b.go(`/${l}`);
-      check(`/${l}: reduced motion -> glass off (solid)`, (await b.evalJs<string>(GLASS)) === "off");
+      check(`/${l}: reduced motion alone -> glass stays on, with a blurred ticket`, (await b.evalJs<string>(GLASS)) === "on" && (await b.evalJs<string>("getComputedStyle(document.querySelector('#hero .l-ticket')).backdropFilter")) !== "none");
       const r0 = await b.evalJs<string>(TICKET_LABEL);
       const playLabel = await b.evalJs<string>(PAUSE_LABEL);
       await sleep(6500);
       check(`/${l}: reduced motion -> the ticket starts paused and does not change`, (await b.evalJs<string>(TICKET_LABEL)) === r0 && playLabel.length > 3);
       check(`/${l}: reduced motion -> no swing and no float at all`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).n === 0);
+      check(`/${l}: reduced motion -> no smooth scrolling, no header beat`, (await b.evalJs<string>("getComputedStyle(document.documentElement).scrollBehavior")) === "auto" && (await b.evalJs<number>("document.querySelector('.l-beat').getAnimations().length")) === 0);
       if (l === "fr") {
         // Save-Data: everything starts paused (the ticket, the swing, the floats).
         await b.media(false);
@@ -201,7 +225,7 @@ async function main() {
       // ---- Contact form: fills a message, opens WhatsApp (or the e-mail app); nothing is sent to the server ----
       await b.evalJs(`window.__opened = []; window.open = (u) => { window.__opened.push(String(u)); return null; }; true`);
       const formState = await b.evalJs<{ has: boolean; enabled: boolean; wa: boolean }>(
-        "(() => { const f = document.querySelector('.l-cform'); const btn = f?.querySelector('button[type=submit]'); return { has: !!f, enabled: !!btn && !btn.disabled, wa: !!btn?.classList.contains('l-btn-wa') }; })()",
+        "(() => { const f = document.querySelector('.l-cform'); const btn = f?.querySelector('button[type=submit]'); return { has: !!f, enabled: !!btn && !btn.disabled, wa: !!btn && /wa\\.me|WhatsApp|واتساب/.test(btn.textContent ?? '') }; })()",
       );
       if (formState.has) {
         const m = MSG(l);
@@ -209,13 +233,18 @@ async function main() {
         check(`/${l}: contact form: Send is enabled once the page script runs`, formState.enabled);
         const before = await b.evalJs<number>("performance.getEntriesByType('resource').length");
         const NEW_REQ = (from: number) => `performance.getEntriesByType('resource').slice(${from}).map((e) => e.initiatorType + ' ' + new URL(e.name).pathname)`;
-        // Empty fields -> the default message.
+        // Empty message -> an inline error (role alert, aria-invalid, focus in the field); WhatsApp does not open.
         await b.evalJs("document.querySelector('.l-cform button[type=submit]').click(), true");
         await sleep(200);
+        const emptyState = await b.evalJs<{ opened: number; alert: string; invalid: string | null; focus: boolean }>(
+          "({ opened: window.__opened.length, alert: document.querySelector('.l-cform [role=alert]')?.textContent ?? '', invalid: document.querySelector('.l-cform [name=message]').getAttribute('aria-invalid'), focus: document.activeElement === document.querySelector('.l-cform [name=message]') })",
+        );
+        check(`/${l}: empty message -> inline error in this language, field invalid and focused, nothing opened`, emptyState.opened === 0 && emptyState.alert === m.formMessageRequired && emptyState.invalid === "true" && emptyState.focus, JSON.stringify(emptyState));
         const SET = `((el, v) => { const p = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(p, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); })`;
         await b.evalJs(`(() => { const f = document.querySelector('.l-cform'); const set = ${SET}; set(f.querySelector('[name=who]'), 'Salma, Café Zitoun'); set(f.querySelector('[name=message]'), '12 tables, orders on paper.'); return true; })()`);
         await sleep(200);
-        // Enter in a field submits it too (keyboard).
+        check(`/${l}: the inline error goes away once a message is typed`, (await b.evalJs<number>("document.querySelectorAll('.l-cform [role=alert]').length")) === 0);
+        // Enter in a field submits it (keyboard).
         await b.evalJs("document.querySelector('.l-cform [name=who]').focus(), true");
         await b.key("Enter");
         // Images may load meanwhile (focusing a field scrolls lazy photos into view); anything else would be a request
@@ -225,14 +254,24 @@ async function main() {
         if (formState.wa) {
           // Only the decoded message is compared or reported, never the URL (it holds the phone number).
           const opened = await b.evalJs<string[]>("window.__opened");
-          const ok = opened.length === 2 && opened.every((u) => /^https:\/\/wa\.me\/\d+\?text=/.test(u));
-          check(`/${l}: contact form opens wa.me twice (click, then Enter)`, ok, `${opened.length} opened`);
-          const [t0, t1] = opened.map(textOf);
-          check(`/${l}: empty fields -> "${hello}" + the default message`, t0 === `${hello}\n\n${m.composeDefault}`, t0);
+          const ok = opened.length === 1 && opened.every((u) => /^https:\/\/wa\.me\/\d+\?text=/.test(u));
+          check(`/${l}: contact form opens wa.me once the message is written (Enter in the name field)`, ok, `${opened.length} opened`);
+          const [t1] = opened.map(textOf);
           check(`/${l}: filled fields -> greeting, name and café, message, in this language`, (t1 ?? "").startsWith(`${hello}\n\n`) && ["Salma, Café Zitoun", "12 tables, orders on paper."].every((x) => t1.includes(x)) && !t1.includes(m.composeDefault), t1);
         }
         const mail = await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.getAttribute('href') ?? ''");
         if (mail) check(`/${l}: the e-mail link beside the form carries the same message`, decodeURIComponent(mail.split("&body=")[1] ?? "").includes("Salma") && decodeURIComponent(mail).includes("12 tables"));
+        // E-mail address as visible text with a Copy button: "Copied" for 2 s, announced in a polite live region.
+        const copyLabel = await b.evalJs<string>("document.querySelector('.l-email .l-copy')?.textContent?.trim() ?? ''");
+        if (copyLabel) {
+          check(`/${l}: the e-mail address is visible text, next to a Copy button`, (await b.evalJs<string>("document.querySelector('.l-email a[href^=\"mailto:\"]')?.textContent ?? ''")).includes("@") && copyLabel === m.emailCopy);
+          await b.evalJs("document.querySelector('.l-email .l-copy').click(), true");
+          await sleep(300);
+          const copied = await b.evalJs<{ label: string; live: string; role: string | null }>("({ label: document.querySelector('.l-email .l-copy').textContent.trim(), live: document.querySelector('.l-email [role=status]').textContent, role: document.querySelector('.l-email [role=status]').getAttribute('aria-live') })");
+          check(`/${l}: Copy shows "${m.emailCopied}" and announces it (polite live region)`, copied.label === m.emailCopied && copied.live === m.emailCopiedLive && copied.role === "polite", JSON.stringify(copied));
+          await sleep(2000);
+          check(`/${l}: "${m.emailCopied}" goes back to "${m.emailCopy}" after 2 s`, (await b.evalJs<string>("document.querySelector('.l-email .l-copy').textContent.trim()")) === m.emailCopy);
+        }
         check(`/${l}: sending makes no request to the site (images aside)`, newReqs.length === 0, newReqs.join("; "));
         check(`/${l}: the page did not navigate or put the fields in the URL`, (await b.evalJs<string>("location.pathname + location.search")) === `/${l}`);
       } else {
@@ -252,14 +291,16 @@ async function main() {
           "[...document.querySelectorAll('.l-top a, .l-top button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.width < 44 || r.height < 44); }).map((e) => e.className + ' ' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height))",
         );
         check(`/${l} @${w}: header targets are at least 44 px`, small.length === 0, small.join("; "));
+        const centre = await b.evalJs<{ dx: number; gridCols: string; beat: string }>("(() => { const r = document.querySelector('.l-h-mid .l-clock').getBoundingClientRect(); return { dx: Math.abs((r.left + r.right) / 2 - innerWidth / 2), gridCols: getComputedStyle(document.querySelector('.l-bar')).display, beat: getComputedStyle(document.querySelector('.l-beat')).display }; })()");
+        check(`/${l} @${w}: Tempo header: the clock is centred in the bar on desktop, the beat shows only on desktop`, centre.gridCols === "grid" && (w < 768 || centre.dx <= 12) && (w >= 768 ? centre.beat !== "none" : centre.beat === "none"), JSON.stringify(centre));
         check(`/${l} @${w}: over the hero, data-scrolled="0"`, (await b.evalJs<string>("document.getElementById('landing').dataset.scrolled")) === "0");
-        await b.evalJs("window.scrollTo(0, document.getElementById('hero').offsetHeight + 200), true");
+        await b.evalJs("window.scrollTo({ top: document.getElementById('hero').offsetHeight + 200, behavior: 'instant' }), true");
         await sleep(400);
         check(`/${l} @${w}: past the hero, data-scrolled="1"`, (await b.evalJs<string>("document.getElementById('landing').dataset.scrolled")) === "1");
         const dockShown = await b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-dock')).display !== 'none'");
         check(`/${l} @${w}: phone dock ${w < 768 ? "shown" : "hidden"} past the hero`, dockShown === w < 768);
         if (w < 768) {
-          await b.evalJs("document.getElementById('demo').scrollIntoView({ block: 'center' }), true");
+          await b.evalJs("document.getElementById('demo').scrollIntoView({ block: 'center', behavior: 'instant' }), true");
           await sleep(400);
           check(`/${l} @${w}: phone dock hidden while #demo is on screen`, !(await b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-dock')).display !== 'none'")));
         }

@@ -74,12 +74,18 @@ export function HeroTicket() {
     const scene = slot.current?.closest(".l-scene");
     if (scene) scene.setAttribute("data-motion", playing && visible ? "on" : "off");
   }, [playing, visible]);
+  // The header's beat (Tempo header) follows the visitor's choice only: it keeps beating past the hero.
+  useEffect(() => {
+    const root = slot.current?.closest(".landing");
+    if (root) root.setAttribute("data-motion-user", playing ? "on" : "off");
+  }, [playing]);
 
   const ticket = tickets[idx];
   const drifting = n >= DRIFT;
   const reached = Math.min(TICKS, Math.round((n / 15) * TICKS));
 
   return (
+    <>
     <div className="l-ticket-slot" ref={slot}>
       <div className="l-float l-float-ticket">
       <div
@@ -116,17 +122,13 @@ export function HeroTicket() {
         </ul>
       </div>
       </div>
-      <button
-        type="button"
-        className="l-pause"
-        aria-label={playing ? t("pause") : t("play")}
-        title={playing ? t("pause") : t("play")}
-        onClick={() => setPlaying((p) => !p)}
-      >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    </div>
+      <button type="button" className="l-pause l-glass l-glass-photo" aria-pressed={!playing} onClick={() => setPlaying((p) => !p)}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
           {playing ? <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /> : <path d="M8 5l11 7-11 7z" />}
         </svg>
+        {playing ? t("pause") : t("play")}
       </button>
-    </div>
+    </>
   );
 }

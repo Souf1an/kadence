@@ -368,7 +368,7 @@ async function browser() {
     if (full) {
       const docH = await evalJs<number>("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)");
       height = Math.min(MAX_H, Math.max(v.height, docH)); truncated = docH > MAX_H;
-      await evalJs("window.scrollTo(0, 0)");
+      await evalJs("window.scrollTo({ top: 0, behavior: 'instant' })");
       await setViewport(v, height); await sleep(500);
     }
     await evalJs("document.querySelectorAll('[data-uisnap]').forEach((e) => e.removeAttribute('data-uisnap'))");

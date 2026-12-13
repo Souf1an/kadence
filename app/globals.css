@@ -3762,12 +3762,61 @@
   --lnd-mark: var(--land-photo-ink);
 }
 .landing .l-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 8px;
+  column-gap: 16px;
   min-height: 60px;
   padding-inline: 10px;
   border-radius: 999px;
+}
+@media (min-width: 1024px) {
+  .landing .l-top .l-bar {
+    width: min(1340px, 100% - 48px);
+  }
+}
+/* Tempo (the approved mockup's header): the Casablanca clock is the centre, big, with a beat once a second. */
+.landing .l-h-right {
+  justify-content: flex-end;
+}
+.landing .l-h-mid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.landing .l-h-mid .l-clock {
+  gap: 10px;
+  font-size: 15px;
+}
+.landing .l-h-mid .l-clock time {
+  color: var(--lnd-fg);
+  font-size: 20px;
+  font-weight: 500;
+}
+.landing .l-beat {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--lnd-mark-dot, var(--accent));
+  /* Transform and opacity only; runs only while the hero's pause/play says so (data-motion-user on the wrapper). */
+  animation: l-beat 1s ease-out infinite paused;
+}
+.landing[data-scrolled="0"] .l-beat {
+  background: var(--land-photo-accent);
+}
+.landing[data-motion-user="on"] .l-beat {
+  animation-play-state: running;
+}
+@keyframes l-beat {
+  0% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+  60%,
+  100% {
+    transform: scale(0.8);
+    opacity: 0.45;
+  }
 }
 .landing .l-h-left,
 .landing .l-h-right {
@@ -3811,15 +3860,6 @@
   font-size: 14px;
   line-height: 1.2;
   white-space: nowrap;
-}
-.landing .l-clock-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.landing[data-scrolled="0"] .l-clock-dot {
-  background: var(--land-photo-accent);
 }
 .landing .l-clock time:empty::before {
   content: "--:--";
@@ -3961,27 +4001,29 @@
 
 @media (max-width: 767px) {
   .landing .l-bar {
-    gap: 6px;
+    column-gap: 8px;
     padding-inline: 8px;
   }
-  .landing .l-h-left,
+  .landing .l-h-left {
+    gap: 6px;
+  }
   .landing .l-h-right {
     gap: 5px;
   }
-  /* The clock folds into two small lines (city over time) beside the mark. */
-  .landing .l-clock {
+  /* Phone: one row. The clock in the centre folds into two small lines (city over time), no beat. */
+  .landing .l-h-mid .l-clock {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 0;
     font-size: 11px;
+    line-height: 1.2;
   }
-  .landing .l-clock-dot,
+  .landing .l-h-mid .l-clock time {
+    font-size: 16px;
+  }
+  .landing .l-beat,
   .landing .l-clock-sep {
     display: none;
-  }
-  .landing .l-clock time {
-    color: var(--lnd-fg);
-    font-size: 15px;
   }
   /* Staff: the short label shows, the full one stays for screen readers. */
   .landing .l-staff-long {
@@ -4032,8 +4074,18 @@
 .landing .l-skip:focus {
   top: 12px;
 }
-.landing :is(#demo, #contact, #main) {
+/* Anchored sections stop below the sticky header (72 px bar + 12 px gap + room), whatever the link or the order. */
+.landing :is(#hero, #demo, #contact, #main, [id]) {
   scroll-margin-top: 96px;
+}
+/* Smooth in-page scrolling (CSS only); off under reduced motion (the global rule below sets auto). */
+html:has(.landing) {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.landing) {
+    scroll-behavior: auto;
+  }
 }
 
 /* Phone: past the hero the main action stays in reach in a glass dock (hidden while #demo is on screen). */
@@ -4139,6 +4191,7 @@
 .landing .l-scene {
   position: relative;
   height: 500px;
+  margin-bottom: 28px; /* room for the pause/play pill under the devices */
 }
 @media (min-width: 1024px) {
   .landing .l-scene {
@@ -4308,7 +4361,9 @@
 
 /* The live ticket: the kitchen board's anatomy (table, placed time, time pill, tick scale, state). */
 .landing .l-ticket {
-  --lnd-ga: 0.92; /* denser than the header: the tick scale must pass 3:1 over the darkest photo pixel */
+  /* Liquid glass as the approved mockup (Dec 13): the theme's tint (+.02: the unreached ticks need 3:1 over the
+     lightest photo), translucent and blurred; scripts/check-contrast.ts measures it. */
+  --lnd-ga: calc(var(--lnd-tint-a) + 0.02);
   width: 100%;
   padding: 18px 18px 16px;
   border-radius: 20px;
@@ -4410,44 +4465,42 @@
   min-width: 30px;
   font-weight: 600;
 }
-/* Pause / play for the ticket (WCAG 2.2.2: auto-updating content can be paused). Discreet (Dec 13): no glass
-   fill, the photo's muted ink, a thin ring drawn inside the 44 px target (32 px visible), a small glyph; full
-   ink on hover and focus. */
+/* Pause / play (WCAG 2.2.2: moving content can be paused). A small labelled pill, glass over the photo, at the
+   hero's end edge under the devices (Dec 13: the owner could not see the round icon). Drives ALL the hero's motion
+   (hero-ticket.tsx). Text in the photo's ink on the photo glass; 44 px target. */
 .landing .l-pause {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-top: -4px;
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: -92px; /* clear of the phone device, which hangs 6 % below the scene */
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
   border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--land-photo-muted);
+  border-radius: 999px;
+  color: var(--land-photo-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   cursor: pointer;
 }
-.landing .l-pause.l-glass {
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.landing .l-pause::before {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
 .landing .l-pause svg {
-  width: 12px;
-  height: 12px;
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
-.landing .l-pause:hover,
-.landing .l-pause:focus-visible {
-  color: var(--land-photo-ink);
+.landing .l-pause:hover {
+  --lnd-ga: 0.92;
 }
-
+@media (max-width: 767px) {
+  .landing .l-pause {
+    bottom: -56px; /* the phone device is at the top here: the pill sits just under the scene */
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .landing .l-ticket.is-fresh {
     animation: none;
@@ -4988,6 +5041,32 @@
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 5px;
+}
+.landing .l-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline-start: 6px;
+  padding: 0 16px;
+  border: 1.5px solid var(--input-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.landing .l-copy:hover {
+  background: rgb(127 127 127 / 0.14);
+}
+.landing .l-field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 500;
 }
 .landing .l-pic {
   position: relative;
