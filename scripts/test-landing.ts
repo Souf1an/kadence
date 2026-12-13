@@ -323,8 +323,10 @@ async function landingChecks() {
     const wordmark = (html.match(/<span class="l-brand-word"[^>]*>Kadence<\/span>/g) ?? []).length;
     check(`/${l}: every "Kadence" in the text is a .kad span, the logo wordmark is not`, wordmark === 1 && kadSpans >= 3 && textKadence === kadSpans + wordmark, `${textKadence} in text, ${kadSpans} .kad, ${wordmark} wordmark`);
     // Roles: one real screenshot per role, light and dark, named.
+    // (Outside the hero: since Dec 13 the hero's floating devices use the same light/dark classes, checked below.)
     const roleCopy = (m as unknown as { roles: { alt: string }[] }).roles;
-    check(`/${l}: three role screenshots, each in light and dark with its alt text`, roleCopy.every((r) => (decode(html).match(new RegExp(`alt="${r.alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "g")) ?? []).length === 2) && (html.match(/class="l-only-light"/g) ?? []).length === 3 && (html.match(/class="l-only-dark"/g) ?? []).length === 3);
+    const noHero = html.replace(/<section id="hero"[\s\S]*?<\/section>/, "");
+    check(`/${l}: three role screenshots, each in light and dark with its alt text`, roleCopy.every((r) => (decode(noHero).match(new RegExp(`alt="${r.alt.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`, "g")) ?? []).length === 2) && (noHero.match(/class="l-only-light"/g) ?? []).length === 3 && (noHero.match(/class="l-only-dark"/g) ?? []).length === 3);
     check(`/${l}: role screenshots for this locale (${l === "ar" ? "Arabic" : "English"} captures), lazy`, [...html.matchAll(/<img[^>]*class="l-only-(?:light|dark)"[^>]*>/g)].every((x) => /loading="lazy"/.test(x[0]) && (l === "ar" ? /-ar__/.test(x[0]) : !/-ar__/.test(x[0]))));
 
     // ---- Header (Pill) and hero (landing slice 2, Dec 11) ----
@@ -338,8 +340,15 @@ async function landingChecks() {
     const hero = /<section id="hero"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
     check(`/${l}: hero: the h1 is the new headline, with the lead`, decode(hero).includes(`>${m.heroTitle}</h1>`) && decode(hero).includes(`>${m.heroLead}<`));
     check(`/${l}: hero photo is the high-priority image, decorative`, /<img[^>]*alt=""[^>]*fetchPriority="high"|<img[^>]*fetchPriority="high"[^>]*alt=""/i.test(hero));
-    check(`/${l}: hero: one ticket (role img, named) with its pause button; no floating devices`, (hero.match(/class="l-ticket /g) ?? []).length === 1 && /class="l-ticket[^"]*" role="img" aria-label="[^"]{10,}"/.test(hero) && (decode(hero).includes(`aria-label="${m.heroTicket.pause}"`) || decode(hero).includes(`aria-label="${m.heroTicket.play}"`)));
-    check(`/${l}: hero: no screenshot images (only the photo)`, (hero.match(/<img\b/g) ?? []).length === 1);
+    check(`/${l}: hero: one ticket (role img, named) with its pause button`, (hero.match(/class="l-ticket /g) ?? []).length === 1 && /class="l-ticket[^"]*" role="img" aria-label="[^"]{10,}"/.test(hero) && (decode(hero).includes(`aria-label="${m.heroTicket.pause}"`) || decode(hero).includes(`aria-label="${m.heroTicket.play}"`)));
+    // Floating devices restored (owner, Dec 13, as the mockup): a tablet (kitchen board) and a phone (customer menu),
+    // decorative, each with its light and dark screenshot in this language; still in the server HTML (no data-motion).
+    const devices = [...hero.matchAll(/<div class="l-device (l-device-tablet|l-device-phone)[^"]*" aria-hidden="true">([\s\S]*?)<\/div>/g)];
+    const shotName = l === "ar" ? ["board-spread-kitchen-ar__hero", "customer-menu-ar__hero"] : ["board-spread-kitchen__hero", "customer-menu__hero"];
+    check(`/${l}: hero: a tablet with the kitchen board and a phone with the customer menu, decorative, light + dark, in this language`,
+      devices.length === 2 && devices.every((d, i) => (d[2].match(/<img\b[^>]*alt=""/g) ?? []).length === 2 && d[2].includes(shotName[i])), devices.map((d) => d[1]).join());
+    check(`/${l}: hero: the photo plus the 4 device screenshots, all decorative`, (hero.match(/<img\b/g) ?? []).length === 5 && (hero.match(/<img\b[^>]*alt=""/g) ?? []).length === 5);
+    check(`/${l}: hero: the scene is still in the server HTML (no data-motion)`, /class="l-scene"/.test(hero) && !/data-motion=/.test(hero));
     check(`/${l}: refraction only on the badge and the ticket`, (html.match(/class="[^"]*\bl-refract\b/g) ?? []).length === 2 && html.includes('id="l-refract"'));
     check(`/${l}: glass starts solid on the server (data-glass="off"), header over the hero (data-scrolled="0")`, /id="landing"[^>]*data-glass="off"[^>]*data-scrolled="0"/.test(html));
     const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";

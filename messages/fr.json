@@ -654,8 +654,8 @@
       "minutes": "{n} min",
       "drifting": "En dérive",
       "label": "Un ticket de cuisine : table {table}, {n, plural, one {# minute} other {# minutes}} en préparation{drifting, select, yes {, en dérive} other {}}",
-      "pause": "Mettre le ticket en pause",
-      "play": "Relancer le ticket",
+      "pause": "Mettre l'animation en pause",
+      "play": "Relancer l'animation",
       "tickets": [
         {
           "table": "4",

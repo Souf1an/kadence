@@ -108,7 +108,15 @@ async function browser() {
       /* */
     }
   };
-  return { evalJs, go, viewport, media, key, close };
+  // Save-Data: navigator.connection.saveData = true from the next page load on (until saveData(false)).
+  let saveDataScript: string | null = null;
+  const saveData = async (on: boolean) => {
+    if (saveDataScript) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: saveDataScript });
+    saveDataScript = on
+      ? (await send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });" })).identifier
+      : null;
+  };
+  return { evalJs, go, viewport, media, key, close, saveData };
 }
 
 const TICKET_LABEL = "document.querySelector('#hero .l-ticket')?.getAttribute('aria-label') ?? ''";
@@ -119,7 +127,12 @@ const EXPECTED_GLASS = `(() => { const n = navigator, c = n.connection; const m 
   const b = CSS.supports("backdrop-filter","blur(1px)") || CSS.supports("-webkit-backdrop-filter","blur(1px)");
   const off = m("(prefers-reduced-transparency: reduce)") || m("(prefers-reduced-motion: reduce)") || !b || n.deviceMemory <= 2 || n.hardwareConcurrency <= 4 || (c && c.saveData === true);
   return off ? "off" : "on"; })()`;
-const ENDLESS_IN_HERO = `document.getAnimations().filter((a) => a.effect?.target && document.getElementById('hero').contains(a.effect.target) && a.effect.getTiming().iterations === Infinity).length`;
+// The hero's endless motion (owner, Dec 13): the metronome swing and the three floats, transform only, all under
+// the one pause/play. Returns the play states and every animated property.
+const ENDLESS_IN_HERO = `(() => { const a = document.getAnimations().filter((x) => x.effect?.target && document.getElementById('hero').contains(x.effect.target) && x.effect.getTiming().iterations === Infinity);
+  return { n: a.length, names: a.map((x) => x.animationName).sort().join(), states: [...new Set(a.map((x) => x.playState))].join(),
+    props: [...new Set(a.flatMap((x) => x.effect.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !["offset", "easing", "composite", "computedOffset"].includes(p)))))].join() }; })()`;
+type Endless = { n: number; names: string; states: string; props: string };
 
 async function main() {
   const b = await browser();
@@ -134,13 +147,18 @@ async function main() {
       await sleep(7000);
       const t1 = await b.evalJs<string>(TICKET_LABEL);
       check(`/${l}: the hero ticket advances on its own`, t0.length > 10 && t1.length > 10 && t0 !== t1, `${t0} -> ${t1}`);
-      check(`/${l}: nothing in the hero animates forever (the metronome is still)`, (await b.evalJs<number>(ENDLESS_IN_HERO)) === 0);
-      // Pause stops it.
+      const on = await b.evalJs<Endless>(ENDLESS_IN_HERO);
+      check(`/${l}: the metronome swings and the tablet, phone and ticket float, running, transform only`, on.n === 4 && on.names === "l-float,l-float,l-float,l-swing" && on.states === "running" && on.props === "transform", JSON.stringify(on));
+      // Pause stops all of it.
       await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
       await sleep(300);
       const p0 = await b.evalJs<string>(TICKET_LABEL);
+      check(`/${l}: Pause pauses the swing and the floats too`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).states === "paused", JSON.stringify(await b.evalJs<Endless>(ENDLESS_IN_HERO)));
       await sleep(6500);
       check(`/${l}: Pause stops the ticket`, (await b.evalJs<string>(TICKET_LABEL)) === p0);
+      await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
+      await sleep(300);
+      check(`/${l}: Play runs the swing and the floats again`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).states === "running");
 
       // ---- Reduced motion: solid glass, ticket paused, Play starts it ----
       await b.media(true);
@@ -150,6 +168,20 @@ async function main() {
       const playLabel = await b.evalJs<string>(PAUSE_LABEL);
       await sleep(6500);
       check(`/${l}: reduced motion -> the ticket starts paused and does not change`, (await b.evalJs<string>(TICKET_LABEL)) === r0 && playLabel.length > 3);
+      check(`/${l}: reduced motion -> no swing and no float at all`, (await b.evalJs<Endless>(ENDLESS_IN_HERO)).n === 0);
+      if (l === "fr") {
+        // Save-Data: everything starts paused (the ticket, the swing, the floats).
+        await b.media(false);
+        await b.saveData(true);
+        await b.go(`/${l}`);
+        const s0 = await b.evalJs<string>(TICKET_LABEL);
+        const sd = await b.evalJs<Endless>(ENDLESS_IN_HERO);
+        await sleep(4000);
+        check(`/${l}: Save-Data -> the ticket, the swing and the floats start paused`, (await b.evalJs<string>(TICKET_LABEL)) === s0 && sd.n === 4 && sd.states === "paused", JSON.stringify(sd));
+        await b.saveData(false);
+        await b.media(true);
+        await b.go(`/${l}`);
+      }
       await b.evalJs("document.querySelector('#hero .l-pause').click(), true");
       await sleep(6500);
       check(`/${l}: reduced motion -> Play starts the ticket`, (await b.evalJs<string>(TICKET_LABEL)) !== r0 && (await b.evalJs<string>(PAUSE_LABEL)) !== playLabel);

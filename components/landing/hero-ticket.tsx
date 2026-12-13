@@ -8,8 +8,10 @@ import { casablancaTime } from "./casablanca-clock";
 // pill, tick scale, state). It counts its minutes in preparation and, when it would go off tempo, a fresh ticket
 // for another table replaces it: the hero never sits off tempo. Thresholds as the board: target 15 min, drifting
 // from 12 (80 %). One simulated minute every 3 s.
-// Pause / play (WCAG 2.2.2: auto-updating content can be paused). Starts paused under reduced motion and Save-Data;
-// it also waits while off screen or while the tab is hidden. The server renders the first ticket, still.
+// Pause / play (WCAG 2.2.2: moving and auto-updating content can be paused) drives ALL the hero's motion (Dec 13):
+// the ticket's count, and through data-motion="on" on the scene the metronome's swing and the floating ticket and
+// devices (CSS, transform only, paused unless "on"). Starts paused under reduced motion and Save-Data; it also
+// waits while off screen or while the tab is hidden. The server renders everything still (no data-motion).
 const START = 4;
 const DRIFT = 12;
 const LAST = 14; // the next step would be well into drifting: a fresh ticket comes instead
@@ -67,12 +69,19 @@ export function HeroTicket() {
     setPlaced(casablancaTime(new Date(Date.now() - (n + 2) * 60000)));
   }, [n, idx]);
 
+  // The scene's CSS motion follows the same state (the global reduced-motion rule removes it altogether).
+  useEffect(() => {
+    const scene = slot.current?.closest(".l-scene");
+    if (scene) scene.setAttribute("data-motion", playing && visible ? "on" : "off");
+  }, [playing, visible]);
+
   const ticket = tickets[idx];
   const drifting = n >= DRIFT;
   const reached = Math.min(TICKS, Math.round((n / 15) * TICKS));
 
   return (
     <div className="l-ticket-slot" ref={slot}>
+      <div className="l-float l-float-ticket">
       <div
         key={idx}
         className={`l-ticket l-glass l-refract ${drifting ? "is-drift" : ""} ${fresh ? "is-fresh" : ""}`}
@@ -105,6 +114,7 @@ export function HeroTicket() {
             </li>
           ))}
         </ul>
+      </div>
       </div>
       <button
         type="button"

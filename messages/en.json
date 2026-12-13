@@ -654,8 +654,8 @@
       "minutes": "{n} min",
       "drifting": "Drifting",
       "label": "A kitchen ticket: table {table}, {n, plural, one {# minute} other {# minutes}} in preparation{drifting, select, yes {, drifting} other {}}",
-      "pause": "Pause the ticket",
-      "play": "Play the ticket",
+      "pause": "Pause the animation",
+      "play": "Play the animation",
       "tickets": [
         {
           "table": "4",

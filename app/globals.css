@@ -4133,15 +4133,110 @@
   }
 }
 
-/* The scene: logical positions, so Arabic mirrors it. */
+/* The scene: logical positions, so Arabic mirrors it. The approved mockup's (owner, Dec 13): the ticket at the
+   start, the kitchen board on a tablet behind it at the end (not on the phone), the customer menu on a phone, the
+   metronome on the counter. */
 .landing .l-scene {
   position: relative;
-  height: 420px;
+  height: 500px;
 }
 @media (min-width: 1024px) {
   .landing .l-scene {
-    height: 560px;
+    height: 640px;
   }
+}
+.landing .l-device {
+  --lnd-ga: 0.3;
+  position: absolute;
+  padding: 7px;
+  overflow: hidden;
+}
+.landing .l-device img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 16px;
+  background: var(--canvas);
+}
+.landing .l-device-tablet {
+  inset-inline-end: 0;
+  top: 0;
+  width: 66%;
+  aspect-ratio: 3 / 4;
+  border-radius: 22px;
+}
+.landing .l-device-phone {
+  inset-inline-end: -2%;
+  bottom: -6%;
+  width: 27%;
+  aspect-ratio: 390 / 780;
+  border-radius: 28px;
+}
+.landing .l-device-phone img {
+  border-radius: 22px;
+}
+/* Tablet widths (one column, no mockup state): the tablet would run past the 500 px scene at 66 %, and the
+   pause/play button under the ticket would sit on the metronome; the ticket moves in, the metronome to the edge. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .landing .l-device-tablet {
+    width: 52%;
+  }
+  .landing .l-device-phone {
+    width: 22%;
+  }
+  .landing .l-scene .l-ticket-slot {
+    inset-inline-start: 26%;
+    width: min(300px, 44%);
+  }
+  .landing .l-scene .l-metro {
+    inset-inline-start: 0;
+    width: 22%;
+  }
+}
+
+/* Motion (owner, Dec 13, as the mockup): the metronome swings at 60 bpm; the tablet, phone and ticket float, slow,
+   small, out of phase. Transform only. Declared paused: it runs only while the hero's pause/play says so
+   (hero-ticket.tsx sets data-motion="on" on the scene; never on the server, never under reduced motion or
+   Save-Data unless the visitor presses Play, off screen or in a hidden tab). The global reduced-motion rule
+   removes these animations altogether. */
+.landing .l-m-swing {
+  transform-box: view-box;
+  transform-origin: 100px 262px;
+  transform: rotate(14deg);
+  animation: l-swing 1s ease-in-out infinite alternate paused;
+}
+@keyframes l-swing {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+.landing .l-float {
+  animation: l-float 7s ease-in-out infinite paused;
+}
+.landing .l-device-phone.l-float {
+  animation-duration: 6s;
+  animation-delay: -2.5s;
+}
+.landing .l-float-ticket {
+  animation-duration: 5.2s;
+  animation-delay: -1s;
+}
+@keyframes l-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+.landing .l-scene[data-motion="on"] .l-m-swing,
+.landing .l-scene[data-motion="on"] .l-float {
+  animation-play-state: running;
 }
 .landing .l-counter {
   position: absolute;
@@ -4175,28 +4270,39 @@
   height: auto;
   overflow: visible;
 }
+/* The pause/play button sits under the ticket, at its start edge: over the photo, clear of the devices. */
 .landing .l-ticket-slot {
   position: absolute;
-  inset-inline-end: 6%;
-  top: 8%;
+  inset-inline-start: 12%;
+  top: 6%;
   z-index: 2;
   display: grid;
-  justify-items: end;
+  justify-items: start;
   gap: 10px;
-  width: min(320px, 60%);
+  width: min(300px, 52%);
 }
 @media (max-width: 767px) {
   .landing .l-scene {
-    height: 380px;
+    height: 470px;
+    margin-inline: -4px;
+  }
+  .landing .l-device-tablet {
+    display: none;
+  }
+  .landing .l-device-phone {
+    inset-inline-end: 2%;
+    top: 4%;
+    bottom: auto;
+    width: 46%;
   }
   .landing .l-ticket-slot {
-    inset-inline-end: 0;
-    top: 0;
-    width: 72%;
+    inset-inline-start: 0;
+    top: 2%;
+    width: 66%;
   }
   .landing .l-metro {
-    width: 28%;
-    inset-inline-start: 2%;
+    width: 26%;
+    inset-inline-start: 8%;
   }
 }
 

@@ -17,7 +17,7 @@ import { HeroTicket } from "@/components/landing/hero-ticket";
 import { LanguageMenu } from "@/components/landing/language-menu";
 import { ScrollState } from "@/components/landing/scroll-state";
 import { LOCALE_LABELS } from "@/lib/locale-labels";
-import { ROLE_SHOTS } from "@/components/landing/role-shots";
+import { HERO_SHOTS, ROLE_SHOTS } from "@/components/landing/role-shots";
 import { ContactForm } from "@/components/landing/contact-form";
 import heroPhoto from "@/public/landing/kitchen-pass.jpg";
 import photoTickets from "@/public/landing/tickets.jpg";
@@ -76,8 +76,9 @@ function Stamp({ size }: { size: number }) {
   );
 }
 
-// The hero metronome, drawn (no free photo shows one in a kitchen without a maker's mark). Still: the ticket is
-// the hero's one heartbeat (owner, Dec 11). Fixed photo colours (globals.css .l-m-*), as the hero is always dark.
+// The hero metronome, drawn (no free photo shows one in a kitchen without a maker's mark). It swings again, as the
+// approved mockup (owner, Dec 13), under the hero's pause/play (globals.css .l-m-swing). Fixed photo colours
+// (globals.css .l-m-*), as the hero is always dark.
 function Metronome() {
   return (
     <div className="l-metro" aria-hidden="true">
@@ -102,7 +103,7 @@ function Metronome() {
         </g>
         <rect x="30" y="262" width="140" height="56" rx="4" fill="url(#l-mb)" />
         <rect x="30" y="262" width="140" height="5" className="l-m-shadow" />
-        <g transform="rotate(14 100 262)">
+        <g className="l-m-swing">
           <path d="M100 262V44" className="l-m-arm" strokeWidth="4" strokeLinecap="round" />
           <rect x="88" y="104" width="24" height="20" rx="3" className="l-m-weight" />
         </g>
@@ -125,6 +126,7 @@ export default async function LandingPage({ params }: { params: Params }) {
 
   const whatsappOn = contact.hasPhone && isWhatsappEnabled(process.env.NEXT_PUBLIC_CONTACT_WHATSAPP);
   const shotLocale = locale === "ar" ? "ar" : "en";
+  const shots = { board: HERO_SHOTS.board[shotLocale], menu: HERO_SHOTS.menu[shotLocale] };
   const kad = (chunks: React.ReactNode) => <span className="kad">{chunks}</span>;
 
   const demoRoles = [
@@ -248,6 +250,17 @@ export default async function LandingPage({ params }: { params: Params }) {
               <div className="l-glow" aria-hidden="true" />
               <div className="l-counter" aria-hidden="true" />
               <Metronome />
+              {/* The product floating beside the ticket, as the approved mockup (owner, Dec 13): the kitchen board
+                  on a tablet (not on the phone) and the customer menu on a phone, real screenshots in this
+                  language and theme. Decorative: the roles section below shows and names the same screens. */}
+              <div className="l-device l-device-tablet l-glass l-glass-photo l-float" aria-hidden="true">
+                <Image src={shots.board.light} alt="" sizes="(min-width: 1024px) 440px, (min-width: 768px) 50vw, 1px" className="l-only-light" />
+                <Image src={shots.board.dark} alt="" sizes="(min-width: 1024px) 440px, (min-width: 768px) 50vw, 1px" className="l-only-dark" />
+              </div>
+              <div className="l-device l-device-phone l-glass l-glass-photo l-float" aria-hidden="true">
+                <Image src={shots.menu.light} alt="" sizes="(min-width: 1024px) 180px, 46vw" className="l-only-light" />
+                <Image src={shots.menu.dark} alt="" sizes="(min-width: 1024px) 180px, 46vw" className="l-only-dark" />
+              </div>
               <HeroTicket />
             </div>
           </div>

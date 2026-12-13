@@ -654,8 +654,8 @@
       "minutes": "{n} د",
       "drifting": "ينحرف",
       "label": "بطاقة مطبخ: الطاولة {table}، {n, plural, one {دقيقة واحدة} two {دقيقتان} few {# دقائق} other {# دقيقة}} قيد التحضير{drifting, select, yes {، ينحرف} other {}}",
-      "pause": "إيقاف البطاقة مؤقتًا",
-      "play": "تشغيل البطاقة",
+      "pause": "إيقاف الحركة مؤقتًا",
+      "play": "تشغيل الحركة",
       "tickets": [
         {
           "table": "4",
