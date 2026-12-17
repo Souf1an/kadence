@@ -34,7 +34,8 @@ export function ContactForm({ email }: { email: string | null }) {
   const [who, setWho] = useState("");
   const [message, setMessage] = useState("");
   const [missing, setMissing] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"done" | "manual" | null>(null);
+  const addressRef = useRef<HTMLAnchorElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -61,7 +62,8 @@ export function ContactForm({ email }: { email: string | null }) {
   };
 
   // Copy the address (a machine without a mail app opens nothing from the mailto link). Clipboard API, else a
-  // selected hidden field; "Copied" for 2 s, announced in a polite live region.
+  // selected hidden field; "Copied" for 2 s, announced in a polite live region. If both fail, the address is selected in
+  // the page and the button reads "Press Ctrl+C" in the same slot and for the same 2 s.
   const copy = async () => {
     if (!email) return;
     let ok = false;
@@ -82,10 +84,20 @@ export function ContactForm({ email }: { email: string | null }) {
       }
       f.remove();
     }
-    if (!ok) return;
-    setCopied(true);
+    if (!ok) {
+      // Both routes refused (a page without clipboard permission): select the address in the page and say so.
+      const a = addressRef.current;
+      const sel = window.getSelection();
+      if (a && sel) {
+        const r = document.createRange();
+        r.selectNodeContents(a);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+    }
+    setCopied(ok ? "done" : "manual");
     window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+    copyTimer.current = window.setTimeout(() => setCopied(null), 2000);
   };
 
   return (
@@ -149,10 +161,10 @@ export function ContactForm({ email }: { email: string | null }) {
       {email && mail && (
         <p className="l-email">
           {t("emailLead")}{" "}
-          <a href={mail} dir="ltr">
+          <a href={mail} dir="ltr" ref={addressRef}>
             {email}
           </a>
-          <button type="button" className="l-copy" onClick={copy} aria-label={t("emailCopyLabel")} data-copied={copied ? "1" : "0"}>
+          <button type="button" className="l-copy" onClick={copy} aria-label={t("emailCopyLabel")} data-copied={copied === "done" ? "1" : copied === "manual" ? "m" : "0"}>
             {/* Both states are always in the layout (stacked in one grid cell), so the button never changes size. */}
             <span className="l-copy-ico" aria-hidden="true">
               <svg className="l-copy-i-copy" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
@@ -166,10 +178,11 @@ export function ContactForm({ email }: { email: string | null }) {
             <span className="l-copy-txt" aria-hidden="true">
               <span className="l-copy-t-copy">{t("emailCopy")}</span>
               <span className="l-copy-t-done">{t("emailCopied")}</span>
+              <span className="l-copy-t-manual">{t("emailCopyManual")}</span>
             </span>
           </button>
           <span className="sr-only" role="status" aria-live="polite">
-            {copied ? t("emailCopiedLive") : ""}
+            {copied === "done" ? t("emailCopiedLive") : copied === "manual" ? t("emailCopyManualLive") : ""}
           </span>
         </p>
       )}

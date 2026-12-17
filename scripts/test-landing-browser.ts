@@ -274,6 +274,15 @@ async function main() {
           check(`/${l}: Copy swaps to a check and "${m.emailCopied}" with no size change, and announces it (polite live region)`, copied.label === m.emailCopied && copied.icon === "1" && Math.abs(copied.w - w0) < 0.5 && copied.live === m.emailCopiedLive && copied.role === "polite", JSON.stringify(copied));
           await sleep(2000);
           check(`/${l}: "${m.emailCopied}" goes back to "${m.emailCopy}" after 2 s`, (await b.evalJs<string>(VIS)) === m.emailCopy && (await b.evalJs<number>("document.querySelector('.l-copy').getBoundingClientRect().width")) === w0);
+          // Both copy routes refused (a page without clipboard permission): the address is selected in the page and the
+          // button asks for Ctrl+C, same slot (no size change), same 2 s, polite live region.
+          await b.evalJs("Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) }, configurable: true }), document.execCommand = () => false, window.getSelection().removeAllRanges(), true");
+          await b.evalJs("document.querySelector('.l-email .l-copy').click(), true");
+          await sleep(300);
+          const manual = await b.evalJs<{ label: string; w: number; live: string; sel: string; addr: string }>("({ label: [...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? '', w: document.querySelector('.l-copy').getBoundingClientRect().width, live: document.querySelector('.l-email [role=status]').textContent, sel: window.getSelection().toString(), addr: document.querySelector('.l-email a[href^=\"mailto:\"]').textContent })");
+          check(`/${l}: when both copy routes fail the address is selected and the button reads "${m.emailCopyManual}" (no size change, announced)`, manual.label === m.emailCopyManual && manual.sel === manual.addr && manual.addr.includes("@") && Math.abs(manual.w - w0) < 0.5 && manual.live === m.emailCopyManualLive, JSON.stringify({ ...manual, sel: manual.sel.length, addr: manual.addr.length }));
+          await sleep(2000);
+          check(`/${l}: "${m.emailCopyManual}" goes back to "${m.emailCopy}" after 2 s and the address stays selected`, (await b.evalJs<string>(VIS)) === m.emailCopy && (await b.evalJs<string>("window.getSelection().toString()")) === manual.addr);
         }
         check(`/${l}: sending makes no request to the site (images aside)`, newReqs.length === 0, newReqs.join("; "));
         check(`/${l}: the page did not navigate or put the fields in the URL`, (await b.evalJs<string>("location.pathname + location.search")) === `/${l}`);

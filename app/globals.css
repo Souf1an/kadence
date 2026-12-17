@@ -5101,9 +5101,15 @@ html:has(.landing) {
 }
 .landing .l-copy-i-done,
 .landing .l-copy-t-done,
+.landing .l-copy-t-manual,
 .landing .l-copy[data-copied="1"] .l-copy-i-copy,
-.landing .l-copy[data-copied="1"] .l-copy-t-copy {
+.landing .l-copy[data-copied="1"] .l-copy-t-copy,
+.landing .l-copy[data-copied="m"] .l-copy-t-copy {
   opacity: 0;
+}
+/* Both copy routes refused: the address is selected in the page and the label asks for Ctrl+C (icon stays). */
+.landing .l-copy[data-copied="m"] .l-copy-t-manual {
+  opacity: 1;
 }
 .landing .l-copy[data-copied="1"] .l-copy-i-done,
 .landing .l-copy[data-copied="1"] .l-copy-t-done {
