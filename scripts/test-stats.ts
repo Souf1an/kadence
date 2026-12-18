@@ -16,6 +16,7 @@ import { auth } from "../lib/auth";
 import { changeRatio, formatChange } from "../lib/format";
 import { prisma } from "../lib/prisma";
 import { statsAccess } from "../lib/stats-access";
+import { dishKeys } from "../lib/stats-keys";
 import {
   getKpis,
   getLocalToday,
@@ -205,11 +206,11 @@ async function testCore() {
   await prisma.menuItem.delete({ where: { id: d4.id } }); // OrderItem.menuItemId -> NULL
   const top = await getTopDishes(a.id, july);
   check("renamed dish merges under its CURRENT name (New name x3, 3000; no 'Old name' row)",
-    top.some((d) => eq(d, { name: "New name", removed: false, thumb: null, quantity: 3, sales: 3000 })) && !top.some((d) => d.name === "Old name"),
+    top.some((d) => eq(d, { id: d3.id, name: "New name", removed: false, thumb: null, quantity: 3, sales: 3000 })) && !top.some((d) => d.name === "Old name"),
     JSON.stringify(top));
   check("top dishes ordered by quantity (Gone dish 4 before New name 3)", eq(top.map((d) => d.name), ["Gone dish", "New name"]), JSON.stringify(top));
   check("deleted dish still listed under its copied name (Gone dish x4, removed)",
-    top.some((d) => eq(d, { name: "Gone dish", removed: true, thumb: null, quantity: 4, sales: 2000 })), JSON.stringify(top));
+    top.some((d) => eq(d, { id: null, name: "Gone dish", removed: true, thumb: null, quantity: 4, sales: 2000 })), JSON.stringify(top));
   const cats = await getSalesByCategory(a.id, july);
   check("categories: Mains 3000 (60 %), unknown bucket 2000 (40 %)",
     eq(cats.map((c) => [c.name, c.unknown, c.sales, Math.round(c.share * 100)]), [["Mains", false, 3000, 60], [null, true, 2000, 40]]),
@@ -217,6 +218,21 @@ async function testCore() {
   const kj = await getKpis(a.id, july);
   check("previous day had no sales -> change shown as —, never NaN",
     kj.previous.sales === 0 && formatChange(kj.current.sales, kj.previous.sales, "en") === "—");
+
+  console.log("\n== A live dish and a removed dish with the same name keep their own React keys (range today = 2026-07-16; Sales motion step 2)");
+  // Live names are unique per restaurant (database constraint) and removed dishes with one copied name merge into one row,
+  // so the real collision is: a live dish and a removed dish that were both called "Twin".
+  const tw1 = await a.dish("Twin", 700, a.mains);
+  const tw2 = await a.dish("Twin (old)", 700, a.mains);
+  const d16 = resolveRange("today", "2026-07-16");
+  await order(a.id, t1, "SERVED", await localToUtc("2026-07-16 10:00"), [L(tw1.id, "Twin", 700, 3), L(tw2.id, "Twin", 700, 2)]);
+  await prisma.menuItem.delete({ where: { id: tw2.id } });
+  const twins = await getTopDishes(a.id, d16);
+  check("two rows named Twin: the live one carries its menu item id, the removed one has none",
+    twins.length === 2 && twins.every((d) => d.name === "Twin") && eq(twins.map((d) => d.id), [tw1.id, null]), JSON.stringify(twins.map((d) => [d.name, d.id, d.removed])));
+  const twinKeys = dishKeys(twins);
+  check("their keys are unique", new Set(twinKeys).size === 2, twinKeys.join(","));
+  check("re-sorted (the removed one first), each keeps its key", eq(dishKeys([...twins].reverse()), [twinKeys[1], twinKeys[0]]) || dishKeys([...twins].reverse()).join() === [twinKeys[1], twinKeys[0]].join());
 
   console.log("\n== On tempo: served within TEMPO_BUDGET_MIN of ordering (range today = 2026-09-10)");
   check(`the budget is derived from the tempo limits (New ${TEMPO.PENDING.off} + Preparing ${TEMPO.PREPARING.off} + Ready ${TEMPO.READY.off} = ${TEMPO_BUDGET_MIN} min)`,

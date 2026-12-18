@@ -24,7 +24,7 @@ function niceTop(max: number): { top: number; step: number } {
   return { top: step * Math.ceil(max / step), step };
 }
 
-const pct = (v: number) => `${Math.round(v * 10000) / 100}%`;
+const ratio = (v: number) => Math.round(v * 10000) / 10000;
 
 export function BarChart({
   title,
@@ -51,8 +51,9 @@ export function BarChart({
   const every = Math.max(1, Math.ceil(bars.length / maxLabels));
   const grid = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step);
   // The peak's value label sits above its bar, centred; near either end it is anchored to that end instead, so it
-  // never runs past the chart.
-  const peakAlign = peak < 0 ? "center" : peak < bars.length * 0.15 ? "start" : peak >= bars.length * 0.85 ? "end" : "center";
+  // never runs past the chart. Every bar carries a label (shown only on the peak), so a range change can fade it from
+  // one bar to another; the alignment depends on the bar's own position.
+  const alignOf = (i: number) => (i < bars.length * 0.15 ? "start" : i >= bars.length * 0.85 ? "end" : "center");
 
   return (
     <figure className="sales-card min-w-0">
@@ -65,33 +66,36 @@ export function BarChart({
       <div dir="ltr" className="chart-scroll mt-3" tabIndex={0}>
         <div role="img" aria-label={summary} className="chart">
           <div className="chart-y" aria-hidden="true">
-            {grid.map((v) => (
-              <span key={v} data-chart-label="" style={{ "--p": v / top } as CSSProperties}>
+            {grid.map((v, gi) => (
+              <span key={gi} data-chart-label="" style={{ "--p": ratio(v / top) } as CSSProperties}>
                 {format(v)}
               </span>
             ))}
           </div>
           <div className="chart-plot" aria-hidden="true">
-            {grid.map((v) => (
-              <i key={v} className={v === 0 ? "chart-base" : "chart-grid"} style={{ bottom: pct(v / top) }} />
+            {grid.map((v, gi) => (
+              <i key={gi} className={v === 0 ? "chart-base" : "chart-grid"} style={{ "--p": ratio(v / top) } as CSSProperties} />
             ))}
             {bars.map((b, i) => {
               const isPeak = i === peak;
+              // Motion (Sales step 2): keys are the bar's index, so a range change moves the SAME elements. The bar is
+              // full height and is moved with transform only (no height, no scaling: its corners are never
+              // stretched); .chart-slot clips what is below the baseline. A positive value shows at least 4 px.
               return (
-                <div key={`${b.label}-${i}`} className="chart-slot">
-                  {b.value > 0 && <span className={isPeak ? "chart-bar chart-peak" : "chart-bar"} style={{ height: pct(b.value / top) }} title={`${b.label}: ${b.display}`} />}
-                  {isPeak && (
-                    <span data-chart-label="" className="chart-peak-label" data-align={peakAlign} style={{ bottom: `calc(${pct(b.value / top)} + 0.375rem)` }}>
+                <div key={i} className="chart-slot">
+                  <span className="chart-rise" style={{ "--r": ratio(b.value / top), "--min": b.value > 0 ? "4px" : "0px" } as CSSProperties}>
+                    <span className={isPeak ? "chart-bar chart-peak" : "chart-bar"} title={`${b.label}: ${b.display}`} />
+                    <span className="chart-peak-label" data-align={alignOf(i)} data-chart-label={isPeak ? "" : undefined} data-shown={isPeak ? "" : undefined}>
                       {b.display}
                     </span>
-                  )}
+                  </span>
                 </div>
               );
             })}
           </div>
           <div className="chart-x" aria-hidden="true">
             {bars.map((b, i) => (
-              <span key={`${b.label}-${i}`}>{i % every === 0 && <span data-chart-label="">{b.label}</span>}</span>
+              <span key={i}>{i % every === 0 && <span data-chart-label="">{b.label}</span>}</span>
             ))}
           </div>
         </div>

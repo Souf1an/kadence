@@ -147,7 +147,8 @@ export const statsSql = {
       FROM lines
       GROUP BY mid, CASE WHEN mid IS NULL THEN copied END
     )
-    SELECT COALESCE(mi."name", g.copied) AS name,
+    SELECT g.mid                         AS id,
+           COALESCE(mi."name", g.copied) AS name,
            (mi."id" IS NULL)             AS removed,
            mi."thumbUrl"                 AS thumb,
            g.qty                         AS qty,
@@ -280,7 +281,7 @@ export type Totals = { sales: number; orders: number; items: number; averageOrde
 export type Kpis = { current: Totals; previous: Totals; inProgress: { orders: number; value: number } };
 export type DayPoint = { day: LocalDate; orders: number; sales: number };
 export type HourPoint = { hour: number; orders: number };
-export type DishRow = { name: string; removed: boolean; quantity: number; sales: number; thumb: string | null };
+export type DishRow = { id: string | null; name: string; removed: boolean; quantity: number; sales: number; thumb: string | null };
 export type OnTempo = { timed: number; onTempo: number; share: number | null };
 export type RecentOrder = { id: string; status: string; createdAt: Date; table: number; items: number; total: number };
 export type CategoryRow = { name: string | null; unknown: boolean; quantity: number; sales: number; share: number };
@@ -339,10 +340,11 @@ export async function getOrdersByHour(restaurantId: string, range: ResolvedRange
 }
 
 export async function getTopDishes(restaurantId: string, range: ResolvedRange): Promise<DishRow[]> {
-  const rows = await prisma.$queryRaw<{ name: string; removed: boolean; thumb: string | null; qty: bigint; sales: bigint }[]>(
+  const rows = await prisma.$queryRaw<{ id: string | null; name: string; removed: boolean; thumb: string | null; qty: bigint; sales: bigint }[]>(
     statsSql.topDishes(restaurantId, range.current),
   );
   return rows.map((r) => ({
+    id: r.id,
     name: r.name,
     removed: r.removed,
     thumb: r.thumb,

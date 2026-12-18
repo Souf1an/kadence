@@ -12,6 +12,7 @@ import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
 import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
+import { dishKeys } from "@/lib/stats-keys";
 import { BarChart } from "./charts";
 
 type Params = Promise<{ slug: string }>;
@@ -108,6 +109,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
   const bestDay = data.byDay.reduce((best, d) => (d.sales > best.sales ? d : best), data.byDay[0]);
   const topFive = data.topDishes.slice(0, 5);
   const topMax = Math.max(1, ...topFive.map((d) => d.quantity));
+  const topKeys = dishKeys(topFive);
 
   return (
     <>
@@ -140,7 +142,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
           <div className="kpi-tempo-row">
             <p className="kpi-tempo-value num" dir="ltr">{onPct === null ? "—" : `${onPct}%`}</p>
             <span className="kpi-ticks" aria-hidden="true">
-              {Array.from({ length: TICKS }, (_, i) => <i key={i} className={i < ticksOn ? "on" : undefined} />)}
+              {Array.from({ length: TICKS }, (_, i) => <i key={i} className={i < ticksOn ? "on" : undefined} style={{ "--i": i } as React.CSSProperties} />)}
             </span>
           </div>
           {on.timed > 0 ? (
@@ -207,14 +209,14 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
               </div>
               <ol className="top-dishes">
                 {topFive.map((d, i) => (
-                  <li key={`${d.name}-${i}`}>
+                  <li key={topKeys[i]}>
                     <DishPhoto src={d.thumb} size={44} />
                     <div className="top-dish-main">
                       <p className="top-dish-name">
                         {d.name}
                         {d.removed && <span className="ms-1 text-xs text-muted">({t("removed")})</span>}
                       </p>
-                      <span className="top-dish-bar" aria-hidden="true"><i style={{ inlineSize: `${(d.quantity / topMax) * 100}%` }} /></span>
+                      <span className="top-dish-bar" aria-hidden="true"><i style={{ "--r": Math.round((d.quantity / topMax) * 10000) / 10000 } as React.CSSProperties} /></span>
                     </div>
                     <p className="top-dish-n">
                       <span className="num">{num(d.quantity)}</span> <span className="text-sm text-muted">{t("soldUnit")}</span>

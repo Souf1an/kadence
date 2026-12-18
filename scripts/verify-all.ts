@@ -100,6 +100,8 @@ export const PLAN: Step[] = [
   offline("test-pool-trace"),
   offline("test-order-announcer"),
   offline("test-refresh-throttle"),
+  // Sales motion step 2: dish keys, motion CSS rules, markup keys (no database, no browser).
+  offline("test-stats-motion"),
   // Database, no server
   npmCheck("check:tz", { online: true }),
   db("test-format"),
@@ -129,6 +131,8 @@ export const PLAN: Step[] = [
   server("test-options"),
   server("test-inventory"),
   server("test-stats"),
+  // Headless Edge on the Sales page: nothing animates on first load, a range change moves things with transform/opacity only.
+  server("test-stats-motion-browser"),
   server("test-demo-freshen"),
   server("test-order-status"),
   server("test-customer-ui"),
