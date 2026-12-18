@@ -38,15 +38,21 @@ export function ContactForm({ email }: { email: string | null }) {
   const addressRef = useRef<HTMLAnchorElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const copyTimer = useRef<number | undefined>(undefined);
+  const [apple, setApple] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- enables Send once the submit handler exists
     setReady(true);
+    // Copy shortcut shown when both copy routes fail: Cmd+C on Apple devices, else Ctrl+C. Read after hydration, so the
+    // server HTML (and the first client render) say Ctrl+C and the button keeps one width.
+    setApple(/mac|iphone|ipad|ipod/i.test((navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform || ""));
   }, []);
 
   const mode = WHATSAPP_ON ? "whatsapp" : email ? "email" : null;
   if (!mode) return null;
 
   const text = composeContactMessage(t, ORG_NAME, { who, message });
+  // LTR isolate: the key name stays left-to-right inside Arabic text.
+  const copyKey = `\u2066${apple ? "\u2318C" : "Ctrl+C"}\u2069`;
   const mail = email ? mailtoHref(email, t("mailSubject"), text) : null;
 
   const send = (e: FormEvent<HTMLFormElement>) => {
@@ -63,7 +69,7 @@ export function ContactForm({ email }: { email: string | null }) {
 
   // Copy the address (a machine without a mail app opens nothing from the mailto link). Clipboard API, else a
   // selected hidden field; "Copied" for 2 s, announced in a polite live region. If both fail, the address is selected in
-  // the page and the button reads "Press Ctrl+C" in the same slot and for the same 2 s.
+  // the page and the button reads "Press Ctrl+C" (Cmd+C on Apple devices) in the same slot and for the same 2 s.
   const copy = async () => {
     if (!email) return;
     let ok = false;
@@ -178,11 +184,11 @@ export function ContactForm({ email }: { email: string | null }) {
             <span className="l-copy-txt" aria-hidden="true">
               <span className="l-copy-t-copy">{t("emailCopy")}</span>
               <span className="l-copy-t-done">{t("emailCopied")}</span>
-              <span className="l-copy-t-manual">{t("emailCopyManual")}</span>
+              <span className="l-copy-t-manual">{t("emailCopyManual", { key: copyKey })}</span>
             </span>
           </button>
           <span className="sr-only" role="status" aria-live="polite">
-            {copied === "done" ? t("emailCopiedLive") : copied === "manual" ? t("emailCopyManualLive") : ""}
+            {copied === "done" ? t("emailCopiedLive") : copied === "manual" ? t("emailCopyManualLive", { key: copyKey }) : ""}
           </span>
         </p>
       )}

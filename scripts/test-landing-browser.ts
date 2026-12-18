@@ -117,7 +117,15 @@ async function browser() {
       ? (await send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source: "Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });" })).identifier
       : null;
   };
-  return { evalJs, go, viewport, media, key, close, saveData };
+  // Platform: navigator.platform / userAgentData.platform from the next page load on (until platform(null)).
+  let platformScript: string | null = null;
+  const platform = async (name: string | null) => {
+    if (platformScript) await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: platformScript });
+    platformScript = name
+      ? (await send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator, 'platform', { value: '${name}', configurable: true }); Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'macOS' }, configurable: true });` })).identifier
+      : null;
+  };
+  return { evalJs, go, viewport, media, key, close, saveData, platform };
 }
 
 const TICKET_LABEL = "document.querySelector('#hero .l-ticket')?.getAttribute('aria-label') ?? ''";
@@ -264,6 +272,9 @@ async function main() {
         if (mail) check(`/${l}: the e-mail link beside the form carries the same message`, decodeURIComponent(mail.split("&body=")[1] ?? "").includes("Salma") && decodeURIComponent(mail).includes("12 tables"));
         // E-mail address as visible text with a Copy button: "Copied" for 2 s, announced in a polite live region.
         const VIS = "[...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? ''";
+        const keyName = "\u2066Ctrl+C\u2069";
+        const manualLabel = m.emailCopyManual.replace("{key}", keyName);
+        const manualLive = m.emailCopyManualLive.replace("{key}", keyName);
         const copyLabel = await b.evalJs<string>(`document.querySelector('.l-copy') ? ${VIS} : ''`);
         const w0 = await b.evalJs<number>("document.querySelector('.l-copy').getBoundingClientRect().width");
         if (copyLabel) {
@@ -280,14 +291,31 @@ async function main() {
           await b.evalJs("document.querySelector('.l-email .l-copy').click(), true");
           await sleep(300);
           const manual = await b.evalJs<{ label: string; w: number; live: string; sel: string; addr: string }>("({ label: [...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? '', w: document.querySelector('.l-copy').getBoundingClientRect().width, live: document.querySelector('.l-email [role=status]').textContent, sel: window.getSelection().toString(), addr: document.querySelector('.l-email a[href^=\"mailto:\"]').textContent })");
-          check(`/${l}: when both copy routes fail the address is selected and the button reads "${m.emailCopyManual}" (no size change, announced)`, manual.label === m.emailCopyManual && manual.sel === manual.addr && manual.addr.includes("@") && Math.abs(manual.w - w0) < 0.5 && manual.live === m.emailCopyManualLive, JSON.stringify({ ...manual, sel: manual.sel.length, addr: manual.addr.length }));
+          check(`/${l}: when both copy routes fail the address is selected and the button reads "${manualLabel}" (no size change, announced)`, manual.label === manualLabel && manual.sel === manual.addr && manual.addr.includes("@") && Math.abs(manual.w - w0) < 0.5 && manual.live === manualLive, JSON.stringify({ ...manual, sel: manual.sel.length, addr: manual.addr.length }));
           await sleep(2000);
-          check(`/${l}: "${m.emailCopyManual}" goes back to "${m.emailCopy}" after 2 s and the address stays selected`, (await b.evalJs<string>(VIS)) === m.emailCopy && (await b.evalJs<string>("window.getSelection().toString()")) === manual.addr);
+          check(`/${l}: "${manualLabel}" goes back to "${m.emailCopy}" after 2 s and the address stays selected`, (await b.evalJs<string>(VIS)) === m.emailCopy && (await b.evalJs<string>("window.getSelection().toString()")) === manual.addr);
         }
         check(`/${l}: sending makes no request to the site (images aside)`, newReqs.length === 0, newReqs.join("; "));
         check(`/${l}: the page did not navigate or put the fields in the URL`, (await b.evalJs<string>("location.pathname + location.search")) === `/${l}`);
       } else {
         check(`/${l}: no contact form (no WhatsApp and no e-mail in this build)`, true);
+      }
+
+      // ---- Copy fallback on an Apple device: the label says Cmd+C (platform check after hydration; Ctrl+C elsewhere) ----
+      if (formState.has) {
+        const m = MSG(l);
+        await b.platform("MacIntel");
+        await b.go(`/${l}`);
+        const macLabel = m.emailCopyManual.replace("{key}", "\u2066\u2318C\u2069");
+        await b.evalJs("Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refused')) }, configurable: true }), document.execCommand = () => false, true");
+        if (await b.evalJs<boolean>("!!document.querySelector('.l-email .l-copy')")) {
+          await b.evalJs("document.querySelector('.l-email .l-copy').click(), true");
+          await sleep(300);
+          const mac = await b.evalJs<{ label: string; live: string }>("({ label: [...document.querySelectorAll('.l-copy-txt > span')].find((s) => getComputedStyle(s).opacity === '1')?.textContent?.trim() ?? '', live: document.querySelector('.l-email [role=status]').textContent })");
+          check(`/${l}: on an Apple device the fallback says Cmd+C ("${macLabel}") and announces it`, mac.label === macLabel && mac.live === m.emailCopyManualLive.replace("{key}", "\u2066\u2318C\u2069"), JSON.stringify({ ...mac, seen: await b.evalJs<string>("navigator.platform + '|' + (navigator.userAgentData && navigator.userAgentData.platform)") }));
+        }
+        await b.platform(null);
+        await b.go(`/${l}`);
       }
 
       // ---- Header and dock across widths ----
