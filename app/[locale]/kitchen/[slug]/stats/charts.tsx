@@ -83,10 +83,12 @@ export function BarChart({
               // stretched); .chart-slot clips what is below the baseline. A positive value shows at least 4 px.
               return (
                 <div key={i} className="chart-slot">
-                  <span className="chart-rise" style={{ "--r": ratio(b.value / top), "--min": b.value > 0 ? "4px" : "0px" } as CSSProperties}>
-                    <span className={isPeak ? "chart-bar chart-peak" : "chart-bar"} title={`${b.label}: ${b.display}`} />
-                    <span className="chart-peak-label" data-align={alignOf(i)} data-chart-label={isPeak ? "" : undefined} data-shown={isPeak ? "" : undefined}>
-                      {b.display}
+                  <span className="chart-clip">
+                    <span className="chart-rise" style={{ "--r": ratio(b.value / top), "--min": b.value > 0 ? "4px" : "0px" } as CSSProperties}>
+                      <span className={isPeak ? "chart-bar chart-peak" : "chart-bar"} title={`${b.label}: ${b.display}`} />
+                      <span className="chart-peak-label" data-align={alignOf(i)} data-chart-label={isPeak ? "" : undefined} data-shown={isPeak ? "" : undefined}>
+                        {b.display}
+                      </span>
                     </span>
                   </span>
                 </div>

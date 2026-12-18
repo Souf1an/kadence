@@ -133,6 +133,8 @@ export const PLAN: Step[] = [
   server("test-stats"),
   // Headless Edge on the Sales page: nothing animates on first load, a range change moves things with transform/opacity only.
   server("test-stats-motion-browser"),
+  // Both Sales charts: no vertical overflow or scrollbar (at rest and on every frame of a range change), 1920/1280/390 px, LTR and RTL.
+  server("test-stats-overflow-browser"),
   server("test-demo-freshen"),
   server("test-order-status"),
   server("test-customer-ui"),

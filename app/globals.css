@@ -2211,14 +2211,23 @@
     justify-content: center;
     min-width: 0;
     height: 100%;
-    /* Hides only what is below the baseline (the bars are full height, moved up from under it). */
-    clip-path: inset(-3rem -6rem 0 -6rem);
+  }
+  /* Clips what is below the baseline: the bars are full height and moved up from under it, and a transformed box still
+     counts as scrollable overflow of .chart-scroll (a clip-path only hid it and left a 166 px vertical scrollbar),
+     so the clip must be a real overflow clip. Only the vertical axis is clipped, from the baseline down: the sides stay
+     open for the wide peak labels, and the box extends 1.5rem above the plot (the chart's own top padding) for them. */
+  .chart-clip {
+    position: absolute;
+    inset-inline: 0;
+    inset-block: -1.5rem 0;
+    overflow-x: visible;
+    overflow-y: clip;
   }
   /* One element per bar, as wide as its slot and as high as the plot, moved with translateY so the visible height is
      the bar's share (at least --min, 4 px, for a positive value; 0 for none). The bar inside keeps its radius. */
   .chart-rise {
     position: absolute;
-    inset-block-start: 0;
+    inset-block-start: 1.5rem; /* below the clip box's 1.5rem extension above the plot */
     inset-inline: 0;
     display: flex;
     justify-content: center;

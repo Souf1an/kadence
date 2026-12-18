@@ -35,7 +35,7 @@ check("keys do not depend on the quantity or the position", dishKeys([{ id: "a1"
 const css = read("app/globals.css");
 check("no @starting-style in the stylesheet (it would animate on first load)", !/@starting-style/.test(css));
 check("reduced motion removes every transition and animation (global !important rule)", /@media \(prefers-reduced-motion: reduce\) \{\s*\*,\s*::before,\s*::after \{\s*transition: none !important;\s*animation: none !important;/.test(css));
-const selectors = [".chart-rise", ".chart-plot > i", ".chart-y > span", ".chart-peak-label", ".top-dish-bar i", ".kpi-ticks i::after", ".sales-range"];
+const selectors = [".chart-rise", ".chart-clip", ".chart-plot > i", ".chart-y > span", ".chart-peak-label", ".top-dish-bar i", ".kpi-ticks i::after", ".sales-range"];
 const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&");
 for (const sel of selectors) {
   const blocks = [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${esc(sel)}\\s*\\{([^}]*)\\}`, "g"))].map((m) => m[1]);
