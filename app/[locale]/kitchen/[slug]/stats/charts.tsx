@@ -11,7 +11,7 @@
 // about 19 px. Now the axis column is as wide as its widest formatted label (any language, any amount), and
 // every label is real text at the dashboard's sizes (globals.css "Chart"). scripts/ui-snapshots.ts fails on any
 // clipped chart label.
-import type { CSSProperties } from "react";
+import { Fragment, type CSSProperties } from "react";
 
 export type Bar = { label: string; value: number; display: string };
 
@@ -76,6 +76,9 @@ export function BarChart({
             {grid.map((v, gi) => (
               <i key={gi} className={v === 0 ? "chart-base" : "chart-grid"} style={{ "--p": ratio(v / top) } as CSSProperties} />
             ))}
+            {/* Keyed by the bar COUNT: when the count changes every bar is a new element, so they all rise from the baseline
+                together (part B, @starting-style); with the same count the same elements glide to their new values. */}
+            <Fragment key={bars.length}>
             {bars.map((b, i) => {
               const isPeak = i === peak;
               // Motion (Sales step 2): keys are the bar's index, so a range change moves the SAME elements. The bar is
@@ -94,6 +97,7 @@ export function BarChart({
                 </div>
               );
             })}
+            </Fragment>
           </div>
           <div className="chart-x" aria-hidden="true">
             {bars.map((b, i) => (

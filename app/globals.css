@@ -2236,6 +2236,14 @@
     transform: translateY(calc(var(--chart-h) - max(var(--r) * var(--chart-h), var(--min))));
     transition: transform var(--motion-ms) var(--motion-ease);
   }
+  /* Part B: a bar INSERTED while Sales is on screen (a range changed the bar count, or a chart card appeared after an empty
+     range) starts below the baseline and rises. The flag is set by components/stats/motion-flag.tsx only after the first
+     paint, so first load and arriving from another page never rise; browsers without @starting-style just snap. */
+  @starting-style {
+    main[data-sales-motion] .chart-rise {
+      transform: translateY(var(--chart-h));
+    }
+  }
   .chart-bar {
     position: relative;
     z-index: 1;

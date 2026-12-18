@@ -12,6 +12,7 @@ import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
 import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
+import { SalesMotionFlag } from "@/components/stats/motion-flag";
 import { dishKeys } from "@/lib/stats-keys";
 import { BarChart } from "./charts";
 
@@ -113,6 +114,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
 
   return (
     <>
+      <SalesMotionFlag />
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
       <div className="sales-head">
         <h1 className="text-3xl font-semibold">{t("title")}</h1>
