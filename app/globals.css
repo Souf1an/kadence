@@ -2391,6 +2391,7 @@
     flex-direction: column;
     gap: 1rem;
     margin-top: 1rem;
+    overflow: clip; /* a row gliding in from below a shorter list stays inside it (components/stats/flip-list.tsx) */
   }
   .top-dishes > li {
     display: grid;
@@ -2426,8 +2427,7 @@
     height: 100%;
     background-color: var(--accent);
     border-radius: 999px;
-    transform: translateX(calc((var(--r) - 1) * 100%));
-    transition: transform var(--motion-ms) var(--motion-ease);
+    transform: translateX(calc((var(--r) - 1) * 100%)); /* moved on a range change by components/stats/flip-list.tsx */
   }
   [dir="rtl"] .top-dish-bar i {
     transform: translateX(calc((1 - var(--r)) * 100%));

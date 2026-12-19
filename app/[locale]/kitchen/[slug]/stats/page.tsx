@@ -12,6 +12,7 @@ import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { SalesMotionFlag } from "@/components/stats/motion-flag";
+import { FlipList } from "@/components/stats/flip-list";
 import { RangePicker } from "@/components/stats/range-picker";
 import { Roll } from "@/components/stats/roll";
 import { dishKeys } from "@/lib/stats-keys";
@@ -197,7 +198,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                 <h2 className="sales-card-title">{t("topDishes")}</h2>
                 <span className="text-sm text-muted">{t("itemsSold", { count: current.items })}</span>
               </div>
-              <ol className="top-dishes">
+              <FlipList className="top-dishes">
                 {topFive.map((d, i) => (
                   <li key={topKeys[i]}>
                     <DishPhoto src={d.thumb} size={44} />
@@ -213,7 +214,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
                     </p>
                   </li>
                 ))}
-              </ol>
+              </FlipList>
             </div>
           </section>
 

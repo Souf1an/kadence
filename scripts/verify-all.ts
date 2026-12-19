@@ -137,6 +137,8 @@ export const PLAN: Step[] = [
   server("test-stats-roll-browser"),
   // Sales range picker on a slowed network: instant pill, dim, last click wins, Back/Forward, keyboard, RTL, 390 px.
   server("test-stats-range-browser"),
+  // Top dishes gliding to their new rank: no motion on load or unchanged order, mid-glide changes, reduced motion, RTL.
+  server("test-stats-flip-browser"),
   // Both Sales charts: no vertical overflow or scrollbar (at rest and on every frame of a range change), 1920/1280/390 px, LTR and RTL.
   server("test-stats-overflow-browser"),
   server("test-demo-freshen"),
