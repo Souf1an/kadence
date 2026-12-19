@@ -107,11 +107,12 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
       <div className="sales-head">
         <h1 className="text-3xl font-semibold">{t("title")}</h1>
-        {/* Range picker: plain GET links with a sliding pill (components/stats/range-picker.tsx) */}
+        {/* Range picker: plain GET links with a sliding pill (components/stats/range-picker.tsx). They carry the language, so
+            they are the final URL: without it the proxy redirected every click and prefetch. */}
         <RangePicker
           label={t("rangeLabel")}
           active={key}
-          ranges={RANGE_KEYS.map((k) => ({ key: k, href: `/kitchen/${slug}/stats?range=${k}`, label: t(`ranges.${k}`) }))}
+          ranges={RANGE_KEYS.map((k) => ({ key: k, href: `/${locale}/kitchen/${slug}/stats?range=${k}`, label: t(`ranges.${k}`) }))}
         />
       </div>
       <p className="mt-2 text-sm text-muted">{periodText}</p>

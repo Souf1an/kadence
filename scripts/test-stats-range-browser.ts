@@ -109,6 +109,17 @@ async function main() {
     setTimeout(() => void go_on(requestId), delay[range] ?? 0);
   });
 
+  // every page request for a range as the browser sent it (a redirect hop arrives as one more, with redirectResponse)
+  type Sent = { path: string; redirected: boolean; prefetch: boolean };
+  let sent: Sent[] = [];
+  events.push((m) => {
+    if (m.method !== "Network.requestWillBeSent") return;
+    const p = m.params as unknown as { type?: string; request: { url: string; headers: Record<string, string> }; redirectResponse?: unknown };
+    const u = new URL(p.request.url);
+    if (!u.searchParams.has("range") || p.type === "Document") return;
+    sent.push({ path: u.pathname, redirected: !!p.redirectResponse, prefetch: Object.keys(p.request.headers).some((k) => /^next-router-(segment-)?prefetch$/i.test(k)) });
+  });
+
   let loadCount = 0;
   events.push((m) => { if (m.method === "Page.loadEventFired") loadCount++; });
   const loaded = async (before: number) => { for (let i = 0; i < 800 && loadCount === before; i++) await sleep(50); };
@@ -393,6 +404,33 @@ async function main() {
         check("reduced motion: the pill is on the new range at once, with no animation", near(s) && s.on === "30d" && s.current === "7d" && r.pill === 0, JSON.stringify([s, r.pill]));
         await until("30d");
         await motion("no-preference");
+      }
+    }
+    // ---- rule 9 (Dec 19): the links point at the final URL: no redirect on a click or a prefetch, in every language ----
+    if (want("9")) {
+      for (const l of ["en", "fr", "ar"]) {
+        await size(1280);
+        delay = {};
+        sent = [];
+        await go(url(l, "7d"));
+        await sleep(1500);
+        const hrefs = await ev<string[]>("[...document.querySelectorAll('main a.sales-range')].map((a) => a.getAttribute('href'))");
+        check(`${l}: all six range links carry the language (${hrefs[0]})`, hrefs.length === 6 && hrefs.every((h) => h.startsWith(`/${l}/kitchen/`)), JSON.stringify(hrefs.slice(0, 2)));
+        // whatever Next prefetches by itself, plus a hover over every link (which asks for more)
+        for (const h of await ev<{ x: number; y: number }[]>("[...document.querySelectorAll('main a.sales-range')].map((a) => { const b = a.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })")) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: h.x, y: h.y }); await sleep(150); }
+        await sleep(1500);
+        // with final URLs Next may prefetch nothing (it has this route already), so also ask for each link's URL directly
+        const direct = await ev<number[]>("Promise.all([...document.querySelectorAll('main a.sales-range')].map((a) => fetch(a.href, { redirect: 'manual', credentials: 'include' }).then((r) => r.status)))");
+        check(`${l}: every range link's URL answers directly (${direct.join(" ")})`, direct.length === 6 && direct.every((x) => x === 200), JSON.stringify(direct));
+        const before = sent;
+        check(`${l}: prefetches are not redirected (${before.length} requests before any click)`, before.every((r) => !r.redirected && r.path.startsWith(`/${l}/`)), JSON.stringify(before.slice(0, 4)));
+        sent = [];
+        await click("30d");
+        const s = await until("30d");
+        await sleep(1000);
+        const pages = sent.filter((r) => !r.prefetch);
+        check(`${l}: one range click = one page request, no redirect (${pages.length} request, ${sent.filter((r) => r.redirected).length} redirects)`, s.url === "30d" && pages.length === 1 && sent.every((r) => !r.redirected && r.path.startsWith(`/${l}/`)), JSON.stringify(sent.slice(0, 4)));
+        check(`${l}: the language is kept`, await ev<boolean>(`location.pathname.startsWith('/${l}/') && document.documentElement.lang === '${l}'`));
       }
     }
   } finally {
