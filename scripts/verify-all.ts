@@ -102,6 +102,7 @@ export const PLAN: Step[] = [
   offline("test-refresh-throttle"),
   // Sales motion step 2: dish keys, motion CSS rules, markup keys (no database, no browser).
   offline("test-stats-motion"),
+  offline("test-stats-roll"),
   // Database, no server
   npmCheck("check:tz", { online: true }),
   db("test-format"),
@@ -133,6 +134,7 @@ export const PLAN: Step[] = [
   server("test-stats"),
   // Headless Edge on the Sales page: nothing animates on first load, a range change moves things with transform/opacity only.
   server("test-stats-motion-browser"),
+  server("test-stats-roll-browser"),
   // Both Sales charts: no vertical overflow or scrollbar (at rest and on every frame of a range change), 1920/1280/390 px, LTR and RTL.
   server("test-stats-overflow-browser"),
   server("test-demo-freshen"),
