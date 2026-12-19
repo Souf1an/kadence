@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { frameValue, finalText, isWholeAmount, moneyParts, type RollKind } from "@/lib/stats-format";
 import { formatNumber } from "@/lib/format";
 
-// Sales motion, step 3 (Dec 19): a KPI number that rolls to its new value when the range changes (approved mockup: 600 ms,
+// Sales motion, step 3 (Dec 19): a KPI number that rolls to its new value when the range changes (owner, Dec 19: 400 ms,
 // cubic ease-out, from the number ON SCREEN, so a change mid-roll continues from where it is and the last range wins).
 //  - The server HTML always holds the final value (the first render is the value itself): no roll on first load, nor when
 //    arriving from another page (the component is new), nor when the value is unchanged.
@@ -14,7 +14,7 @@ import { formatNumber } from "@/lib/format";
 //    keeps the widest width from the first frame to the last.
 //  - Screen readers get only the FINAL value (an sr-only span); the rolling digits are aria-hidden. No live region.
 //  - Reduced motion (read live), a hidden tab (rAF is paused; it finishes at once) and the end of the roll all show the final value.
-const DURATION_MS = 600;
+const DURATION_MS = 400;
 type View = { v: number | null; whole: boolean };
 
 export function Roll({ value, kind, locale, currency = "MAD" }: { value: number | null; kind: RollKind; locale: string; currency?: string }) {
@@ -45,9 +45,9 @@ export function Roll({ value, kind, locale, currency = "MAD" }: { value: number 
     const whole = kind === "money" && isWholeAmount(from) && isWholeAmount(value);
     setGhosts([{ v: frameValue(kind, from, whole), whole }, { v: value, whole: isWholeAmount(value) }]);
     setView({ v: frameValue(kind, from, whole), whole });
-    const t0 = performance.now();
+    let t0 = 0;
     const step = (now: number) => {
-      // the first frame's timestamp can be earlier than t0 (it is the frame start): never let progress go below 0
+      // progress stays within 0..1 whatever the frame timestamps are
       const p = Math.max(0, Math.min(1, (now - t0) / DURATION_MS));
       if (p >= 1) {
         done();
@@ -59,7 +59,14 @@ export function Roll({ value, kind, locale, currency = "MAD" }: { value: number 
       raf.current = requestAnimationFrame(step);
     };
     finish.current = done;
-    raf.current = requestAnimationFrame(step);
+    // The clock starts on the SECOND frame, once the new range has painted: a slow paint must not become a jump in the
+    // first visible step.
+    raf.current = requestAnimationFrame(() => {
+      raf.current = requestAnimationFrame((start) => {
+        t0 = start;
+        raf.current = requestAnimationFrame(step);
+      });
+    });
   }, [value, kind]);
 
   useEffect(() => {

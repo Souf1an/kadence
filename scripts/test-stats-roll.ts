@@ -2,7 +2,7 @@
 //   - lib/stats-format.ts prints EXACTLY what the page printed before Roll existed (kpiMoney / formatNumber / "NN%"),
 //     in fr, ar and en, for whole, fractional, zero and huge amounts;
 //   - every frame of a roll is a finite, well-formed text (never NaN), with stable decimals while rolling;
-//   - the Roll component and the page keep the contract: aria-hidden digits + an sr-only FINAL value, 600 ms cubic
+//   - the Roll component and the page keep the contract: aria-hidden digits + an sr-only FINAL value, 400 ms cubic
 //     ease-out from the number on screen, reduced motion and a hidden tab finish at once, only four numbers roll.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +57,7 @@ check("percent frames 90 -> 100 end exactly on 100%", pcts[0] === "90%" && pcts[
 const roll = read("components/stats/roll.tsx");
 const page = read("app/[locale]/kitchen/[slug]/stats/page.tsx");
 const css = read("app/globals.css");
-check("Roll: 600 ms with a cubic ease-out, from the number on screen (onScreen ref)", /DURATION_MS = 600/.test(roll) && /1 - Math\.pow\(1 - p, 3\)/.test(roll) && /const from = onScreen\.current/.test(roll));
+check("Roll: 400 ms with a cubic ease-out, from the number on screen (onScreen ref)", /DURATION_MS = 400/.test(roll) && /1 - Math\.pow\(1 - p, 3\)/.test(roll) && /const from = onScreen\.current/.test(roll));
 check("Roll: progress is clamped to 0..1 (the first frame timestamp can precede the start: no dip below the start number)", /Math\.max\(0, Math\.min\(1, \(now - t0\) \/ DURATION_MS\)\)/.test(roll));
 check("Roll: the first render is the value itself (no roll on first load or arrival)", /useState<View>\(\{ v: value,/.test(roll) && /if \(target\.current === value\) return;/.test(roll));
 check("Roll: to or from no value, reduced motion and a hidden tab switch directly", /from === null \|\| value === null/.test(roll) && /prefers-reduced-motion: reduce/.test(roll) && /document\.hidden/.test(roll));

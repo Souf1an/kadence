@@ -169,7 +169,7 @@ async function main() {
       const rf = rollingFrames(base.fr);
       const span = rf.length ? rf[rf.length - 1].t - rf[0].t : 0;
       check(`7d -> 30d: sales, orders, average order and on-tempo are the numbers that roll (${NAMES.map((n, i) => `${n}:${rollingFrames(base.fr, i).length}`).join(" ")} frames)`, [1, 2, 3].every((i) => rollingFrames(base.fr, i).length > 10), JSON.stringify(base.before) + JSON.stringify(base.after));
-      check(`7d -> 30d: the roll lasts about 600 ms (${Math.round(span)} ms from first to last rolling frame)`, span >= 450 && span <= 900, String(span));
+      check(`7d -> 30d: the roll lasts about 400 ms (${Math.round(span)} ms from first to last rolling frame)`, span >= 300 && span <= 600, String(span));
       for (const i of [1, 2]) {
         const distinct = new Set(rollingFrames(base.fr, i).map((f) => f.vis[i]));
         check(`7d -> 30d: ${NAMES[i]} shows many intermediate numbers (${distinct.size} distinct)`, distinct.size >= 5);
@@ -182,7 +182,7 @@ async function main() {
 
     // ---- rule 3: a change mid-roll continues from the number on screen; the last range wins ----
     {
-      // A range answer takes longer than the 600 ms roll on this remote dev database, so a second CLICK can never land mid-roll.
+      // A range answer takes longer than the 400 ms roll on this remote dev database, so a second CLICK can never land mid-roll.
       // Browser Back is the real action that does: the previous range comes from the router cache, instantly, 100 ms into the roll (42% of the way, so a restart from the wrong number is a big jump).
       const back = async () => { await sleep(100); await ev("history.back(), true"); await waitSearch("range=7d"); };
       let r = await change("en", "7d", "30d", back);
@@ -194,14 +194,14 @@ async function main() {
       const v7 = asCentimes(r.before[1], "en"), v30 = Math.max(...series);
       const span = Math.abs(v30 - v7);
       // Continuity, judged against the time between frames (a loaded machine drops frames): no step may be larger than the fastest
-      // moment of a 600 ms cubic ease-out allows (3 x span / 600 per ms) over that frame gap, plus 25 % and one MAD of slack.
+      // moment of a 400 ms cubic ease-out allows (3 x span / 400 per ms) over that frame gap, plus 25 % and one MAD of slack.
       const pts = r.fr.map((f) => ({ t: f.t, n: asCentimes(f.vis[1], "en") })).filter((x) => !Number.isNaN(x.n));
       const bad: string[] = [];
       for (let i = 1; i < pts.length; i++) {
-        const allowed = ((Math.abs(asCentimes(base.after[1], "en") - v7) * 3 * Math.max(17, pts[i].t - pts[i - 1].t)) / 600) * 1.25 + 100; // one animation frame is 16.7 ms: the two recorder samples can be closer than the frames they show
+        const allowed = ((Math.abs(asCentimes(base.after[1], "en") - v7) * 3 * Math.max(17, pts[i].t - pts[i - 1].t)) / 400) * 1.25 + 100; // one animation frame is 16.7 ms: the two recorder samples can be closer than the frames they show
         if (Math.abs(pts[i].n - pts[i - 1].n) > allowed) bad.push(`${(pts[i - 1].n / 100).toFixed(2)} -> ${(pts[i].n / 100).toFixed(2)} in ${Math.round(pts[i].t - pts[i - 1].t)} ms`);
       }
-      if (bad.length) { const j = pts.findIndex((x, i) => i > 0 && Math.abs(x.n - pts[i - 1].n) > ((Math.abs(asCentimes(base.after[1], "en") - v7) * 3 * Math.max(17, x.t - pts[i - 1].t)) / 600) * 1.25 + 100); console.log(`NOTE  frames around the first big step (v7=${v7}): ${pts.slice(Math.max(0, j - 4), j + 4).map((x) => `${(x.n / 100).toFixed(2)}@${Math.round(x.t)}`).join(" ")} ; rolling flags ${r.fr.slice(Math.max(0, j - 4), j + 4).map((f) => f.rolling[1] ? "R" : "-").join("")}`); }
+      if (bad.length) { const j = pts.findIndex((x, i) => i > 0 && Math.abs(x.n - pts[i - 1].n) > ((Math.abs(asCentimes(base.after[1], "en") - v7) * 3 * Math.max(17, x.t - pts[i - 1].t)) / 400) * 1.25 + 100); console.log(`NOTE  frames around the first big step (v7=${v7}): ${pts.slice(Math.max(0, j - 4), j + 4).map((x) => `${(x.n / 100).toFixed(2)}@${Math.round(x.t)}`).join(" ")} ; rolling flags ${r.fr.slice(Math.max(0, j - 4), j + 4).map((f) => f.rolling[1] ? "R" : "-").join("")}`); }
       check(`mid-roll change (7d -> 30d -> 7d): sales continues from the number on screen, no step beyond what the ease allows for the frame gap (${pts.length} frames)`, span > 0 && bad.length === 0, bad.slice(0, 2).join("; "));
       const rf = rollingFrames(r.fr, 1);
       { const k = series.indexOf(Math.max(...series)); const around = r.fr.filter((f) => !Number.isNaN(asCentimes(f.vis[1], "en"))); console.log(`NOTE  around the peak: ${around.slice(Math.max(0, k - 3), k + 4).map((f) => `${f.vis[1]} t=${Math.round(f.t)} roll=${f.rolling[1]}`).join(" | ")}`); }
