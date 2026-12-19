@@ -1921,6 +1921,7 @@
   }
   /* Six ranges: they wrap (never a sideways scroll that hides some) on a narrow screen. */
   .sales-ranges {
+    position: relative; /* the pill's frame */
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
@@ -1930,9 +1931,13 @@
     border-radius: 1.625rem;
   }
   .sales-range {
-    display: inline-flex;
+    position: relative;
+    z-index: 1; /* above the pill */
+    display: inline-grid;
+    grid-template-rows: auto 0;
+    align-content: center;
+    justify-items: center;
     flex-shrink: 0;
-    align-items: center;
     min-height: 2.75rem;
     padding: 0 1rem;
     border: 1.5px solid transparent;
@@ -1950,10 +1955,72 @@
   .sales-range:hover {
     background-color: var(--sunk);
   }
-  .sales-range[aria-current="page"] {
+  /* Reserves the bold width in every link, so choosing a range moves nothing. */
+  .sales-range::after {
+    content: attr(data-label);
+    visibility: hidden;
+    overflow: hidden;
+    font-weight: 600;
+  }
+  /* The chosen range (data-on: the server's on load, the clicked one while it loads). The link draws the pill itself until
+     JavaScript places .range-pill there (components/stats/range-picker.tsx); then only the pill does. */
+  .sales-range[data-on] {
     background-color: var(--surface-solid);
     border-color: var(--ink);
     font-weight: 600;
+  }
+  .sales-ranges[data-pill] .sales-range[data-on] {
+    background-color: transparent;
+    border-color: transparent;
+  }
+  .range-pill {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    transform: translate(var(--x), var(--y));
+  }
+  .sales-ranges[data-pill] .range-pill {
+    display: block;
+  }
+  .range-pill > i {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    height: var(--h);
+    background-color: var(--surface-solid);
+    border: 1.5px solid var(--ink);
+  }
+  .range-pill > .range-pill-left {
+    width: calc(var(--h) / 2);
+    border-right: 0;
+    border-radius: 999px 0 0 999px;
+  }
+  .range-pill > .range-pill-right {
+    width: calc(var(--h) / 2);
+    border-left: 0;
+    border-radius: 0 999px 999px 0;
+    transform: translateX(calc(var(--w) - var(--h) / 2));
+  }
+  /* Straight edges only, so stretching it distorts nothing; it overlaps each cap by half a pixel (no seam). */
+  .range-pill > .range-pill-mid {
+    width: 100px;
+    border-width: 1.5px 0;
+    transform-origin: left center;
+    transform: translateX(calc(var(--h) / 2 - 0.5px)) scaleX(var(--s));
+  }
+  .sales-ranges[data-pill-slide] .range-pill,
+  .sales-ranges[data-pill-slide] .range-pill > i {
+    transition: transform var(--motion-ms, 300ms) var(--motion-ease, cubic-bezier(0.2, 0.8, 0.2, 1));
+  }
+  /* Waiting for a range: the old KPI numbers dim; they come back as the new ones roll in. */
+  .roll {
+    transition: opacity 150ms ease;
+  }
+  main[data-range-waiting] .roll {
+    opacity: 0.6;
   }
   .sales-kpis {
     display: grid;

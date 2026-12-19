@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { getStaffContext } from "@/lib/staff";
@@ -13,6 +12,7 @@ import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { SalesMotionFlag } from "@/components/stats/motion-flag";
+import { RangePicker } from "@/components/stats/range-picker";
 import { Roll } from "@/components/stats/roll";
 import { dishKeys } from "@/lib/stats-keys";
 import { BarChart } from "./charts";
@@ -107,14 +107,12 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
       <div className="sales-head">
         <h1 className="text-3xl font-semibold">{t("title")}</h1>
-        {/* Range picker: plain GET links */}
-        <nav aria-label={t("rangeLabel")} className="sales-ranges">
-          {RANGE_KEYS.map((k) => (
-            <Link key={k} href={`/kitchen/${slug}/stats?range=${k}`} aria-current={k === key ? "page" : undefined} className="sales-range">
-              {t(`ranges.${k}`)}
-            </Link>
-          ))}
-        </nav>
+        {/* Range picker: plain GET links with a sliding pill (components/stats/range-picker.tsx) */}
+        <RangePicker
+          label={t("rangeLabel")}
+          active={key}
+          ranges={RANGE_KEYS.map((k) => ({ key: k, href: `/kitchen/${slug}/stats?range=${k}`, label: t(`ranges.${k}`) }))}
+        />
       </div>
       <p className="mt-2 text-sm text-muted">{periodText}</p>
 
