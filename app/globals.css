@@ -1983,6 +1983,19 @@
   .kpi-money {
     white-space: nowrap;
   }
+  /* A rolling KPI number (components/stats/roll.tsx). The visible text and two invisible copies (the start and the end of
+     a roll) share ONE grid cell, so the number's box keeps the widest width and nothing next to it moves while it rolls. */
+  .roll {
+    display: inline-grid;
+  }
+  .roll > * {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  .roll-ghost {
+    visibility: hidden;
+    pointer-events: none;
+  }
   .kpi-cur {
     margin-inline: 0.25em;
     font-size: 0.5em;

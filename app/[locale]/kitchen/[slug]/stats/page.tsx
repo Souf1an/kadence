@@ -6,13 +6,14 @@ import { getStaffContext } from "@/lib/staff";
 import { statsAccess } from "@/lib/stats-access";
 import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core";
 import { addDays, parseRange, RANGE_KEYS, resolveRange } from "@/lib/stats-range";
-import { changeRatio, formatChange, intlLocale, formatLocalDay, formatNumber, formatPrice, formatShare, formatTime } from "@/lib/format";
+import { changeRatio, formatChange, formatLocalDay, formatNumber, formatPrice, formatShare, formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { TEMPO_BUDGET_MIN } from "@/lib/tempo";
 import { DishPhoto } from "@/components/dish-photo";
 import { isolate } from "@/lib/bidi";
 import { formatQuantity, isDisplayUnit } from "@/lib/inventory-units";
 import { SalesMotionFlag } from "@/components/stats/motion-flag";
+import { Roll } from "@/components/stats/roll";
 import { dishKeys } from "@/lib/stats-keys";
 import { BarChart } from "./charts";
 
@@ -61,25 +62,13 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
 
   // KPI cards after "On tempo": value, change vs the comparison period (a pill with an arrow), or a note.
   const vsText = t(`vs.${key}`);
-  // KPI money: the number large and the currency small, on one line (as the mockup); a whole amount
-  // drops ".00". The parts and their order come from Intl, so every language keeps its own order.
-  const kpiMoney = (centimes: number) => {
-    const parts = new Intl.NumberFormat(intlLocale(locale), {
-      style: "currency",
-      currency,
-      ...(centimes % 100 === 0 ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
-    }).formatToParts(centimes / 100);
-    return (
-      <span dir="ltr" className="kpi-money">
-        {parts.map((p, i) => (p.type === "currency" ? <span key={i} className="kpi-cur">{p.value}</span> : p.type === "literal" && p.value.trim() === "" ? null : <span key={i}>{p.value}</span>))}
-      </span>
-    );
-  };
+  // KPI numbers: Roll (components/stats/roll.tsx) draws the final value on the server and rolls on a range change. Money:
+  // the number large and the currency small, a whole amount drops ".00" (lib/stats-format.ts).
   const kpiCards: { label: string; value: React.ReactNode; field?: keyof Totals; empty?: boolean; note?: string }[] = [
-    { label: t("kpi.sales"), value: kpiMoney(current.sales), field: "sales" },
-    { label: t("kpi.orders"), value: num(current.orders), field: "orders" },
+    { label: t("kpi.sales"), value: <Roll kind="money" value={current.sales} locale={locale} currency={currency} />, field: "sales" },
+    { label: t("kpi.orders"), value: <Roll kind="int" value={current.orders} locale={locale} />, field: "orders" },
     { label: t("kpiActive"), value: num(inProgress.orders), note: t("activeNote", { value: isolate(money(inProgress.value)) }) },
-    { label: t("kpi.averageOrder"), value: hasSales ? kpiMoney(current.averageOrder) : "—", field: "averageOrder", empty: !hasSales },
+    { label: t("kpi.averageOrder"), value: <Roll kind="money" value={hasSales ? current.averageOrder : null} locale={locale} currency={currency} />, field: "averageOrder", empty: !hasSales },
   ];
 
   // Costs and margin (owner-only page). Margin figures are only shown with their coverage, and as
@@ -142,7 +131,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
             )}
           </div>
           <div className="kpi-tempo-row">
-            <p className="kpi-tempo-value num" dir="ltr">{onPct === null ? "—" : `${onPct}%`}</p>
+            <p className="kpi-tempo-value num" dir="ltr"><Roll kind="percent" value={onPct} locale={locale} /></p>
             <span className="kpi-ticks" aria-hidden="true">
               {Array.from({ length: TICKS }, (_, i) => <i key={i} className={i < ticksOn ? "on" : undefined} style={{ "--i": i } as React.CSSProperties} />)}
             </span>
