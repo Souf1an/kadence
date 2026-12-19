@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { prisma } from "../lib/prisma";
-import { hashClientIp } from "../lib/throttle";
+import { createSalesFixture, type SalesFixture } from "./sales-fixture";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
@@ -84,20 +84,19 @@ async function main() {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: SAMPLER });
   await send("Network.setExtraHTTPHeaders", { headers: { "x-forwarded-for": IP } });
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-  const tokens: string[] = [];
+  let fx: SalesFixture | undefined;
+  let SLUG = "";
   const href = (r: string) => `document.querySelector('main a.sales-range[href*="range=${r}"]')`;
   try {
-    // owner, through the real button
-    await go("/en");
-    await ev(`(() => { const f = [...document.querySelectorAll('form[action="/api/demo-login"]')].find((x) => x.innerHTML.includes('value="owner"')); f.querySelector('button').click(); })()`);
-    await sleep(9000);
-    const cookies = (await send<{ cookies: { name: string; value: string }[] }>("Network.getCookies", { urls: [BASE] })).cookies;
-    const tok = cookies.find((c) => c.name.endsWith("session_token"))?.value;
-    if (tok) tokens.push(decodeURIComponent(tok).split(".")[0]);
+    // A throwaway owner and restaurant with known orders (scripts/sales-fixture.ts): today and yesterday are EMPTY,
+    // 7d, 30d and last month have data, whatever the age of the dev demo.
+    fx = await createSalesFixture(BASE, IP);
+    SLUG = fx.slug;
+    for (const c of fx.cookies) await send("Network.setCookie", { name: c.name, value: c.value, url: BASE, path: "/" });
 
     // ---- first load: nothing animates ----
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
-    await go("/en/kitchen/demo/stats?range=7d");
+    await go(`/en/kitchen/${SLUG}/stats?range=7d`);
     let s = await samp();
     check("first load: the sampler ran, and no transition or animation ran on the Sales page", s.frames > 20 && s.max === 0, JSON.stringify(s));
     check("first load: the page has bars, dish fills and tempo ticks to move", (await ev<number[]>("[...['main .chart-rise', 'main .top-dish-bar i', 'main .kpi-ticks i'].map((q) => document.querySelectorAll(q).length)]")).every((n) => n > 0));
@@ -133,7 +132,7 @@ async function main() {
 
     // ---- dish fills: LTR and RTL ----
     for (const l of ["en", "ar"]) {
-      await go(`/${l}/kitchen/demo/stats?range=7d`);
+      await go(`/${l}/kitchen/${SLUG}/stats?range=7d`);
       const fills = await ev<{ r: number; frac: number; side: string }[]>(`[...document.querySelectorAll('main .top-dish-bar')].map((t) => { const f = t.querySelector('i'); const tr = t.getBoundingClientRect(), fr = f.getBoundingClientRect(); const l = Math.max(tr.left, fr.left), r = Math.min(tr.right, fr.right); const w = tr.width; return { r: Number(f.style.getPropertyValue('--r')), frac: Math.max(0, r - l) / w, side: Math.abs(l - tr.left) < 0.6 ? 'start-left' : Math.abs(r - tr.right) < 0.6 ? 'right' : 'other' }; })`);
       const want = l === "ar" ? "right" : "start-left";
       check(`/${l}: each dish fill shows its share (${fills.map((f) => f.frac.toFixed(2)).join(" ")}) from the ${l === "ar" ? "right" : "left"} edge`, fills.length > 0 && fills.every((f) => Math.abs(f.frac - f.r) < 0.02 && (f.r >= 0.995 || f.side === want)), JSON.stringify(fills));
@@ -141,7 +140,7 @@ async function main() {
 
     // ---- reduced motion: no transition at all ----
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await go("/en/kitchen/demo/stats?range=7d");
+    await go(`/en/kitchen/${SLUG}/stats?range=7d`);
     await ev("window.__samp.reset(), true");
     await ev(`${href("30d")}.click(), true`);
     check("reduced motion: the new range arrives", await waitSearch("range=30d"));
@@ -153,7 +152,7 @@ async function main() {
     // phone width, still nothing running
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-    await go("/en/kitchen/demo/stats?range=7d");
+    await go(`/en/kitchen/${SLUG}/stats?range=7d`);
     s = await samp();
     check("phone width: first load animates nothing either", s.max === 0, JSON.stringify(s));
 
@@ -165,7 +164,7 @@ async function main() {
     // the start of a transform transition, in px: the last number of its first keyframe (a matrix) or the translateY length
     const startPx = (raw: string | undefined) => { const first = raw ? (JSON.parse(raw) as string[])[0] ?? "" : ""; const m = /,\s*(-?[\d.]+)\)\s*$/.exec(first) ?? /translateY\((-?[\d.]+)px\)/.exec(first); return m ? parseFloat(m[1]) : null; };
     const change = async (a: string, b: string): Promise<Run> => {
-      await go(`/en/kitchen/demo/stats?range=${a}`);
+      await go(`/en/kitchen/${SLUG}/stats?range=${a}`);
       const before = await ev<number[][]>(RS);
       await ev("window.__samp.reset(), true");
       await ev(`${href(b)}.click(), true`);
@@ -198,19 +197,19 @@ async function main() {
     }
     {
       // arriving from another page of the app: nothing rises, the flag arrives later, and goes when Sales is left
-      await go("/en/kitchen/demo/menu");
+      await go(`/en/kitchen/${SLUG}/menu`);
       await ev("window.__samp.reset(), true");
-      await ev(`document.querySelector('a[href*="/stats"]:not(main a)').click(), true`);
+      await ev(`document.querySelector('a[href$="/stats"]:not(main a)').click(), true`);
       for (let i = 0; i < 200 && !(await ev<boolean>("!!document.querySelector('main .chart-rise')")); i++) await sleep(50);
       await sleep(1200);
       const sm = await samp();
       check(`arriving from another page: Sales shows its charts and no bar rises (${Object.keys(sm.rise).length} rise animations)`, (await ev<boolean>("!!document.querySelector('main .chart-rise')")) && Object.keys(sm.rise).length === 0);
       check("the flag is set once Sales has painted", await ev<boolean>("!!document.querySelector('main[data-sales-motion]')"));
-      await ev(`document.querySelector('a[href*="/menu"]:not(main a)').click(), true`);
+      await ev(`document.querySelector('a[href$="/menu"]:not(main a)').click(), true`);
       for (let i = 0; i < 100 && !(await ev<string>("location.pathname")).endsWith("/menu"); i++) await sleep(50);
       await sleep(400);
       check("leaving Sales removes the flag", await ev<boolean>("!document.querySelector('[data-sales-motion]')"));
-      await ev(`document.querySelector('a[href*="/stats"]:not(main a)').click(), true`);
+      await ev(`document.querySelector('a[href$="/stats"]:not(main a)').click(), true`);
       for (let i = 0; i < 200 && !(await ev<boolean>("!!document.querySelector('main .chart-rise')")); i++) await sleep(50);
       await sleep(300);
       check("and coming back to Sales again does not rise either (flag starts absent)", Object.keys((await samp()).rise).length === 0);
@@ -231,10 +230,8 @@ async function main() {
     try { await send("Browser.close"); } catch { /* */ }
     ws.close(); spawnSync("taskkill", ["/PID", String(edge.pid), "/T", "/F"], { stdio: "ignore" }); await sleep(800);
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-    if (tokens.length) await prisma.session.deleteMany({ where: { token: { in: tokens } } });
-    await prisma.throttleBucket.deleteMany({ where: { key: { in: [`demo-login:ip:${hashClientIp(IP)}`, `demo-write:ip:${hashClientIp(IP)}`] } } });
-    const left = { sessions: tokens.length ? await prisma.session.count({ where: { token: { in: tokens } } }) : 0, throttle: await prisma.throttleBucket.count({ where: { key: { in: [`demo-login:ip:${hashClientIp(IP)}`, `demo-write:ip:${hashClientIp(IP)}`] } } }) };
-    check(`cleanup: zero rows left ${JSON.stringify(left)}`, left.sessions === 0 && left.throttle === 0);
+    const left = fx ? await fx.cleanup() : { restaurants: 0, orders: 0, users: 0, sessions: 0, rateLimitRows: 0 };
+    check(`cleanup: zero rows left ${JSON.stringify(left)}`, Object.values(left).every((n) => n === 0));
     await prisma.$disconnect();
   }
   console.log(`\n${passed} passed, ${failed} failed`);

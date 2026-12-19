@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { prisma } from "../lib/prisma";
-import { hashClientIp } from "../lib/throttle";
+import { createSalesFixture, type SalesFixture } from "./sales-fixture";
 
 const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
@@ -63,22 +63,22 @@ async function main() {
   const waitSearch = async (frag: string) => { for (let i = 0; i < 400; i++) { if ((await ev<string>("location.search")).includes(frag)) return true; await sleep(50); } return false; };
   await send("Page.enable"); await send("Runtime.enable"); await send("Network.enable");
   await send("Network.setExtraHTTPHeaders", { headers: { "x-forwarded-for": IP } });
-  const tokens: string[] = [];
+  let fx: SalesFixture | undefined;
+  let SLUG = "";
   const fmt = (m: Metrics) => m.map((x) => `${x.sh}/${x.ch}`).join(" ");
   try {
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-    await go("/en");
-    await ev(`(() => { const f = [...document.querySelectorAll('form[action="/api/demo-login"]')].find((x) => x.innerHTML.includes('value="owner"')); f.querySelector('button').click(); })()`);
-    await sleep(9000);
-    const cookies = (await send<{ cookies: { name: string; value: string }[] }>("Network.getCookies", { urls: [BASE] })).cookies;
-    const tok = cookies.find((c) => c.name.endsWith("session_token"))?.value;
-    if (tok) tokens.push(decodeURIComponent(tok).split(".")[0]);
+    // A throwaway owner and restaurant with known orders (scripts/sales-fixture.ts): today and yesterday are EMPTY,
+    // 7d, 30d and last month have data, whatever the age of the dev demo.
+    fx = await createSalesFixture(BASE, IP);
+    SLUG = fx.slug;
+    for (const c of fx.cookies) await send("Network.setCookie", { name: c.name, value: c.value, url: BASE, path: "/" });
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }, { name: "prefers-reduced-motion", value: "no-preference" }] });
 
     for (const w of [1920, 1280, 390]) for (const l of ["en", "ar"]) {
       const tag = `${w}px ${l === "ar" ? "RTL" : "LTR"}`;
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: 3200, deviceScaleFactor: 1, mobile: w < 768 });
-      await go(`/${l}/kitchen/demo/stats?range=7d`);
+      await go(`/${l}/kitchen/${SLUG}/stats?range=7d`);
       const rest = await ev<Metrics>(METRICS);
       check(`${tag}: two chart scrollers on the page`, rest.length === 2, String(rest.length));
       check(`${tag}: at rest no vertical overflow (scrollHeight/clientHeight ${fmt(rest)})`, rest.every((x) => x.sh <= x.ch), fmt(rest));
@@ -98,7 +98,7 @@ async function main() {
       }
       // a range change that changes the bar count, both ways, every frame sampled
       for (const [from, to] of [["7d", "30d"], ["30d", "7d"]] as const) {
-        await go(`/${l}/kitchen/demo/stats?range=${from}`);
+        await go(`/${l}/kitchen/${SLUG}/stats?range=${from}`);
         await ev(`(${SAMPLER}), window.__ov.reset(), true`);
         await ev(`document.querySelector('main a.sales-range[href*="range=${to}"]').click(), true`);
         const arrived = await waitSearch(`range=${to}`);
@@ -118,10 +118,8 @@ async function main() {
     try { await send("Browser.close"); } catch { /* */ }
     ws.close(); spawnSync("taskkill", ["/PID", String(edge.pid), "/T", "/F"], { stdio: "ignore" }); await sleep(800);
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
-    if (tokens.length) await prisma.session.deleteMany({ where: { token: { in: tokens } } });
-    await prisma.throttleBucket.deleteMany({ where: { key: { in: [`demo-login:ip:${hashClientIp(IP)}`, `demo-write:ip:${hashClientIp(IP)}`] } } });
-    const left = { sessions: tokens.length ? await prisma.session.count({ where: { token: { in: tokens } } }) : 0, throttle: await prisma.throttleBucket.count({ where: { key: { in: [`demo-login:ip:${hashClientIp(IP)}`, `demo-write:ip:${hashClientIp(IP)}`] } } }) };
-    check(`cleanup: zero rows left ${JSON.stringify(left)}`, left.sessions === 0 && left.throttle === 0);
+    const left = fx ? await fx.cleanup() : { restaurants: 0, orders: 0, users: 0, sessions: 0, rateLimitRows: 0 };
+    check(`cleanup: zero rows left ${JSON.stringify(left)}`, Object.values(left).every((n) => n === 0));
     await prisma.$disconnect();
   }
   console.log(`\n${passed} passed, ${failed} failed`);
