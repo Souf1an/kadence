@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -17,12 +17,12 @@ export default async function KitchenIndex() {
 async function Redirector() {
   const t = await getTranslations("KitchenIndex");
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/sign-in");
+  if (!session) redirect({ href: "/sign-in", locale: await getLocale() });
 
   const membership = await prisma.membership.findFirst({
     where: { userId: session.user.id },
     include: { restaurant: true },
   });
   if (!membership) return <p className="p-6">{t("noRestaurant")}</p>;
-  redirect(`/kitchen/${membership.restaurant.slug}`);
+  redirect({ href: `/kitchen/${membership.restaurant.slug}`, locale: await getLocale() });
 }

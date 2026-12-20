@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { getStaffContext } from "@/lib/staff";
 import { listInventory, type IngredientRow } from "@/lib/inventory-core";
 import { formatQuantity, quantityToInput, UNITS_BY_KIND } from "@/lib/inventory-units";
@@ -30,7 +31,7 @@ async function Inventory({ params }: { params: Params }) {
   const [t, locale] = await Promise.all([getTranslations("Inventory"), getLocale()]);
 
   const staff = await getStaffContext(slug);
-  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "anonymous") redirect({ href: "/sign-in", locale: await getLocale() });
   if (staff.status === "forbidden" || staff.role !== "OWNER") notFound();
 
   const all = await listInventory(staff.restaurant.id);

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { getStaffContext } from "@/lib/staff";
 import { statsAccess } from "@/lib/stats-access";
 import { getLocalToday, getStatsDashboard, type Totals } from "@/lib/stats-core";
@@ -38,7 +39,7 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
 
   const staff = await getStaffContext(slug);
   const access = statsAccess(staff);
-  if (access === "sign-in") redirect("/sign-in");
+  if (access === "sign-in") redirect({ href: "/sign-in", locale: await getLocale() });
   if (access !== "ok" || staff.status !== "ok") notFound();
 
   // searchParams is runtime data: awaited here, inside Suspense.
@@ -108,12 +109,12 @@ async function Stats({ params, searchParams }: { params: Params; searchParams: S
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (../layout.tsx). */}
       <div className="sales-head">
         <h1 className="text-3xl font-semibold">{t("title")}</h1>
-        {/* Range picker: plain GET links with a sliding pill (components/stats/range-picker.tsx). They carry the language, so
-            they are the final URL: without it the proxy redirected every click and prefetch. */}
+        {/* Range picker: plain GET links with a sliding pill (components/stats/range-picker.tsx). Its Link adds the language,
+            so they are final URLs. */}
         <RangePicker
           label={t("rangeLabel")}
           active={key}
-          ranges={RANGE_KEYS.map((k) => ({ key: k, href: `/${locale}/kitchen/${slug}/stats?range=${k}`, label: t(`ranges.${k}`) }))}
+          ranges={RANGE_KEYS.map((k) => ({ key: k, href: `/kitchen/${slug}/stats?range=${k}`, label: t(`ranges.${k}`) }))}
         />
       </div>
       <p className="mt-2 text-sm text-muted">{periodText}</p>

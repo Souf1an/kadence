@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 import { revokeInvite } from "@/lib/invitations";
@@ -31,7 +32,7 @@ async function Team({ params }: { params: Params }) {
   ]);
 
   const staff = await getStaffContext(slug);
-  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "anonymous") redirect({ href: "/sign-in", locale: await getLocale() });
   if (staff.status === "forbidden" || staff.role !== "OWNER") notFound();
 
   const [members, invites] = await Promise.all([

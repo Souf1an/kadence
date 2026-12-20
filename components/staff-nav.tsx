@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { usePathname } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 
 // Owner navigation (slice 2, UX.md section 1). Two forms of the SAME list, switched by CSS at 1024 px:
 // - "side": the desktop sidebar list;

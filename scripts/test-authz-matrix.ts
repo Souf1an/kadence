@@ -144,7 +144,7 @@ function testSource() {
     const rel = relative(ROOT, p).replace(/\\/g, "/");
     const isBoard = /kitchen\/\[slug\]\/page\.tsx$/.test(rel);
     check(`${rel}: getStaffContext + sign-in redirect + notFound for non-members`,
-      /getStaffContext\(slug\)/.test(src) && /redirect\("\/sign-in"\)/.test(src) && /notFound\(\)/.test(src));
+      /getStaffContext\(slug\)/.test(src) && /redirect\(\{ href: "\/sign-in", locale: await getLocale\(\) \}\)/.test(src) && /notFound\(\)/.test(src));
     if (!isBoard) {
       check(`${rel}: owner-only (KITCHEN and WAITER get notFound)`, /role !== "OWNER"/.test(src) || /statsAccess\(staff\)/.test(src));
     }

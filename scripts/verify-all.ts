@@ -93,6 +93,7 @@ export const PLAN: Step[] = [
   npmCheck("check:messages"),
   npmCheck("check:contrast"),
   npmCheck("check:styles"),
+  npmCheck("check:links"),
   { name: "check-env", script: "check-env", args: [TSX, "--env-file=.env", file("check-env"), "--allow-local"] },
   npm("npm-audit", ["audit"], { online: true }),
   npm("npm-audit-prod", ["audit", "--omit=dev"], { online: true }),
@@ -141,6 +142,8 @@ export const PLAN: Step[] = [
   server("test-stats-flip-browser"),
   // Both Sales charts: no vertical overflow or scrollbar (at rest and on every frame of a range change), 1920/1280/390 px, LTR and RTL.
   server("test-stats-overflow-browser"),
+  // Dashboard links carry the language: one click = one request, no redirect; old addresses and QR URLs unchanged.
+  server("test-nav-links-browser"),
   server("test-demo-freshen"),
   server("test-order-status"),
   server("test-customer-ui"),

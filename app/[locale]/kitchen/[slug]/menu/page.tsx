@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 import { formatPrice } from "@/lib/format";
@@ -36,7 +37,7 @@ async function MenuEditor({ params }: { params: Params }) {
   const [t, tRecipes, locale] = await Promise.all([getTranslations("MenuEditor"), getTranslations("Recipes"), getLocale()]);
 
   const staff = await getStaffContext(slug);
-  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "anonymous") redirect({ href: "/sign-in", locale: await getLocale() });
   if (staff.status === "forbidden" || staff.role !== "OWNER") notFound();
 
   const currency = staff.restaurant.currency;

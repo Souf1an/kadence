@@ -20,6 +20,7 @@
     "check:demo": "tsx scripts/check-demo.ts",
     "check:contrast": "tsx scripts/check-contrast.ts",
     "check:styles": "tsx scripts/check-styles.ts",
+    "check:links": "tsx scripts/check-links.ts",
     "check:db-size": "tsx scripts/check-db-size.ts",
     "check:photos": "tsx scripts/check-photo-orphans.ts",
     "test:blob-live": "tsx scripts/test-blob-live.ts",

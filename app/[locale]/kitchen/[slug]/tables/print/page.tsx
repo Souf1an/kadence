@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { Link, redirect } from "@/i18n/navigation";
 import { StaffTools } from "@/components/staff-tools";
 import { isolate } from "@/lib/bidi";
-import { notFound, redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
 import { getAppUrl } from "@/lib/app-url";
@@ -35,7 +35,7 @@ async function Sheet({ params }: { params: Params }) {
   const t = await getTranslations("Tables");
 
   const staff = await getStaffContext(slug);
-  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "anonymous") redirect({ href: "/sign-in", locale: await getLocale() });
   if (staff.status === "forbidden" || staff.role !== "OWNER") notFound();
 
   const tables = await prisma.diningTable.findMany({

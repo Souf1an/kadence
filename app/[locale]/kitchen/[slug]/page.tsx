@@ -1,6 +1,7 @@
 import { Suspense } from "react";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { redirect } from "@/i18n/navigation";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
 import { KitchenLive } from "@/components/kitchen-live";
@@ -55,7 +56,7 @@ async function Board({ params }: { params: Params }) {
   const [t, locale] = await Promise.all([getTranslations("Kitchen"), getLocale()]);
 
   const staff = await getStaffContext(slug);
-  if (staff.status === "anonymous") redirect("/sign-in");
+  if (staff.status === "anonymous") redirect({ href: "/sign-in", locale: await getLocale() });
   if (staff.status === "forbidden") notFound();
 
   const orders = await prisma.order.findMany({

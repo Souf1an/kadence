@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { Link, useRouter } from "@/i18n/navigation";
 
 // Sales motion, step 4 (Dec 19): the range links, with a pill that slides to the clicked range at once.
 //  - The links stay plain links to the same URLs: they work before JavaScript, and Ctrl/Cmd/Shift/middle click are the
-//    browser's own (next/link only calls onNavigate for a plain click or Enter).
+//    browser's own (Next's Link only calls onNavigate for a plain click or Enter).
 //  - A plain click navigates inside OUR transition, so `pending` is true exactly while that navigation is on its way, also
 //    when it ends on the range already shown. The pill follows the clicked range only while pending, otherwise the server's
 //    `active` one: it cannot stay stuck, and Back/Forward follow the URL. aria-current is the server's, never optimistic.

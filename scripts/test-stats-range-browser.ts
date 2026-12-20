@@ -89,6 +89,7 @@ async function main() {
   // ---- the slow network: range answers (RSC, not prefetches) wait `delay[range]` ms; scripts can be held back ----
   let delay: Record<string, number> = {};
   let asked: string[] = []; // the ranges actually requested, in order
+  let released: string[] = []; // the ranges whose held answer has been let through
   let holdScripts = false;
   let heldScripts: string[] = [];
   const go_on = (requestId: string) => send("Fetch.continueRequest", { requestId }).catch(() => undefined); // a dropped request is gone: fine
@@ -106,7 +107,7 @@ async function main() {
     if (process.env.RANGE_LOG) console.log("REQ", range, requestId, new URL(request.url).pathname);
     if (/\.[1-9]\d*$/.test(requestId)) return void go_on(requestId); // a redirect hop of a request already counted and held
     asked.push(range);
-    setTimeout(() => void go_on(requestId), delay[range] ?? 0);
+    setTimeout(() => { released.push(range); void go_on(requestId); }, delay[range] ?? 0);
   });
 
   // every page request for a range as the browser sent it (a redirect hop arrives as one more, with redirectResponse)
@@ -130,7 +131,7 @@ async function main() {
   };
   const state = () => ev<State>(STATE);
   const rec = () => ev<Rec>("({ on: window.__rec.on, dim: window.__rec.dim, pill: window.__rec.pill, props: window.__rec.props, rolls: window.__rec.rolls })");
-  const reset = async () => { asked = []; await ev("window.__rec.reset(), true"); };
+  const reset = async () => { asked = []; released = []; await ev("window.__rec.reset(), true"); };
   const href = (r: string) => `document.querySelector('main a.sales-range[href*="range=${r}"]')`;
   const click = (r: string) => ev(`${href(r)}.click(), true`);
   const until = async (k: string, ms = 20000) => { const end = Date.now() + ms; let s = await state(); while (!settled(s, k) && Date.now() < end) { await sleep(100); s = await state(); } return s; };
@@ -293,10 +294,21 @@ async function main() {
         await reset();
         await click("month"); await sleep(600);
         const mid = await state();
-        await ev("history.back(), true");
-        await sleep(400);
+        // Wait for the real events, not a fixed time (a slow machine delivers Back late). What the page looks like at the
+        // instant the picker shows the previous range is kept; then the pill's slide is let finish; all of it must happen
+        // while the slow answer is still held, so nothing here can be that answer's doing.
+        await ev(`(() => { const q = (x) => document.querySelector(x); const range = (a) => a ? new URL(a.href).searchParams.get('range') : null;
+          window.__back = null;
+          const o = new MutationObserver(() => { if (range(q('main a.sales-range[data-on]')) !== '7d') return; o.disconnect();
+            window.__back = { url: new URL(location.href).searchParams.get('range'), current: range(q('main a.sales-range[aria-current="page"]')), dim: !!q('main[data-range-waiting]') }; });
+          o.observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-on'] });
+          history.back(); })()`);
+        const first = await ev<{ url: string; current: string; dim: boolean } | null>(`new Promise((res) => { const end = performance.now() + 10000; const tick = () => {
+          const moving = () => document.getAnimations().some((a) => a.effect && a.effect.target && a.effect.target.closest('.range-pill, .roll'));
+          if ((window.__back && !moving()) || performance.now() > end) return res(window.__back); requestAnimationFrame(tick); }; tick(); })`);
         const s = await state();
-        check("Back while a range is loading: pill, URL and aria-current are on the previous range at once, no dim", mid.on === "month" && mid.dim && settled(s, "7d"), JSON.stringify([mid.on, mid.dim, s]));
+        const stillHeld = !released.includes("month");
+        check("Back while a range is loading: pill, URL and aria-current are on the previous range at once, no dim", mid.on === "month" && mid.dim && first?.url === "7d" && first.current === "7d" && !first.dim && stillHeld && settled(s, "7d"), JSON.stringify([mid.on, mid.dim, first, stillHeld, s]));
         await sleep(4500);
         const late = await state();
         check("Back while loading: the dropped answer changes nothing when it arrives", settled(late, "7d") && JSON.stringify(await texts()) === JSON.stringify(await fresh("en", "7d")), JSON.stringify(late));
@@ -315,6 +327,9 @@ async function main() {
           await go(url("en", "7d"));
           await ev("window.__keep = 1, true");
           await reset();
+          // whether the click reached the link and was left to the browser (so a missing tab can be told apart from a missed click)
+          await ev(`(() => { window.__click = null; const see = (e) => { const a = e.target.closest && e.target.closest('a.sales-range'); window.__click = { type: e.type, range: a && new URL(a.href).searchParams.get('range'), prevented: e.defaultPrevented }; };
+            addEventListener('click', see, { once: true }); addEventListener('auxclick', see, { once: true }); })()`);
           const at = await ev<{ x: number; y: number }>(`(() => { const b = ${href("30d")}.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
           for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button, modifiers, clickCount: 1 });
           const others = async () => (await targets()).filter((t) => t.type === "page" && t.id !== target!.id && t.url.startsWith("http"));
@@ -324,11 +339,12 @@ async function main() {
           const kept = await ev<boolean>("window.__keep === 1").catch(() => false);
           const s = await state();
           const r = await rec();
-          const newTab = opened.some((t) => t.url.includes("range=30d")) && kept && r.on.length === 0 && r.dim.length === 0 && r.pill === 0 && settled(s, "7d");
+          const clicked = await ev<{ type: string; range: string | null; prevented: boolean } | null>("window.__click || null").catch(() => null);
+          const newTab = clicked?.range === "30d" && !clicked.prevented && opened.some((t) => t.url.includes("range=30d")) && kept && r.on.length === 0 && r.dim.length === 0 && r.pill === 0 && settled(s, "7d");
           // Cmd (meta) is not an "open in a new tab" key for Edge on Windows: there the browser follows the link itself, a whole
           // new document. Either way it is the browser's doing, never the picker's.
           const browserFollowed = modifiers === 4 && !kept && s.url === "30d";
-          check(`${name}: the link opens the browser's way (${browserFollowed ? "followed by the browser, a new document" : "a new tab; nothing moves here"})`, newTab || browserFollowed, JSON.stringify([opened.map((t) => t.url), kept, r, s]));
+          check(`${name}: the link opens the browser's way (${browserFollowed ? "followed by the browser, a new document" : "a new tab; nothing moves here"})`, newTab || browserFollowed, JSON.stringify([clicked, opened.map((t) => t.url.split("?")[1]), kept, r, s]));
           for (const t of opened) await fetch(`http://127.0.0.1:${PORT}/json/close/${t.id}`).catch(() => undefined);
           await send("Page.bringToFront");
           await sleep(300);
