@@ -27,6 +27,7 @@ import { DemoNotice } from "@/components/demo-notice";
 import { PhoneReveal } from "@/components/phone-reveal";
 import { InlineScript } from "@/components/inline-script";
 import { LandingGlass } from "@/components/landing-glass";
+import { LandingAnalytics } from "@/components/landing/analytics";
 import { plexMono, readex } from "@/components/landing-fonts";
 import { LANDING_GLASS_SCRIPT } from "@/lib/landing-glass";
 
@@ -476,6 +477,8 @@ export default async function LandingPage({ params }: { params: Params }) {
           </div>
         </div>
       </footer>
+      {/* Vercel production builds only: nothing from local builds, tests or previews. Read at build time. */}
+      {process.env.VERCEL_ENV === "production" && <LandingAnalytics />}
     </div>
   );
 }

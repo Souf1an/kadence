@@ -1,6 +1,6 @@
 # Data inventory
 
-What personal data Kadence stores, where, for how long, and how it can be deleted. Facts about the code as of November 27, 2026; this is not legal advice and draws no legal conclusions. Update it whenever a model, cookie or retention rule changes.
+What personal data Kadence stores, where, for how long, and how it can be deleted. Facts about the code as of November 27, 2026 (cookies, browser storage and analytics: December 20, 2026); this is not legal advice and draws no legal conclusions. Update it whenever a model, cookie or retention rule changes.
 
 ## Who has data in Kadence
 
@@ -35,7 +35,25 @@ Outside the database, the hosting provider keeps its own request logs (URL paths
 | `NEXT_LOCALE` | Cookie | next-intl | Remembers the chosen language |
 | `kadence-theme` | localStorage | The light/dark switch | `"light"` or `"dark"`; absent means "follow the device" |
 
-No sessionStorage, IndexedDB, analytics or third-party cookies are used. The customer's cart lives in page memory only.
+No IndexedDB or third-party cookies are used. The customer's cart lives in page memory only. The customer menu uses sessionStorage: `kadence-glass` (lighter visuals on a slow phone) and `kadence-order:<slug>:<table code>` (the sent order, to show its status).
+
+## Analytics (public landing page only)
+
+Vercel Web Analytics (`@vercel/analytics`) runs on `/fr`, `/en` and `/ar`, only in builds made by Vercel's production environment. Never on customer, staff, demo, sign-in, invitation or print pages. Page views only, no custom events. `lib/analytics-filter.ts` sends the landing address without query string or hash and drops everything else.
+
+What Vercel says may be stored with each page view ([privacy policy](https://vercel.com/docs/analytics/privacy-policy)):
+
+| Data | Here |
+|---|---|
+| Time of the event | yes |
+| URL and dynamic path | `/fr`, `/en` or `/ar`; `/[locale]` |
+| Referrer | the address the visitor came from, as the browser gives it, when it is another site |
+| Query parameters | none: removed before sending |
+| Geolocation (country, region, city) | yes, derived by Vercel |
+| Device type, operating system and version, browser and version | yes |
+| Analytics script version | yes |
+
+Vercel states that it uses no third-party cookies, identifies a visitor by a hash of the incoming request and discards the visitor session after 24 hours. The page does not list an IP address among the stored data; it does not say how the request's IP is handled. Data stays viewable for at least 1 month on Hobby and 12 months on Pro, and Vercel may keep it longer ([limits](https://vercel.com/docs/analytics/limits-and-pricing)). Vercel Speed Insights is not used.
 
 ## Retention
 

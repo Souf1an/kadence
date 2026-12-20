@@ -165,6 +165,9 @@ export const PLAN: Step[] = [
   // Headless Edge on the built landing (glass, hero ticket, language menu, header widths, contact form). It never
   // signs in or writes; online only because the server it starts reads .env.
   server("test-landing-browser"),
+  // Web Analytics: the allowlist and who imports it, then a browser on the normal build (nothing may load).
+  offline("test-analytics"),
+  server("test-analytics-browser"),
   server("probe-http", { env: { PROBE_EXPECT: "after" } }),
   server("probe-action-hang"),
   // No RESTAURANT_NAME: the demo's name is part of a translation string sent with every page (Landing's
