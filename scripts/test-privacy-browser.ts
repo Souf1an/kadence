@@ -229,10 +229,27 @@ async function main() {
     check("order placed: the tracking screen shows", await until(`${tracking} && !document.querySelector('dialog[open]')`));
     check("tracking: the link opens the page in a new tab", (await openedByClick(".cg-legal a")) === "/en/privacy");
     check("tracking: still on screen", await js<boolean>(tracking));
-    // Even a visit in the SAME tab (an in-app browser without tabs) keeps the order's tracking.
-    await go("/en/privacy");
+    // A browser that ignores new tabs: the SAME tab opens the page, then Back.
+    await js(`document.querySelector(".cg-legal a").removeAttribute("target")`);
+    await click(".cg-legal a");
+    check("same tab: the link opens the page in this tab", await until(`location.pathname === "/en/privacy"`));
     await js("history.back()");
-    check("tracking: kept after a visit to the page in the same tab and back", await until(`location.pathname.includes("/r/") && ${tracking}`));
+    check("same tab, Back: the order tracking is intact", await until(`location.pathname.includes("/r/") && ${tracking}`));
+    // Same tab with the BASKET (nothing sent yet).
+    await js(`document.querySelector("[data-confirmation] > button:last-of-type")?.click()`);
+    await js(`[...document.querySelectorAll("[data-confirmation] > button")].at(-1).click()`);
+    await until("!document.querySelector('[data-confirmation]')");
+    await until("!!document.querySelector('.cg-act button')");
+    await js(`document.querySelector(".cg-act button").click()`);
+    await until("!!document.querySelector('.cg-cartbar')");
+    await js(`document.querySelector(".cg-legal a").removeAttribute("target")`);
+    await click(".cg-legal a");
+    await until(`location.pathname === "/en/privacy"`);
+    await js("history.back()");
+    await until(`location.pathname.includes("/r/")`);
+    await sleep(1500);
+    const kept = await js<boolean>(`!!document.querySelector(".cg-cartbar")`);
+    console.log(`INFO  same tab, Back: the basket is ${kept ? "intact" : "LOST"} (not a pass or fail: see the report)`);
     ws.close();
   } finally {
     edge.kill();

@@ -81,7 +81,7 @@ const fr: PrivacyContent = {
           list: [
             "La mesure d'audience de la page d'accueil (voir plus bas).",
             "Le formulaire de contact n'envoie rien à Kadence : il prépare un message dans WhatsApp ou dans votre messagerie. Nous ne le recevons que si vous l'envoyez.",
-            "La démonstration : type de navigateur et empreinte codée de votre adresse IP.",
+            "La démonstration : à la connexion, le type de navigateur et une empreinte codée de votre adresse IP ; à la déconnexion, votre adresse IP, gardée jusqu'à un jour pour bloquer les abus, puis effacée.",
           ],
         },
         { p: "**La démonstration est partagée.** Tout ce que vous y tapez peut être vu par d'autres visiteurs. Elle est remise à zéro chaque jour. **N'y entrez aucune donnée réelle.**" },
@@ -259,7 +259,7 @@ const en: PrivacyContent = {
           list: [
             "Audience measurement on the home page (see below).",
             "The contact form sends nothing to Kadence: it prepares a message in WhatsApp or in your email app. We receive it only if you send it.",
-            "The demo: type of browser and a coded fingerprint of your IP address.",
+            "The demo: when you sign in, the type of browser and a coded fingerprint of your IP address; when you sign out, your IP address, kept for up to one day to block abuse, then deleted.",
           ],
         },
         { p: "**The demo is shared.** Anything you type there can be seen by other visitors. It is reset every day. **Do not enter any real data.**" },
@@ -437,7 +437,7 @@ const ar: PrivacyContent = {
           list: [
             "قياس زيارات الصفحة الرئيسية (انظر أسفله).",
             "نموذج التواصل لا يرسل شيئاً إلى Kadence: إنه يهيّئ رسالة في WhatsApp أو في بريدك الإلكتروني. لا نتوصل بها إلا إذا أرسلتها.",
-            "العرض التجريبي: نوع المتصفح وبصمة مشفّرة لعنوان IP الخاص بك.",
+            "العرض التجريبي: عند تسجيل الدخول، نوع المتصفح وبصمة مشفّرة لعنوان IP الخاص بك؛ وعند تسجيل الخروج، عنوان IP الخاص بك، يُحفظ لمدة تصل إلى يوم واحد لمنع إساءة الاستعمال، ثم يُحذف.",
           ],
         },
         { p: "**العرض التجريبي مشترك.** كل ما تكتبه فيه يمكن أن يراه زوار آخرون. يُعاد ضبطه كل يوم. **لا تُدخل أي بيانات حقيقية.**" },
