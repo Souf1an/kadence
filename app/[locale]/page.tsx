@@ -395,6 +395,10 @@ export default async function LandingPage({ params }: { params: Params }) {
                     {t("customerOpen")}
                   </a>
                 </p>
+                {/* The demo records something too (browser type, coded IP): the privacy page says what. */}
+                <p className="l-demo-privacy">
+                  <a href={`/${locale}/privacy`}>{t("privacyLink")}</a>
+                </p>
               </div>
               <ul className="l-rules">
                 {rules.map((rule) => (
@@ -468,7 +472,7 @@ export default async function LandingPage({ params }: { params: Params }) {
             {contact.websiteUrl && <a href={contact.websiteUrl}>{t("contactWebsite")}</a>}
             {contact.repoUrl && <a href={contact.repoUrl}>{t("contactRepo")}</a>}
             {contact.legalUrl && <a href={contact.legalUrl}>{t("legalLink")}</a>}
-            {contact.privacyUrl && <a href={contact.privacyUrl}>{t("privacyLink")}</a>}
+            <a href={`/${locale}/privacy`}>{t("privacyLink")}</a>
             <span className="l-fine-clock" role="group" aria-label={t("clockLabel")}>
               <span>{t("city")}</span>
               <span aria-hidden="true">·</span>

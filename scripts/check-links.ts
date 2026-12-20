@@ -9,7 +9,7 @@ import { join, relative } from "node:path";
 const ROOT = process.cwd();
 // Pages and components outside the dashboard: they write the language into the path themselves ("/${locale}/…").
 const PUBLIC = [
-  /^app\/\[locale\]\/(invite|sign-in|r)\//,
+  /^app\/\[locale\]\/(invite|privacy|sign-in|r)\//,
   /^app\/\[locale\]\/(page|layout|error|not-found)\.tsx$/,
   /^components\/(auth|landing|customer)\//,
   /^components\/(phone-reveal|demo-notice|menu-with-cart)\.tsx$/,

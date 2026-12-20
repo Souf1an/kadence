@@ -640,6 +640,8 @@
     "contactRepo": "Source code",
     "footerCopyright": "© {org}",
     "legalLink": "Legal notice",
+    "backHome": "Back to the site",
+    "newTab": "(opens in a new tab)",
     "privacyLink": "Privacy policy",
     "beta": "Free during the beta",
     "tryDemoShort": "Try the demo",

@@ -124,7 +124,6 @@ checkPostgres("DIRECT_URL", "5432", (u) =>
     ["NEXT_PUBLIC_PORTFOLIO_URL", isValidHttpsUrl, "must be an https URL (shown as the Website link)"],
     ["NEXT_PUBLIC_REPO_URL", isValidHttpsUrl, "must be an https URL"],
     ["NEXT_PUBLIC_LEGAL_URL", isValidHttpsUrl, "must be an https URL (footer: legal notice)"],
-    ["NEXT_PUBLIC_PRIVACY_URL", isValidHttpsUrl, "must be an https URL (footer: privacy policy)"],
   ];
   // No longer read (step 17c: the site names only the organization, lib/brand.ts). Never a failure.
   if (process.env.NEXT_PUBLIC_CONTACT_NAME !== undefined) {

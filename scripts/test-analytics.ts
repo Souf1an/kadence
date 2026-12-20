@@ -23,7 +23,7 @@ for (const l of ["fr", "en", "ar"]) {
 for (const path of [
   "/", "/de", "/frx", "/fr/", "/fr/sign-in", "/en/sign-in?next=%2Ffr", "/en/invite/abcdefghij", "/invite/abcdefghij",
   "/en/r/demo/t/demotable1", "/r/demo/t/demotable1", "/en/kitchen", "/en/kitchen/demo", "/en/kitchen/demo/stats?range=7d",
-  "/en/kitchen/demo/tables/print", "/ar/kitchen/demo/team", "/api/demo-login", "/en/fr", "/en%2Fkitchen",
+  "/en/kitchen/demo/tables/print", "/ar/kitchen/demo/team", "/fr/privacy", "/en/privacy", "/ar/privacy", "/api/demo-login", "/en/fr", "/en%2Fkitchen",
 ]) check(`${path} sends nothing`, send(O + path) === null, String(send(O + path)));
 check("a landing URL used as a query on another page sends nothing", send(`${O}/en/sign-in?u=/fr`) === null);
 check("custom events send nothing, even on the landing", send(`${O}/fr`, "event") === null);

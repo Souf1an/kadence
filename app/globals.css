@@ -5448,7 +5448,8 @@ html:has(.landing) {
   outline-offset: 3px;
 }
 /* Over the photo (the header): a light ring on a dark band, visible over any pixel. */
-.auth .a-top :focus-visible {
+.auth .a-top :focus-visible,
+.auth .a-legal :focus-visible {
   outline: 3px solid var(--land-photo-ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 7px var(--land-scrim);
@@ -6059,4 +6060,151 @@ html:has(.landing) {
   margin-top: 6px;
   padding-top: 0;
   border-top: 0;
+}
+
+/* ---- Privacy page (app/[locale]/privacy) and the links to it --------------------------------------------- */
+.landing .l-legal {
+  max-width: 52rem;
+  padding-block: 104px 56px;
+  font-size: 17px;
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.landing .l-legal h1 {
+  margin: 0 0 16px;
+  font-size: clamp(34px, 6vw, 52px);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.landing .l-legal h2 {
+  margin: 44px 0 12px;
+  font-size: clamp(22px, 3.5vw, 28px);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.landing .l-legal h3 {
+  margin: 24px 0 8px;
+}
+.landing .l-legal p,
+.landing .l-legal ul {
+  margin: 0 0 12px;
+}
+.landing .l-legal ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+.landing .l-legal a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.landing .l-legal code {
+  font-family: var(--font-plex-mono, ui-monospace), ui-monospace, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.landing .l-legal-note {
+  color: var(--muted);
+  font-size: 15px;
+}
+.landing .l-legal-summary {
+  margin-block: 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.landing .l-legal-summary h2 {
+  margin-top: 0;
+}
+.landing .l-legal-summary p:last-child {
+  margin-bottom: 0;
+}
+.landing .l-legal table {
+  width: 100%;
+  margin-bottom: 12px;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.landing .l-legal th,
+.landing .l-legal td {
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  text-align: start;
+  vertical-align: top;
+}
+.landing .l-legal th {
+  background: var(--sunk);
+  font-weight: 600;
+}
+/* Phone: one card per row, each cell under its column name. No sideways scrolling. */
+@media (max-width: 639px) {
+  .landing .l-legal table,
+  .landing .l-legal tbody,
+  .landing .l-legal tr,
+  .landing .l-legal td {
+    display: block;
+  }
+  .landing .l-legal thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .landing .l-legal tr {
+    margin-bottom: 12px;
+    padding: 6px 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .landing .l-legal td {
+    padding: 6px 0;
+    border: 0;
+  }
+  .landing .l-legal td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+/* Landing demo section: under "open as a customer". */
+.landing .l-demo-privacy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Customer menu: below the dishes (and below the confirmation), over the photo backdrop. */
+.cg-legal {
+  margin-top: 1rem;
+  text-align: center;
+}
+.cg-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 1rem;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Sign-in and invitation: below the card, on the photo. */
+.auth .a-legal {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px 20px;
+}
+.auth .a-legal .a-pill {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

@@ -29,6 +29,7 @@ export async function AuthShell({
   children: React.ReactNode;
 }) {
   const t = await getTranslations("Auth");
+  const tl = await getTranslations("Landing");
   const locale = await getLocale();
   return (
     <div
@@ -64,6 +65,13 @@ export async function AuthShell({
       <main className="a-main" id="main">
         <div className="a-stack">{children}</div>
       </main>
+      {/* A new tab: what was typed in the form stays. */}
+      <footer className="a-legal">
+        <a href={`/${locale}/privacy`} className="a-pill l-glass l-glass-photo" target="_blank" rel="noopener">
+          {tl("privacyLink")}
+          <span className="sr-only">{tl("newTab")}</span>
+        </a>
+      </footer>
     </div>
   );
 }

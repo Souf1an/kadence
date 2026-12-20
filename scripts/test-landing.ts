@@ -59,21 +59,19 @@ async function pureChecks() {
     websiteUrl: "https://site.example.com",
     repoUrl: "https://repo.example.com/x",
     legalUrl: "https://site.example.com/legal",
-    privacyUrl: "https://site.example.com/privacy",
   });
-  check("all valid values are kept", all.email === "someone@example.com" && all.hasPhone && !!all.websiteUrl && !!all.repoUrl && !!all.legalUrl && !!all.privacyUrl);
+  check("all valid values are kept", all.email === "someone@example.com" && all.hasPhone && !!all.websiteUrl && !!all.repoUrl && !!all.legalUrl);
   check("the parsed contact never carries the phone number itself", !JSON.stringify(all).includes("314"));
   const none = parseContact({});
-  check("missing values -> nothing rendered", !none.email && !none.hasPhone && !none.websiteUrl && !none.repoUrl && !none.legalUrl && !none.privacyUrl);
+  check("missing values -> nothing rendered", !none.email && !none.hasPhone && !none.websiteUrl && !none.repoUrl && !none.legalUrl);
   const bad = parseContact({
     email: "not-an-email",
     phone: "call me",
     websiteUrl: "http://insecure.example.com",
     repoUrl: "javascript:alert(1)",
     legalUrl: "ftp://x.example.com",
-    privacyUrl: "not a url",
   });
-  check("invalid values -> nothing rendered (no placeholder)", !bad.email && !bad.hasPhone && !bad.websiteUrl && !bad.repoUrl && !bad.legalUrl && !bad.privacyUrl);
+  check("invalid values -> nothing rendered (no placeholder)", !bad.email && !bad.hasPhone && !bad.websiteUrl && !bad.repoUrl && !bad.legalUrl);
   check("phone rule: too short / too long / letters refused", ![("12345"), "+1234567890123456789012", "+212 6abc"].some((p) => parseContact({ phone: p }).hasPhone));
   check("phone rule: +, digits, spaces, (), - accepted", parseContact({ phone: "+212 (6) 00-11-22" }).hasPhone);
   check("URL with credentials refused", !parseContact({ websiteUrl: "https://u:p@example.com" }).websiteUrl);
@@ -231,18 +229,17 @@ async function landingChecks() {
     websiteUrl: process.env.NEXT_PUBLIC_PORTFOLIO_URL,
     repoUrl: process.env.NEXT_PUBLIC_REPO_URL,
     legalUrl: process.env.NEXT_PUBLIC_LEGAL_URL,
-    privacyUrl: process.env.NEXT_PUBLIC_PRIVACY_URL,
   });
   const whatsappOn = expectContact.hasPhone && isWhatsappEnabled(process.env.NEXT_PUBLIC_CONTACT_WHATSAPP);
-  const valid = [expectContact.email, expectContact.hasPhone, expectContact.websiteUrl, expectContact.repoUrl, expectContact.legalUrl, expectContact.privacyUrl].filter(Boolean).length;
-  console.log(`(contact: ${valid} of 6 items valid in this process, WhatsApp ${whatsappOn ? "on" : "off"}; they must match the build)`);
+  const valid = [expectContact.email, expectContact.hasPhone, expectContact.websiteUrl, expectContact.repoUrl, expectContact.legalUrl].filter(Boolean).length;
+  console.log(`(contact: ${valid} of 5 items valid in this process, WhatsApp ${whatsappOn ? "on" : "off"}; they must match the build)`);
   const demoUrl = tableUrl(getAppUrl().url, DEMO_CONFIG.slug, DEMO_CONFIG.table1Code);
   const secrets = ["DEMO_PASSWORD", "CRON_SECRET", "BETTER_AUTH_SECRET"].map((n) => process.env[n]).filter((v): v is string => !!v && v.length >= 8);
   const emails = Object.values(DEMO_CONFIG.emails);
   const messages = Object.fromEntries(LOCALES.map((l) => [l, JSON.parse(readFileSync(`messages/${l}.json`, "utf8")).Landing as Record<string, string> & { heroTicket: Record<string, string> }]));
   const decode = (s: string) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   // Configured contact values are the owner's, not our copy: removed before the "portfolio" scan.
-  const configured = [expectContact.websiteUrl, expectContact.repoUrl, expectContact.legalUrl, expectContact.privacyUrl, expectContact.email].filter((v): v is string => !!v);
+  const configured = [expectContact.websiteUrl, expectContact.repoUrl, expectContact.legalUrl, expectContact.email].filter((v): v is string => !!v);
 
   for (const l of LOCALES) {
     const r = await http(`/${l}`);
@@ -370,7 +367,6 @@ async function landingChecks() {
       website: new RegExp(`>\\s*${m.contactWebsite}\\s*</a>`).test(plain),
       repo: new RegExp(`>\\s*${m.contactRepo}\\s*</a>`).test(plain),
       legal: new RegExp(`>\\s*${m.legalLink}\\s*</a>`).test(plain),
-      privacy: new RegExp(`>\\s*${m.privacyLink}\\s*</a>`).test(plain),
     };
     const expected = {
       email: !!expectContact.email,
@@ -378,7 +374,6 @@ async function landingChecks() {
       website: !!expectContact.websiteUrl,
       repo: !!expectContact.repoUrl,
       legal: !!expectContact.legalUrl,
-      privacy: !!expectContact.privacyUrl,
     };
     for (const item of Object.keys(expected) as (keyof typeof expected)[]) {
       check(`/${l}: contact ${item} ${expected[item] ? "rendered" : "NOT rendered"} (variable ${expected[item] ? "valid" : "unset or invalid"})`, rendered[item] === expected[item]);
@@ -394,7 +389,7 @@ async function landingChecks() {
     if (expectContact.websiteUrl) check(`/${l}: website link points at the configured URL`, html.includes(`href="${expectContact.websiteUrl}"`));
     if (expectContact.repoUrl) check(`/${l}: repo link points at the configured URL`, html.includes(`href="${expectContact.repoUrl}"`));
     if (expectContact.legalUrl) check(`/${l}: legal link points at the configured URL`, html.includes(`href="${expectContact.legalUrl}"`));
-    if (expectContact.privacyUrl) check(`/${l}: privacy link points at the configured URL`, html.includes(`href="${expectContact.privacyUrl}"`));
+    check(`/${l}: footer and demo section link to the privacy page`, (html.match(new RegExp(`href="/${l}/privacy"`, "g")) ?? []).length === 2 && footer.includes(`href="/${l}/privacy"`));
     check(`/${l}: no tel: and no wa.me link in the server-rendered HTML`, !html.includes("tel:") && !html.includes("wa.me"));
     const phone = process.env.NEXT_PUBLIC_CONTACT_PHONE?.trim();
     if (phone) {

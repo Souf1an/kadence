@@ -55,6 +55,7 @@ const KEEP_MS = 2 * 60 * 60_000;
 export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, currency, categories }: Props) {
   const t = useTranslations("Menu");
   const tErr = useTranslations("Errors");
+  const tLanding = useTranslations("Landing");
   const locale = useLocale();
   const [lines, setLines] = useState<CartLine[]>([]);
   const [dialogDish, setDialogDish] = useState<MenuDish | null>(null);
@@ -242,6 +243,14 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
           </section>
         ))}
       </div>
+
+      {/* A NEW TAB on purpose: the basket lives in this page's memory, so this page must never be left. */}
+      <p className="cg-legal">
+        <a href={`/${locale}/privacy`} target="_blank" rel="noopener" className="cg-glass">
+          {tLanding("privacyLink")}
+          <span className="sr-only"> {tLanding("newTab")}</span>
+        </a>
+      </p>
 
       {dialogDish && (
         <DishDialog

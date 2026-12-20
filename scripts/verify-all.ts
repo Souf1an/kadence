@@ -168,6 +168,8 @@ export const PLAN: Step[] = [
   // Web Analytics: the allowlist and who imports it, then a browser on the normal build (nothing may load).
   offline("test-analytics"),
   server("test-analytics-browser"),
+  // Privacy page and its links: 3 languages, phone widths, no analytics, basket and order tracking kept.
+  server("test-privacy-browser"),
   server("probe-http", { env: { PROBE_EXPECT: "after" } }),
   server("probe-action-hang"),
   // No RESTAURANT_NAME: the demo's name is part of a translation string sent with every page (Landing's

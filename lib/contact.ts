@@ -14,7 +14,6 @@ export type ContactInput = {
   websiteUrl?: string;
   repoUrl?: string;
   legalUrl?: string;
-  privacyUrl?: string;
 };
 
 export type PublicContact = {
@@ -23,7 +22,6 @@ export type PublicContact = {
   websiteUrl: string | null;
   repoUrl: string | null;
   legalUrl: string | null;
-  privacyUrl: string | null;
 };
 
 const clean = (v: string | undefined) => (typeof v === "string" ? v.trim() : "");
@@ -66,7 +64,6 @@ export function parseContact(input: ContactInput): PublicContact {
     websiteUrl: isValidHttpsUrl(input.websiteUrl) ? clean(input.websiteUrl) : null,
     repoUrl: isValidHttpsUrl(input.repoUrl) ? clean(input.repoUrl) : null,
     legalUrl: isValidHttpsUrl(input.legalUrl) ? clean(input.legalUrl) : null,
-    privacyUrl: isValidHttpsUrl(input.privacyUrl) ? clean(input.privacyUrl) : null,
   };
 }
 
@@ -77,6 +74,5 @@ export function getPublicContact(): PublicContact {
     websiteUrl: process.env.NEXT_PUBLIC_PORTFOLIO_URL,
     repoUrl: process.env.NEXT_PUBLIC_REPO_URL,
     legalUrl: process.env.NEXT_PUBLIC_LEGAL_URL,
-    privacyUrl: process.env.NEXT_PUBLIC_PRIVACY_URL,
   });
 }

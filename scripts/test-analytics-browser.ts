@@ -171,7 +171,7 @@ async function main() {
     // In-app navigation from the landing page: the script stays in the document, the filter must hold.
     await go("/en");
     await js("window.__marker=1");
-    for (const path of ["/en/sign-in?next=secret#h", "/en/r/demo/t/demotable1", "/en/invite/" + "a".repeat(43)]) {
+    for (const path of ["/en/sign-in?next=secret#h", "/en/privacy", "/en/r/demo/t/demotable1", "/en/invite/" + "a".repeat(43)]) {
       reset();
       await js(`window.next.router.push(${JSON.stringify(path)})`);
       const arrived = await until(`location.pathname===${JSON.stringify(path.split(/[?#]/)[0])}`);
@@ -195,7 +195,7 @@ async function main() {
     const absent = [
       "/en/kitchen/demo", "/en/kitchen/demo/stats", "/en/kitchen/demo/menu", "/en/kitchen/demo/inventory", "/en/kitchen/demo/tables",
       "/en/kitchen/demo/tables/print", "/en/kitchen/demo/team", "/fr/kitchen/demo", "/ar/r/demo/t/demotable1", "/en/r/demo/t/demotable1",
-      "/en/sign-in", "/en/invite/" + "a".repeat(43), "/en/no-such-page",
+      "/en/sign-in", "/en/invite/" + "a".repeat(43), "/en/no-such-page", "/fr/privacy", "/en/privacy", "/ar/privacy",
     ];
     for (const path of absent) {
       await go(path);
