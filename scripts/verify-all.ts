@@ -117,6 +117,7 @@ export const PLAN: Step[] = [
   db("test-tables"),
   db("test-authz-matrix"),
   db("test-dish-photos"),
+  db("test-prod-week1"),
   // Production build, then the server suites
   npm("build", ["run", "build"], { build: true, server: false }),
   server("test-theme"),
@@ -189,6 +190,7 @@ const NOT_SUITES: Record<string, string> = {
   "test-ips": "shared helper",
   "test-waves": "shared helper",
   "test-blob-live": "by hand only: real dev Blob store operations (owner, Dec 7: spare the monthly quota)",
+  "check-prod-week1": "by hand only: production first-week command (read-only; run against dev by test-prod-week1)",
   "check-photo-orphans": "by hand only (npm run check:photos): one Blob listing per run; production logs it daily",
 };
 export function unlisted(): string[] {

@@ -23,6 +23,7 @@
     "check:links": "tsx scripts/check-links.ts",
     "check:db-size": "tsx scripts/check-db-size.ts",
     "check:photos": "tsx scripts/check-photo-orphans.ts",
+    "check:prod-week1": "tsx scripts/check-prod-week1.ts",
     "test:blob-live": "tsx scripts/test-blob-live.ts",
     "verify": "tsx scripts/verify-all.ts"
   },
