@@ -126,6 +126,7 @@ export const PLAN: Step[] = [
   // No Blob credential on the server: zero Blob operations (the browser answers the photo URLs itself).
   server("test-photo-ui"),
   server("test-invitations"),
+  server("test-member-removal"),
   // Sign-in and invitation pages (auth slice 4): safeNext, labels/autocomplete, the generic error, the sign-in limit.
   server("test-auth-pages"),
   // Headless Edge on the built sign-in page: Show/Hide, loading, the countdown, solid glass, Arabic layout.

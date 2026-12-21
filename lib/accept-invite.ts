@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { findValidInvitation } from "@/lib/invite-token";
 import { invitationRefusal } from "@/lib/demo-guard";
+import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 
 export type AcceptError =
   | "NAME_REQUIRED"
@@ -109,20 +110,19 @@ export async function joinInvite(token: string): Promise<void> {
 
   let saved = true;
   try {
-    await prisma.membership.upsert({
-      where: {
-        userId_restaurantId: {
-          userId: session.user.id,
-          restaurantId: invitation.restaurantId,
-        },
-      },
-      update: { role: invitation.role },
-      create: {
-        userId: session.user.id,
-        restaurantId: invitation.restaurantId,
-        role: invitation.role,
-      },
-    });
+    // Lock the user row first (the same lock lib/member-removal-core.ts takes): a person being removed from
+    // their LAST restaurant gets a new unusable email in that transaction. If it won, the email no longer
+    // matches the invitation and nothing is added (the invitation is released below); if this won, the
+    // removal then sees this membership and keeps the account. Never a membership on a wiped account.
+    await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ email: string }[]>`SELECT "email" FROM "user" WHERE "id" = ${session.user.id} FOR UPDATE`;
+      if (rows[0]?.email.toLowerCase() !== invitation.email) throw new Error("ACCOUNT_CHANGED");
+      await tx.membership.upsert({
+        where: { userId_restaurantId: { userId: session.user.id, restaurantId: invitation.restaurantId } },
+        update: { role: invitation.role },
+        create: { userId: session.user.id, restaurantId: invitation.restaurantId, role: invitation.role },
+      });
+    }, STAFF_TX_OPTIONS);
   } catch (error) {
     const e = error as { name?: string; code?: string };
     console.error("joinInvite failed", { name: e?.name, code: e?.code });
