@@ -56,6 +56,9 @@ const signInDb = (u: U) => auth.api.signInEmail({ body: { email: u.email, passwo
 const signInWorks = async (email: string, password: string) => {
   try { await auth.api.signInEmail({ body: { email, password } }); return true; } catch { return false; }
 };
+// A staff page streams: a redirect() or notFound() after the first byte comes back as status 200 with these markers.
+const toSignIn = (html: string) => /NEXT_REDIRECT;replace;\/en\/sign-in/.test(html) && /http-equiv="refresh" content="1;url=\/en\/sign-in"/.test(html);
+const isNotFound = (html: string) => /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/.test(html);
 const rowOf = (id: string) => prisma.user.findUnique({ where: { id }, select: { name: true, email: true, emailVerified: true } });
 
 type R = { id: string; slug: string; isDemo: boolean };
@@ -218,7 +221,7 @@ async function testHttp(w: World) {
   if (forms.length === 0) return;
   const id = forms[0].id;
   const idsInPage = forms.map((f) => f.bound[1]);
-  check("one form per member who may be removed (k2, twin, spare, waiter), none for owners", forms.length === 4 && [mk2, mTwinA, mSpare, w.m["waiter:a"]].every((x) => idsInPage.includes(x)) && !idsInPage.includes(w.m["owner:a"]) && !idsInPage.includes(w.m["owner2:a"]), idsInPage.join(","));
+  check("one form per member who may be removed (k2, twin, spare, waiter, the re-invited one), none for owners", forms.length === 5 && [mk2, mTwinA, mSpare, w.m["waiter:a"]].every((x) => idsInPage.includes(x)) && !idsInPage.includes(w.m["owner:a"]) && !idsInPage.includes(w.m["owner2:a"]), idsInPage.join(","));
   const send = (who: string | undefined, slug: string, membershipId: string) =>
     callAction({ base, path: team, cookie: who ? cookie[who] : undefined, id, bound: [slug, membershipId, null] });
   const stays = async (memberId: string) => (await prisma.membership.count({ where: { id: memberId } })) === 1;
@@ -243,29 +246,34 @@ async function testHttp(w: World) {
 
   // an open dashboard of the person who will be removed
   const board = `/en/kitchen/${w.a.slug}`;
-  check("before: k2's open dashboard works", (await getPage(base, board, cookie.k2)).status === 200);
-  check("before: k2 is not a team page viewer (staff -> 404)", (await getPage(base, team, cookie.k2)).status === 404);
+  const before = await getPage(base, board, cookie.k2);
+  check("before: k2's open dashboard works (no redirect, no 404)", before.status === 200 && !toSignIn(before.html) && !isNotFound(before.html));
+  const staffTeam = await getPage(base, team, cookie.k2);
+  check("before: a staff member cannot open the team page (not found)", isNotFound(staffTeam.html) && !staffTeam.html.includes(k2.email));
   const ok = await send("owner", w.a.slug, mk2);
   check("owner A removes k2 -> ok", ok.text.includes('"ok":true') && !(await stays(mk2)), ok.text.slice(0, 80));
   const next = await getPage(base, board, cookie.k2);
-  check("k2's next request with the OLD cookie -> redirected to sign-in", [302, 303, 307, 308].includes(next.status) && /\/sign-in/.test(next.html + (next.status ? "" : "")) || [302, 303, 307, 308].includes(next.status), `${next.status}`);
-  const nextLoc = await fetch(`${base}${board}`, { redirect: "manual", headers: { cookie: cookie.k2 } });
-  check("...the redirect points at /sign-in", /\/sign-in/.test(nextLoc.headers.get("location") ?? ""), String(nextLoc.headers.get("location")));
+  check("k2's next request with the OLD cookie -> redirected to sign-in (no dashboard)", toSignIn(next.html) && !isNotFound(next.html), String(next.status));
+  const nextTeam = await getPage(base, team, cookie.k2);
+  check("...and the team page too", toSignIn(nextTeam.html));
   const page2 = await getPage(base, team, cookie.owner);
   check("the team page no longer lists k2", !page2.html.includes(k2.email) && page2.status === 200);
   check("a second submit of the same form -> NOT_FOUND", (await send("owner", w.a.slug, mk2)).text.includes('"error":"NOT_FOUND"'));
   check("k2 cannot sign in with the old email", !(await signInWorks(k2.email, k2.password)));
 
   // a person in two restaurants
-  check("before: twin works in B with their own session", (await getPage(base, `/en/kitchen/${w.b.slug}`, cookie.twinB)).status === 200);
+  const tBefore = await getPage(base, `/en/kitchen/${w.b.slug}`, cookie.twinB);
+  check("before: twin works in B with their own session", tBefore.status === 200 && !toSignIn(tBefore.html) && !isNotFound(tBefore.html));
   const rt = await send("owner", w.a.slug, mTwinA);
   check("owner A removes twin from A -> ok", rt.text.includes('"ok":true') && !(await stays(mTwinA)));
-  const tA = await fetch(`${base}/en/kitchen/${w.b.slug}`, { redirect: "manual", headers: { cookie: cookie.twinB } });
-  check("twin's OLD session (open on a phone) is signed out in B too", [302, 303, 307, 308].includes(tA.status) && /\/sign-in/.test(tA.headers.get("location") ?? ""), String(tA.status));
+  const tOld = await getPage(base, `/en/kitchen/${w.b.slug}`, cookie.twinB);
+  check("twin's OLD session (open on a phone) is signed out in B too -> sign-in", toSignIn(tOld.html), String(tOld.status));
   cookie.twinNew = await signIn(base, ORIGIN, twin.email, twin.password, nextIp());
   check("twin signs in again with the same email + password", Boolean(cookie.twinNew));
-  check("...and still has full access to B", (await getPage(base, `/en/kitchen/${w.b.slug}`, cookie.twinNew)).status === 200);
-  check("...but not to A (404)", (await getPage(base, board, cookie.twinNew)).status === 404);
+  const tB = await getPage(base, `/en/kitchen/${w.b.slug}`, cookie.twinNew);
+  check("...and still has full access to B", tB.status === 200 && !toSignIn(tB.html) && !isNotFound(tB.html));
+  const tA = await getPage(base, board, cookie.twinNew);
+  check("...but not to A (not found)", isNotFound(tA.html) && !toSignIn(tA.html));
   check("twin's membership in B untouched", await stays(mTwinB));
 
   // history on the page

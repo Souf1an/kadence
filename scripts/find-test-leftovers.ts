@@ -23,6 +23,7 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^menu-test-(a|b)-${H}$`), // test-menu-crud (test-invitations uses inv-test-*, matched above)
   new RegExp(`^guard-test-${H}$`), // test-prisma-guard
   new RegExp(`^tm-test-(a|b|d)-${H}$`), // test-member-removal
+  new RegExp(`^tmb-test-${H}$`), // test-member-removal-browser
   new RegExp(`^status-test-[12]-${H}$`), // test-order-status
   new RegExp(`^cust-test-${H}$`), // test-customer-ui
 ];
@@ -35,6 +36,7 @@ export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^inv-(ownerb|join|other|new|exists)-${H}@example\\.invalid$`), // test-invitations (owner, kitchen: matched above)
   new RegExp(`^menu-(owner|ownerb|kitchen)-${H}@example\\.invalid$`), // test-menu-crud
   new RegExp(`^tm-(owner2?|ownerb|kitchen|waiter|both|outsider|downer|dkitchen|racer|two[1-3]|k2|twin|spare|old-accepted)-${H}@example\\.invalid$`), // test-member-removal
+  new RegExp(`^tmb-(owner|ana|sam|lea|invitee)-${H}@example\\.invalid$`), // test-member-removal-browser
   new RegExp(`^(o|k|w|og|kg|wg|acc|po|pk|pw)-${H}@demo\\.invalid$`),
 ];
 const REAL_DEMO = ["owner@demo.invalid", "kitchen@demo.invalid", "waiter@demo.invalid"];

@@ -127,6 +127,7 @@ export const PLAN: Step[] = [
   server("test-photo-ui"),
   server("test-invitations"),
   server("test-member-removal"),
+  server("test-member-removal-browser"),
   // Sign-in and invitation pages (auth slice 4): safeNext, labels/autocomplete, the generic error, the sign-in limit.
   server("test-auth-pages"),
   // Headless Edge on the built sign-in page: Show/Hide, loading, the countdown, solid glass, Arabic layout.

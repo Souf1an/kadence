@@ -82,7 +82,7 @@ function holdReset(cfg: ReturnType<typeof newConfig>) {
   const released = new Promise<void>((x) => { release = x; });
   let holding!: () => void;
   const isHolding = new Promise<void>((x) => { holding = x; });
-  const done = resetDemo({ config: cfg, onPhase: async (p) => { if (p === "deleted") { holding(); await released; } } }).then((r) => r as unknown, (e) => { noteEnvironment(e); return e as unknown; });
+  const done = resetDemo({ config: cfg, onPhase: async (p) => { if (p === "deleted") { holding(); await released; } } }).then((r) => r as unknown, (e) => { noteEnvironment(e); const x = e as { name?: string; code?: string }; console.log(`INFO  the held reset threw ${x?.name} ${x?.code ?? ""}`); return e as unknown; });
   return { isHolding, release: () => release(), done };
 }
 const pinned = async () => (await prisma.$queryRaw<{ n: number }[]>`
@@ -309,7 +309,7 @@ async function heldReset(base: string) {
   await h.isHolding;
   const holdStart = Date.now();
   const stopSampler = await lockSampler();
-  const RESTRICTED = new Set(["lib/tables.ts regenerateCodeAction", "lib/tables.ts deleteTableAction", "lib/invitations.ts createInvite"]);
+  const RESTRICTED = new Set(["lib/tables.ts regenerateCodeAction", "lib/tables.ts deleteTableAction", "lib/invitations.ts createInvite", "lib/team-members.ts removeMember"]);
   const results: { name: string; code: string; ms: number }[] = [];
   for (const [id, a] of found) {
     const t0 = Date.now();

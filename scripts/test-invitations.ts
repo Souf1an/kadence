@@ -14,7 +14,7 @@ import { acceptInvite } from "../lib/accept-invite";
 import { findValidInvitation, hashToken } from "../lib/invite-token";
 import { countLeft, purgeTestData } from "./test-cleanup";
 import { reportFailure, startStep } from "./test-report";
-import { callAction, getPage, renderedActions, signIn } from "./action-form";
+import { actionName, callAction, getPage, renderedActions, signIn } from "./action-form";
 
 const BASE = process.env.BASE_URL;
 const ORIGIN = (process.env.BETTER_AUTH_URL ?? BASE ?? "").replace(/\/+$/, "");
@@ -152,8 +152,8 @@ async function testHttp(a: { id: string; slug: string; isDemo: boolean }, b: { i
 
   // revokeInvite: capture the revoke form, then replay it with the wrong identities first.
   const page2 = await getPage(base, team, cookies.owner);
-  const revoke = renderedActions(page2.html).find((x) => /Revoke/.test(x.label) && x.bound.some((v) => typeof v === "string" && v.length > 10 && v !== a.slug));
-  check("the team page renders a Revoke form for the pending invitation", Boolean(revoke));
+  const revoke = renderedActions(page2.html).find((x) => actionName(x.id) === "revokeInvite" && x.bound.some((v) => typeof v === "string" && v.length > 10 && v !== a.slug));
+  check("the team page renders a Cancel-invitation form for the pending invitation", Boolean(revoke));
   if (!revoke) return;
   const revokedId = revoke.bound[1] as string;
   for (const [label, cookie, bound] of [
