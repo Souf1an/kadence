@@ -62,7 +62,7 @@ Vercel states that it uses no third-party cookies, identifies a visitor by a has
 | Sessions | Valid for 7 days. Deleted at sign-out; rows expired more than 30 days ago are deleted by the daily maintenance job (`/api/keep-alive`, `lib/session-cleanup.ts`). |
 | `rateLimit` rows | Deleted by Better Auth when a later sign-in request starts a new counting window, and in any case by the daily maintenance job once their last request is more than one day old (`lib/rate-limit-cleanup.ts`). |
 | `ThrottleBucket` rows | Deleted by the daily maintenance job once older than one day (sign-in and demo write buckets alike). |
-| Users, memberships, invitations, orders (with notes), stock movements | Kept with no time limit. |
+| Users, memberships, invitations, orders (with notes), stock movements | Kept with no time limit (a removed member keeps only their name; see above). |
 | Demo restaurant data, including the demo accounts' sessions | Replaced every day by the demo reset. |
 
 ## Deletion paths
@@ -73,9 +73,9 @@ Existing:
 - The daily maintenance job deletes long-expired sessions, sign-in rate-limit rows idle for more than a day, and old throttle counters.
 - The daily demo reset replaces all demo data.
 - Owners can delete dishes, categories and tables without orders, and revoke invitations that were not accepted.
+- Owners can remove a KITCHEN or WAITER member (Team page, `lib/member-removal-core.ts`): membership and all sessions deleted at once; if the person belongs to no other restaurant, their sign-in method (password hash) and reset tokens are deleted and their email is replaced by an unusable address; the name stays on the stock history and the user row is kept. Owners cannot be removed.
 
 Not existing yet (done by hand in the database today):
 
 - Deleting a staff account.
-- Removing a member from a restaurant.
 - Deleting orders and their customer notes.

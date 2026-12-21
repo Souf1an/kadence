@@ -8,7 +8,7 @@
 import type { routing } from "@/i18n/routing";
 
 /** The "last update" date shown on the page. Fixed here: never the date of the build. */
-export const PRIVACY_UPDATED = "2026-12-20";
+export const PRIVACY_UPDATED = "2026-12-21";
 
 export type Block = { h3: string } | { p: string } | { list: string[] } | { table: { head: string[]; rows: string[][] } };
 export type PrivacyContent = {
@@ -194,7 +194,7 @@ const fr: PrivacyContent = {
             "Équipe : écrivez depuis l'adresse de votre compte.",
           ],
         },
-        { p: "Nous pouvons vous demander de prouver que les données vous concernent. Certaines données liées à l'historique d'un restaurant (par exemple les mouvements de stock) sont plus difficiles à supprimer ; nous vous dirons ce qui est possible." },
+        { p: "Nous pouvons vous demander de prouver que les données vous concernent. Certaines données liées à l'historique d'un restaurant (par exemple les mouvements de stock) sont plus difficiles à supprimer ; nous vous dirons ce qui est possible. Le responsable d'un restaurant peut retirer un membre de son équipe depuis l'application : l'accès s'arrête aussitôt et la personne est déconnectée de tous ses appareils ; si elle n'appartient à aucun autre restaurant, son adresse e-mail et son mot de passe sont effacés, et seul son nom reste dans l'historique du stock." },
       ],
     },
     {
@@ -372,7 +372,7 @@ const en: PrivacyContent = {
             "Team: write from your account's email address.",
           ],
         },
-        { p: "We may ask you to show that the data is about you. Some data tied to a restaurant's history (for example stock movements) is harder to delete; we will tell you what is possible." },
+        { p: "We may ask you to show that the data is about you. Some data tied to a restaurant's history (for example stock movements) is harder to delete; we will tell you what is possible. A restaurant manager can remove a team member in the app: access stops at once and the person is signed out of every device; if they belong to no other restaurant, their email address and password are erased, and only their name stays in the stock history." },
       ],
     },
     {
@@ -550,7 +550,7 @@ const ar: PrivacyContent = {
             "الفريق: راسلنا من عنوان البريد الإلكتروني لحسابك.",
           ],
         },
-        { p: "قد نطلب منك إثبات أن البيانات تخصّك. بعض البيانات المرتبطة بتاريخ المطعم (مثل حركات المخزون) يصعب حذفها؛ سنخبرك بما هو ممكن." },
+        { p: "قد نطلب منك إثبات أن البيانات تخصّك. بعض البيانات المرتبطة بتاريخ المطعم (مثل حركات المخزون) يصعب حذفها؛ سنخبرك بما هو ممكن. يستطيع مسؤول المطعم إزالة أحد أعضاء فريقه من التطبيق: يتوقف الوصول فوراً ويتم تسجيل خروج الشخص من جميع أجهزته؛ وإذا لم يكن ينتمي إلى مطعم آخر يُمحى بريده الإلكتروني وكلمة مروره، ولا يبقى في سجل المخزون سوى اسمه." },
       ],
     },
     {
