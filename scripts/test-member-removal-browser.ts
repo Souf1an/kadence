@@ -4,17 +4,20 @@
 //
 //   npx tsx scripts/with-server.ts scripts/test-member-removal-browser.ts
 //
-// - phone width (375 px) in English, French and Arabic: a Remove button on each KITCHEN/WAITER row and none on the
-//   owner's row; the confirmation (name + email, Remove, Cancel) is hidden until the button is clicked, fits
-//   the screen (no horizontal overflow), keeps its text left-to-right where it must (the email) and, in Arabic,
-//   lays out right-to-left;
-// - Cancel closes it and removes nobody; confirming removes the person: the row disappears and the database agrees;
-// - a removed person's OPEN dashboard (a page that was loaded before the removal) goes to the sign-in page by
-//   itself at its next refresh (the board refreshes every 30 s, so this waits up to 45 s once);
-// - pending invitations: the button reads "Cancel invitation" (fr, ar too) and cancels it.
+// - phone width (375 px) in English, French and Arabic, light and dark (screenshots in
+//   kadence-handoff\\ui-audit\\team-remove): a Remove button on each KITCHEN/WAITER row and none on the owner's row;
+//   hover and keyboard focus fill it (hover only where a mouse hovers; no transition under reduced motion);
+// - Remove opens a modal dialog: title, the warning with the real name and email isolated, Cancel focused first,
+//   focus kept inside (the page behind is inert), Esc / Cancel / a click outside close it without removing anyone
+//   and give focus back to the Remove button, a click inside does not close it;
+// - confirming: the red button says it is working and a double click sends ONE request; the row disappears and the
+//   database agrees; a refusal (person already gone, owner no longer an owner) shows inside the dialog;
+// - Cancel invitation uses the same dialog with its own message;
+// - a removed person's OPEN dashboard (loaded before the removal) goes to the sign-in page by itself at its next
+//   refresh (the board refreshes every 30 s, so this waits up to 45 s once).
 // Throwaway data: restaurant tmb-test-<hex>, users tmb-<who>-<hex>@example.invalid; cleanup in `finally`.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
@@ -28,10 +31,12 @@ const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const ORIGIN = (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, "");
 const PORT = 9347;
+const SHOTS = "C:/Users/soufi/Desktop/kadence-handoff/ui-audit/team-remove";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const suffix = randomBytes(4).toString("hex");
 const mail = (who: string) => `tmb-${who}-${suffix}@example.invalid`;
-const TEAM = (l: string) => JSON.parse(readFileSync(join(process.cwd(), "messages", `${l}.json`), "utf8")).Team as Record<string, string>;
+type TeamMsgs = Record<string, string> & { removeErrors: Record<string, string> };
+const TEAM = (l: string) => JSON.parse(readFileSync(join(process.cwd(), "messages", `${l}.json`), "utf8")).Team as TeamMsgs;
 let ipN = 120 + (randomBytes(1)[0] % 60);
 const nextIp = () => `203.0.113.${ipN++}`; // documentation range (RFC 5737); one per sign-in (rate limiter)
 
@@ -126,16 +131,47 @@ async function browser() {
       /* */
     }
   };
-  return { evalJs, go, setCookies, until, viewport, close };
+  const key = async (k: "Escape" | "Tab", shift = false) => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, windowsVirtualKeyCode: k === "Tab" ? 9 : 27, modifiers: shift ? 8 : 0 });
+  };
+  const click = async (x: number, y: number) => {
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 });
+    await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
+  };
+  const hoverAt = (x: number, y: number) => send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  const scheme = (value: "light" | "dark", reduce = false) => send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }, { name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
+  const shot = async (file: string) => {
+    const r = await send<{ data: string }>("Page.captureScreenshot", { format: "png" });
+    mkdirSync(SHOTS, { recursive: true });
+    writeFileSync(join(SHOTS, file), Buffer.from(r.data, "base64"));
+  };
+  let posts = 0;
+  events.push((m) => {
+    const p = (m as unknown as { method: string; params?: { request?: { method: string; url: string } } });
+    if (p.method === "Network.requestWillBeSent" && p.params?.request?.method === "POST" && p.params.request.url.includes("/team")) posts++;
+  });
+  const postCount = () => posts;
+  return { evalJs, go, setCookies, until, viewport, close, key, click, hoverAt, scheme, shot, postCount };
 }
 
-type RowInfo = { email: string; openBtn: boolean; openVisible: boolean; formVisible: boolean };
-const ROWS = `[...document.querySelectorAll("main section:first-of-type ul > li")].map((li) => {
-  const form = li.querySelector("form"); const open = li.querySelector("div.mt-3 > button[type=button]");
-  const shown = (e) => !!e && !e.hidden && e.getClientRects().length > 0;
-  return { email: li.querySelector("bdi")?.textContent ?? "", openBtn: !!open, openVisible: shown(open), formVisible: shown(form) }; })`;
+type B = Awaited<ReturnType<typeof browser>>;
+
+const LI = `[...document.querySelectorAll("main section:first-of-type ul > li")]`;
+const liOf = (email: string) => `${LI}.find((x) => x.querySelector("bdi")?.textContent === ${JSON.stringify(email)})`;
+const INVLI = `document.querySelectorAll("main section")[1].querySelector("ul > li")`;
 const OVERFLOW = `document.documentElement.scrollWidth - document.documentElement.clientWidth`;
-const clickIn = (email: string, selector: string) => `(() => { const li = [...document.querySelectorAll("main section:first-of-type ul > li")].find((x) => x.querySelector("bdi")?.textContent === ${JSON.stringify(email)}); const b = li?.querySelector(${JSON.stringify(selector)}); if (!b) return false; b.click(); return true; })()`;
+const FSI = "\u2068";
+const PDI = "\u2069";
+
+type Rect = { x: number; y: number; w: number; h: number };
+const rectOf = (b: B, expr: string) => b.evalJs<Rect>(`(() => { const r = (${expr}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; })()`);
+const state = (b: B, li: string) => b.evalJs<{ open: boolean; active: string; inside: boolean }>(`(() => { const li = ${li}; const d = li.querySelector("dialog"); const a = document.activeElement;
+  return { open: d.open, active: a === li.querySelector("button[aria-haspopup=dialog]") ? "opener" : d.contains(a) ? "dialog:" + a.textContent.trim() : a?.tagName ?? "none", inside: d.contains(a) }; })()`);
+const openDialog = async (b: B, li: string) => {
+  await b.evalJs(`(${li}).querySelector("button[aria-haspopup=dialog]").click(), true`);
+  await sleep(250);
+};
 
 async function main() {
   const ids = { restaurantIds: [] as string[], userIds: [] as string[] };
@@ -155,66 +191,188 @@ async function main() {
     const ana = await mk("ana", "منى Mona", "KITCHEN");
     const sam = await mk("sam", "Sam Tmb", "WAITER");
     const lea = await mk("lea", "Léa Tmb", "WAITER");
+    const zed = await mk("zed", "Zed Tmb", "WAITER");
+    const ola = await mk("ola", "Ola Tmb", "KITCHEN");
     const inviteEmail = mail("invitee");
     const invite = await prisma.invitation.create({ data: { email: inviteEmail, role: "KITCHEN", tokenHash: `tmb-${suffix}`, expiresAt: new Date(Date.now() + 86_400_000), restaurantId: restaurant.id, invitedById: owner.id } });
     const ownerCookie = await signIn(BASE, ORIGIN, owner.email, owner.password, nextIp());
     const team = (l: string) => `/${l}/kitchen/${restaurant.slug}/team`;
+    const stillThere = async (m: string) => (await prisma.membership.count({ where: { id: m } })) === 1;
 
-    // ---- three languages at phone width
+    // ---- desktop: hover, keyboard focus, touch rule, reduced motion
+    await b.setCookies(ownerCookie);
+    await b.scheme("light");
+    await b.viewport(1280, 900);
+    await b.go(team("en"));
+    const danger = `(() => { const p = document.createElement("i"); p.style.color = "var(--danger)"; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; })()`;
+    const btnOf = (e: string) => `${liOf(e)}.querySelector("button[aria-haspopup=dialog]")`;
+    const look = (e: string) => b.evalJs<{ bg: string; color: string; transform: string; dur: string }>(`(() => { const x = getComputedStyle(${btnOf(e)}); return { bg: x.backgroundColor, color: x.color, transform: x.transform, dur: x.transitionDuration }; })()`);
+    const dangerColor = await b.evalJs<string>(danger);
+    const rest = await look(ana.email);
+    check("desktop: at rest the Remove button is the danger OUTLINE (not filled, no lift)", rest.bg !== dangerColor && rest.transform === "none", JSON.stringify(rest));
+    await b.key("Tab"); // keyboard modality, so that :focus-visible applies to the focus below
+    await b.evalJs(`${btnOf(ana.email)}.focus(), true`);
+    await sleep(300);
+    const foc = await look(ana.email);
+    check("keyboard focus: the button fills with the danger colour and lifts 1 px", foc.bg === dangerColor && foc.transform !== "none", JSON.stringify(foc));
+    await b.evalJs(`${btnOf(ana.email)}.blur(), true`);
+    const r1 = await rectOf(b, btnOf(sam.email));
+    await b.hoverAt(r1.x, r1.y);
+    await sleep(300);
+    const hov = await look(sam.email);
+    check("mouse hover: the same fill and lift", hov.bg === dangerColor && hov.transform !== "none", JSON.stringify(hov));
+    await b.hoverAt(5, 5);
+    await sleep(300);
+    check("moving away: back to the outline", (await look(sam.email)).bg !== dangerColor);
+    const rule = await b.evalJs<{ hoverRulesOutsideMedia: number; hoverRulesInMedia: number }>(`(() => { let out = 0, inn = 0;
+      const walk = (rules, inHover) => { for (const r of rules) { if (r.selectorText !== undefined) { if (/btn-(remove|danger-solid):hover/.test(r.selectorText)) { if (inHover) inn++; else out++; } }
+        else if (r.cssRules) walk(r.cssRules, inHover || (r.media !== undefined && /hover:\\s*hover/.test(r.media.mediaText))); } };
+      for (const sh of document.styleSheets) { try { walk(sh.cssRules, false); } catch {} } return { hoverRulesOutsideMedia: out, hoverRulesInMedia: inn }; })()`);
+    check("hover rules exist only inside @media (hover: hover) (a touch screen never gets a stuck hover)", rule.hoverRulesInMedia >= 2 && rule.hoverRulesOutsideMedia === 0, JSON.stringify(rule));
+    await b.scheme("light", true);
+    await b.go(team("en"));
+    const motion = await b.evalJs<{ trans: string; anim: string }>(`(() => { const x = getComputedStyle(${btnOf(ana.email)}); const d = getComputedStyle(${liOf(ana.email)}.querySelector("dialog")); return { trans: x.transitionDuration, anim: d.animationName }; })()`);
+    check("reduced motion: no transition on the button, no animation on the dialog", /^0s(, 0s)*$/.test(motion.trans) && motion.anim === "none", JSON.stringify(motion));
+    await b.scheme("light");
+
+    // ---- three languages at phone width, light and dark
     for (const l of ["en", "fr", "ar"]) {
       const T = TEAM(l);
       await b.setCookies(ownerCookie);
       await b.viewport(375, 800);
       await b.go(team(l));
-      const rows = await b.evalJs<RowInfo[]>(ROWS);
+      const rows = await b.evalJs<{ email: string; open: boolean; dialogOpen: boolean }[]>(`${LI}.map((li) => ({ email: li.querySelector("bdi")?.textContent ?? "", open: !!li.querySelector("button[aria-haspopup=dialog]") && li.querySelector("button[aria-haspopup=dialog]").getClientRects().length > 0, dialogOpen: !!li.querySelector("dialog")?.open }))`);
       const by = (e: string) => rows.find((r) => r.email === e);
-      check(`${l}: one row per member (4)`, rows.length === 4, String(rows.length));
-      check(`${l}: no Remove button on the owner's row`, by(owner.email)?.openBtn === false);
-      check(`${l}: a visible Remove button on each of the 3 others, confirmation hidden`, [ana, sam, lea].every((u) => by(u.email)?.openVisible === true && by(u.email)?.formVisible === false));
+      check(`${l}: one row per member (6), no Remove on the owner's row`, rows.length === 6 && by(owner.email)?.open === false, String(rows.length));
+      check(`${l}: a visible Remove button on each of the 5 others, every dialog closed`, [ana, sam, lea, zed, ola].every((u) => by(u.email)?.open === true) && rows.every((r) => !r.dialogOpen));
       check(`${l}: the page does not scroll sideways`, (await b.evalJs<number>(OVERFLOW)) <= 0);
-      await b.evalJs(clickIn(ana.email, "div.mt-3 > button[type=button]"));
-      await sleep(250);
-      const open = await b.evalJs<{ text: string; dir: string; overflow: number; fits: boolean; removeRight: number; cancelRight: number; btnLabels: string[]; mailOk: boolean; openHidden: boolean; others: boolean }>(`(() => {
-        const li = [...document.querySelectorAll("main section:first-of-type ul > li")].find((x) => x.querySelector("bdi")?.textContent === ${JSON.stringify(ana.email)});
-        const f = li.querySelector("form"); const p = f.querySelector("p"); const bs = [...f.querySelectorAll("button")]; const r = bs.map((x) => x.getBoundingClientRect());
-        return { text: p.textContent, dir: getComputedStyle(p).direction, overflow: ${OVERFLOW}, fits: r.every((x) => x.left >= 0 && x.right <= innerWidth) && f.getBoundingClientRect().right <= innerWidth,
-          removeRight: r[0].right, cancelRight: r[1].right, btnLabels: bs.map((x) => x.textContent.trim()), mailOk: p.textContent.includes(${JSON.stringify(ana.email)}) && p.textContent.includes(${JSON.stringify(ana.name)}),
-          openHidden: li.querySelector("div.mt-3 > button[type=button]").getClientRects().length === 0,
-          others: [...document.querySelectorAll("main section:first-of-type ul > li form")].filter((x) => x !== f).every((x) => x.getClientRects().length === 0) }; })()`);
-      check(`${l}: the confirmation names the person (name and email) and shows Remove + Cancel`, open.mailOk && open.btnLabels[0] === T.remove && open.btnLabels[1] === T.removeCancel, JSON.stringify(open.btnLabels));
-      check(`${l}: only this person's confirmation is open; the Remove button gives way to it`, open.openHidden && open.others);
-      check(`${l}: confirmation fits the 375 px screen, no sideways scroll`, open.fits && open.overflow <= 0, `${open.overflow}`);
-      if (l === "ar") {
-        check("ar: the confirmation reads right-to-left, Remove sits on the right of Cancel", open.dir === "rtl" && open.removeRight > open.cancelRight, `${open.dir} ${open.removeRight} ${open.cancelRight}`);
-      } else {
-        check(`${l}: the confirmation reads left-to-right, Remove sits on the left of Cancel`, open.dir === "ltr" && open.removeRight < open.cancelRight);
+      const li = liOf(ana.email);
+      const expected = T.removeConfirm.replace("{name}", `${FSI}${ana.name}${PDI}`).replace("{email}", `${FSI}${ana.email}${PDI}`);
+
+      for (const scheme of ["light", "dark"] as const) {
+        await b.scheme(scheme);
+        await sleep(200);
+        await openDialog(b, li);
+        const d = await b.evalJs<{ modal: boolean; title: string; msg: string; labelled: string; described: string; heading: string; buttons: string[]; active: string; overflow: number; fits: boolean; dir: string; cancelX: number; removeX: number; notify: string | null }>(`(() => {
+          const d = ${li}.querySelector("dialog"); const t = document.getElementById(d.getAttribute("aria-labelledby")); const m = document.getElementById(d.getAttribute("aria-describedby"));
+          const bs = [...d.querySelectorAll("button")]; const r = d.getBoundingClientRect(); const rb = bs.map((x) => x.getBoundingClientRect());
+          return { modal: d.matches(":modal"), title: t.textContent, msg: m.textContent, labelled: d.getAttribute("aria-labelledby"), described: d.getAttribute("aria-describedby"), heading: t.tagName,
+            buttons: bs.map((x) => x.textContent.trim()), active: document.activeElement.textContent.trim(), overflow: ${OVERFLOW}, fits: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+            dir: getComputedStyle(d.querySelector("p")).direction, cancelX: rb[0].left, removeX: rb[1].left, notify: d.querySelector("[role=alert]")?.textContent ?? null }; })()`);
+        if (scheme === "light") {
+          check(`${l}: a MODAL dialog, labelled by its title (${T.removeTitle}) and described by the warning`, d.modal && d.title === T.removeTitle && d.heading === "H2" && Boolean(d.labelled) && Boolean(d.described), JSON.stringify(d));
+          check(`${l}: the warning has the real name and email, each isolated (FSI...PDI), exactly as in the message`, d.msg === expected, JSON.stringify(d.msg));
+          check(`${l}: two buttons: ${T.removeCancel} and the red ${T.remove}; focus starts on ${T.removeCancel}`, d.buttons[0] === T.removeCancel && d.buttons[1] === T.remove && d.active === T.removeCancel, JSON.stringify([d.buttons, d.active]));
+          check(`${l}: fits the 375 px screen, no sideways scroll`, d.fits && d.overflow <= 0, JSON.stringify([d.fits, d.overflow]));
+          if (l === "ar") check("ar: the dialog reads right-to-left: Cancel to the right of Remove", d.dir === "rtl" && d.cancelX > d.removeX, JSON.stringify([d.dir, d.cancelX, d.removeX]));
+          else check(`${l}: the dialog reads left-to-right: Cancel to the left of Remove`, d.dir === "ltr" && d.cancelX < d.removeX, JSON.stringify([d.dir, d.cancelX, d.removeX]));
+          // focus stays inside; the page behind is inert
+          let inside = true;
+          // Leaving a modal dialog with Tab goes to the browser's own UI (the page's activeElement is then the body);
+          // what must never happen is focus landing on a control of the page behind it.
+          const trail: string[] = [];
+          for (let i = 0; i < 6; i++) { await b.key("Tab"); const st = await state(b, li); trail.push(st.active); inside &&= st.inside || st.active === "BODY"; }
+          for (let i = 0; i < 3; i++) { await b.key("Tab", true); const st = await state(b, li); trail.push(st.active); inside &&= st.inside || st.active === "BODY"; }
+          check(`${l}: Tab and Shift+Tab never move focus to the page behind the dialog`, inside, trail.join(" > "));
+          const behind = await b.evalJs<boolean>(`(() => { const other = ${liOf(sam.email)}.querySelector("button[aria-haspopup=dialog]"); other.focus(); return document.activeElement === other; })()`);
+          check(`${l}: the page behind cannot take focus (inert)`, !behind);
+          await b.evalJs(`${li}.querySelector("dialog button").focus(), true`);
+          // a click inside does not close it
+          const rm = await rectOf(b, `${li}.querySelector("dialog .confirm-message")`);
+          await b.click(rm.x, rm.y);
+          await sleep(200);
+          check(`${l}: a click inside the dialog does not close it`, (await state(b, li)).open);
+        }
+        await b.shot(`popup-${l}-${scheme}-375.png`);
+        // Esc closes without removing anyone, focus goes back to the Remove button
+        await b.key("Escape");
+        await sleep(250);
+        const afterEsc = await state(b, li);
+        check(`${l}/${scheme}: Esc closes it, focus returns to the Remove button, nobody removed`, !afterEsc.open && afterEsc.active === "opener" && (await stillThere(ana.membershipId)), JSON.stringify(afterEsc));
       }
-      // Cancel: closes, nobody removed
-      await b.evalJs(clickIn(ana.email, "form button[type=button]"));
+      await b.scheme("light");
+      // outside click and the Cancel button
+      await openDialog(b, li);
+      await b.click(8, 8);
       await sleep(250);
-      const closed = await b.evalJs<RowInfo[]>(ROWS);
-      check(`${l}: Cancel closes the confirmation and removes nobody`, closed.every((r) => !r.formVisible) && closed.length === 4 && (await prisma.membership.count({ where: { id: ana.membershipId } })) === 1);
-      // pending invitation: label
-      const label = await b.evalJs<string>(`[...document.querySelectorAll("main section")][1].querySelector("button.btn-danger").textContent.trim()`);
-      check(`${l}: the pending invitation's button reads "${T.revoke}"`, label === T.revoke, label);
+      const afterOut = await state(b, li);
+      check(`${l}: a click outside closes it, focus returns to the Remove button, nobody removed`, !afterOut.open && afterOut.active === "opener" && (await stillThere(ana.membershipId)), JSON.stringify(afterOut));
+      await openDialog(b, li);
+      const cb = await rectOf(b, `${li}.querySelector("dialog button")`);
+      await b.click(cb.x, cb.y);
+      await sleep(250);
+      const afterCancel = await state(b, li);
+      check(`${l}: ${T.removeCancel} closes it, focus returns to the Remove button, nobody removed`, !afterCancel.open && afterCancel.active === "opener" && (await stillThere(ana.membershipId)), JSON.stringify(afterCancel));
     }
 
-    // ---- confirm: Sam is removed, the row goes, the database agrees
+    // ---- Cancel invitation: the same dialog, its own message
     await b.setCookies(ownerCookie);
     await b.viewport(375, 800);
+    for (const l of ["en", "fr", "ar"]) {
+      const T = TEAM(l);
+      await b.go(team(l));
+      await b.evalJs(`${INVLI}.querySelector("button[aria-haspopup=dialog]").click(), true`);
+      await sleep(250);
+      const v = await b.evalJs<{ open: boolean; title: string; msg: string; buttons: string[]; active: string; label: string }>(`(() => { const li = ${INVLI}; const d = li.querySelector("dialog");
+        return { open: d.open, title: document.getElementById(d.getAttribute("aria-labelledby")).textContent, msg: document.getElementById(d.getAttribute("aria-describedby")).textContent,
+          buttons: [...d.querySelectorAll("button")].map((x) => x.textContent.trim()), active: document.activeElement.textContent.trim(), label: li.querySelector("button[aria-haspopup=dialog]").textContent.trim() }; })()`);
+      check(`${l}: Cancel invitation opens the dialog with its own message and ${T.revokeKeep} focused first`,
+        v.open && v.title === T.revokeTitle && v.msg === T.revokeConfirm.replace("{email}", `${FSI}${inviteEmail}${PDI}`) && v.buttons[0] === T.revokeKeep && v.buttons[1] === T.revoke && v.active === T.revokeKeep && v.label === T.revoke, JSON.stringify(v));
+      if (l === "en") await b.shot("popup-invite-en-light-375.png");
+      await b.key("Escape");
+      await sleep(250);
+      check(`${l}: Esc closes it and the invitation is still there`, !(await b.evalJs<boolean>(`${INVLI}.querySelector("dialog").open`)) && (await prisma.invitation.count({ where: { id: invite.id } })) === 1);
+    }
+
+    // ---- refusals shown INSIDE the dialog
     await b.go(team("en"));
-    await b.evalJs(clickIn(sam.email, "div.mt-3 > button[type=button]"));
+    const T = TEAM("en");
+    const lz = liOf(zed.email);
+    await openDialog(b, lz);
+    const gone = await removeMember(restaurant, owner.id, zed.membershipId); // stale page: Zed is already gone
+    check("setup: Zed removed behind the page's back", gone.ok);
+    await b.evalJs(`${lz}.querySelector("button[type=submit]").click(), true`);
+    const shown = await b.until(`!!${lz}.querySelector("dialog [role=alert]")`, 8000);
+    const err = await b.evalJs<{ text: string; open: boolean; disabled: boolean }>(`(() => { const d = ${lz}.querySelector("dialog"); return { text: d.querySelector("[role=alert]")?.textContent ?? "", open: d.open, disabled: d.querySelector("button[type=submit]").disabled }; })()`);
+    check("a person already removed: the dialog stays open and says so (not a silent failure)", shown && err.open && err.text === T.removeErrors.NOT_FOUND && !err.disabled, JSON.stringify(err));
+    await b.key("Escape");
     await sleep(200);
-    await b.evalJs(clickIn(sam.email, "form button[type=submit]"));
-    const gone = await b.until(`!document.body.innerText.includes(${JSON.stringify(sam.email)})`, 10000);
-    check("confirming removes the row from the page", gone);
-    check("...and the database: membership gone, account wiped, name kept", (await prisma.membership.count({ where: { id: sam.membershipId } })) === 0
-      && (await prisma.user.findUnique({ where: { id: sam.id }, select: { name: true, email: true } }))?.email === `removed-${sam.id}@removed.invalid`
+
+    // ---- confirm: Sam is removed; a double click sends ONE request; the red button says it is working
+    await b.go(team("en"));
+    const ls = liOf(sam.email);
+    await openDialog(b, ls);
+    await b.evalJs(`window.__seen = []; const sb = ${ls}.querySelector("button[type=submit]"); new MutationObserver(() => window.__seen.push({ t: sb.textContent.trim(), dis: sb.disabled, busy: sb.getAttribute("aria-busy") })).observe(sb, { attributes: true, childList: true, subtree: true }); true`);
+    const post0 = b.postCount();
+    const sub = await rectOf(b, `${ls}.querySelector("button[type=submit]")`);
+    await b.click(sub.x, sub.y);
+    await b.click(sub.x, sub.y); // the second click of a double click
+    const goneRow = await b.until(`!document.body.innerText.includes(${JSON.stringify(sam.email)})`, 12000);
+    const seen = await b.evalJs<{ t: string; dis: boolean; busy: string | null }[]>("window.__seen");
+    check("confirming: a double click sends ONE request", b.postCount() - post0 === 1, String(b.postCount() - post0));
+    check(`confirming: the red button shows it is working (${T.removing}, disabled, aria-busy)`, seen.some((x) => x.t === T.removing && x.dis && x.busy === "true"), JSON.stringify(seen).slice(0, 200));
+    check("the row disappears from the page", goneRow);
+    check("...and the database: membership gone, account wiped, name kept",
+      (await prisma.membership.count({ where: { id: sam.membershipId } })) === 0
+      && (await prisma.user.findUnique({ where: { id: sam.id }, select: { email: true } }))?.email === `removed-${sam.id}@removed.invalid`
       && (await prisma.user.findUnique({ where: { id: sam.id }, select: { name: true } }))?.name === sam.name);
-    check("...the other members are still listed", (await b.evalJs<RowInfo[]>(ROWS)).length === 3);
-    // cancel the pending invitation
-    await b.evalJs(`[...document.querySelectorAll("main section")][1].querySelector("button.btn-danger").click(), true`);
-    check("the pending invitation can be cancelled from the page", await b.until(`!document.body.innerText.includes(${JSON.stringify(inviteEmail)})`, 10000) && (await prisma.invitation.count({ where: { id: invite.id } })) === 0);
+    // cancel the pending invitation through the dialog
+    await b.evalJs(`${INVLI}.querySelector("button[aria-haspopup=dialog]").click(), true`);
+    await sleep(250);
+    await b.evalJs(`${INVLI}.querySelector("dialog button[type=submit]").click(), true`);
+    check("Cancel invitation confirmed: it disappears and is deleted", await b.until(`!document.body.innerText.includes(${JSON.stringify(inviteEmail)})`, 10000) && (await prisma.invitation.count({ where: { id: invite.id } })) === 0);
+
+    // ---- a permission refusal inside the dialog: the signed-in owner is no longer an owner
+    await b.go(team("en"));
+    const lo = liOf(ola.email);
+    await openDialog(b, lo);
+    await prisma.membership.update({ where: { id: owner.membershipId }, data: { role: "KITCHEN" } });
+    await b.evalJs(`${lo}.querySelector("button[type=submit]").click(), true`);
+    const denied = await b.until(`!!${lo}.querySelector("dialog [role=alert]")`, 8000);
+    const deniedText = await b.evalJs<string>(`${lo}.querySelector("dialog [role=alert]")?.textContent ?? ""`);
+    check("a permission refusal: shown inside the dialog, nobody removed", denied && deniedText === MSG_EN_ERRORS.NOT_ALLOWED && (await stillThere(ola.membershipId)), deniedText);
+    await b.shot("popup-refused-en-light-375.png");
+    await prisma.membership.update({ where: { id: owner.membershipId }, data: { role: "OWNER" } });
 
     // ---- the removed person's open dashboard goes to sign-in at its next refresh
     const leaCookie = await signIn(BASE, ORIGIN, lea.email, lea.password, nextIp());
@@ -247,6 +405,8 @@ async function main() {
   console.log(`${passed} passed, ${failed} failed`);
   if (failed || cleanupFailed) process.exit(1);
 }
+
+const MSG_EN_ERRORS = (JSON.parse(readFileSync(join(process.cwd(), "messages", "en.json"), "utf8")) as { Errors: Record<string, string> }).Errors;
 
 main().catch((e) => {
   console.error(`FAIL  ${e instanceof Error ? e.message : String(e)}`);

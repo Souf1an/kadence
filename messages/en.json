@@ -124,6 +124,11 @@
     "removeConfirm": "Remove {name} ({email})? They lose access right away and are signed out on every device.",
     "removeCancel": "Cancel",
     "removing": "Removing…",
+    "removeTitle": "Remove from the team",
+    "revokeTitle": "Cancel this invitation",
+    "revokeConfirm": "Cancel the invitation for {email}? The link stops working right away.",
+    "revokeKeep": "Keep it",
+    "revoking": "Cancelling…",
     "removeErrors": {
       "NOT_FOUND": "This person is no longer on the team.",
       "SELF": "You cannot remove yourself.",

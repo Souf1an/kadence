@@ -917,6 +917,73 @@
   .btn-danger:hover:not(:disabled, [aria-disabled="true"]) {
     background-color: var(--danger-bg);
   }
+  /* Remove / Cancel invitation (Team page): a clear hover, the same on keyboard focus: the outline fills with
+     the danger colour (the label takes the surface colour: 4.5:1 or more in all four palettes) and lifts 1 px.
+     Colour and transform only; hover only on devices that really hover, so a touch screen never gets a stuck
+     hover state (it has :active and the focus ring). Reduced motion: no transition (the rule at the end). */
+  .btn.btn-remove {
+    transition:
+      background-color var(--motion),
+      color var(--motion),
+      border-color var(--motion),
+      transform var(--motion);
+  }
+  .btn.btn-remove:focus-visible {
+    background-color: var(--danger);
+    color: var(--surface-solid);
+    transform: translateY(-1px);
+  }
+  @media (hover: hover) {
+    .btn.btn-remove:hover:not(:disabled, [aria-disabled="true"]) {
+      background-color: var(--danger);
+      color: var(--surface-solid);
+      transform: translateY(-1px);
+    }
+  }
+  /* The red confirm button of a destructive pop-up: solid danger. */
+  .btn.btn-danger-solid {
+    background-color: var(--danger);
+    border-color: var(--danger);
+    color: var(--surface-solid);
+    transition:
+      background-color var(--motion),
+      color var(--motion),
+      border-color var(--motion),
+      transform var(--motion);
+  }
+  @media (hover: hover) {
+    .btn.btn-danger-solid:hover:not(:disabled, [aria-disabled="true"]) {
+      transform: translateY(-1px);
+    }
+  }
+  /* The pop-up: the project's native .dialog; the content has its own padding so that a click on the dialog
+     itself can only be a click on the backdrop. */
+  .confirm-dialog {
+    padding: 0;
+  }
+  .confirm-body {
+    padding: 1.25rem;
+  }
+  .confirm-title {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .confirm-message {
+    margin-top: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  .confirm-error {
+    margin-top: 0.75rem;
+    color: var(--danger);
+    font-size: 0.875rem;
+  }
+  .confirm-actions {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
   /* The selected option of a group of links (stats range picker): strong fill + aria-current, not color alone. */
   .btn-selected {
     background-color: var(--selected);
@@ -1566,6 +1633,16 @@
 [data-ui="warm"] .btn-secondary,
 [data-ui="warm"] .btn-danger {
   background-color: transparent;
+}
+/* This block is outside the cascade layer, so it beats the layered rules above whatever their specificity:
+   the Remove button's filled hover / focus state is restated here for the warm palette. */
+[data-ui="warm"] .btn.btn-remove:focus-visible {
+  background-color: var(--danger);
+}
+@media (hover: hover) {
+  [data-ui="warm"] .btn.btn-remove:hover:not(:disabled, [aria-disabled="true"]) {
+    background-color: var(--danger);
+  }
 }
 [data-ui="warm"] .btn-ghost {
   padding-inline: 0.375rem;

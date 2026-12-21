@@ -4,11 +4,11 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { redirect } from "@/i18n/navigation";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff";
-import { revokeInvite } from "@/lib/invitations";
 import { formatDate } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { InviteForm } from "@/components/invite-form";
 import { RemoveMember } from "@/components/remove-member";
+import { CancelInvite } from "@/components/cancel-invite";
 import { isolate } from "@/lib/bidi";
 
 type Params = Promise<{ slug: string }>;
@@ -95,9 +95,7 @@ async function Team({ params }: { params: Params }) {
                   {t("expires", { date: formatDate(inv.expiresAt, locale, offsetOf(inv.expiresAt)) })}
                 </span>
               </span>
-              <form action={revokeInvite.bind(null, slug, inv.id)}>
-                <button className="btn btn-danger btn-sm">{t("revoke")}</button>
-              </form>
+              <CancelInvite slug={slug} invitationId={inv.id} email={inv.email} />
             </li>
           ))}
         </ul>

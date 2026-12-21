@@ -124,6 +124,11 @@
     "removeConfirm": "Retirer {name} ({email}) ? Cette personne perd l'accès tout de suite et est déconnectée de tous ses appareils.",
     "removeCancel": "Annuler",
     "removing": "Retrait…",
+    "removeTitle": "Retirer de l'équipe",
+    "revokeTitle": "Annuler cette invitation",
+    "revokeConfirm": "Annuler l'invitation pour {email} ? Le lien cesse de fonctionner tout de suite.",
+    "revokeKeep": "Garder",
+    "revoking": "Annulation…",
     "removeErrors": {
       "NOT_FOUND": "Cette personne ne fait plus partie de l'équipe.",
       "SELF": "Vous ne pouvez pas vous retirer vous-même.",

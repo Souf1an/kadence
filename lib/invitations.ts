@@ -45,12 +45,22 @@ export async function createInvite(
   }
 }
 
-export async function revokeInvite(slug: string, invitationId: string): Promise<void> {
-  const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
-  if (!staff || staff.status === "refused") return;
+export type RevokeInviteState = { ok: true } | { ok: false; error: "NOT_ALLOWED" | "SERVER_ERROR" | WriteRefusal } | null;
 
-  await prisma.invitation.deleteMany({
-    where: { id: invitationId, restaurantId: staff.restaurant.id, acceptedAt: null },
-  });
-  revalidatePath(`/kitchen/${slug}/team`);
+// Bound with (slug, invitationId) in components/cancel-invite.tsx. A refusal or a failure comes back as a
+// code (shown inside the pop-up) and deletes nothing. An invitation that is already gone is a success.
+export async function revokeInvite(slug: string, invitationId: string): Promise<RevokeInviteState> {
+  const staff = await getOwnerContextForWrite(slug); // the write hook (lib/staff.ts)
+  if (!staff) return { ok: false, error: "NOT_ALLOWED" };
+  if (staff.status === "refused") return { ok: false, error: staff.error };
+  try {
+    await prisma.invitation.deleteMany({
+      where: { id: invitationId, restaurantId: staff.restaurant.id, acceptedAt: null },
+    });
+    revalidatePath(`/kitchen/${slug}/team`);
+    return { ok: true };
+  } catch (error) {
+    logError("revokeInvite failed", error);
+    return { ok: false, error: "SERVER_ERROR" };
+  }
 }
