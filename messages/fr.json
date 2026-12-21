@@ -119,7 +119,16 @@
     "members": "Membres",
     "pending": "Invitations en attente ({count})",
     "expires": "Expire le {date}",
-    "revoke": "Révoquer",
+    "revoke": "Annuler l'invitation",
+    "remove": "Retirer",
+    "removeConfirm": "Retirer {name} ({email}) ? Cette personne perd l'accès tout de suite et est déconnectée de tous ses appareils.",
+    "removeCancel": "Annuler",
+    "removing": "Retrait…",
+    "removeErrors": {
+      "NOT_FOUND": "Cette personne ne fait plus partie de l'équipe.",
+      "SELF": "Vous ne pouvez pas vous retirer vous-même.",
+      "OWNER": "Un propriétaire ne peut pas être retiré."
+    },
     "inviteHeading": "Inviter quelqu'un",
     "email": "E-mail",
     "createInvite": "Créer un lien d'invitation",

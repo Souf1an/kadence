@@ -8,6 +8,7 @@ import { revokeInvite } from "@/lib/invitations";
 import { formatDate } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { InviteForm } from "@/components/invite-form";
+import { RemoveMember } from "@/components/remove-member";
 import { isolate } from "@/lib/bidi";
 
 type Params = Promise<{ slug: string }>;
@@ -38,7 +39,7 @@ async function Team({ params }: { params: Params }) {
   const [members, invites] = await Promise.all([
     prisma.membership.findMany({
       where: { restaurantId: staff.restaurant.id },
-      include: { user: { select: { name: true, email: true } } },
+      include: { user: { select: { id: true, name: true, email: true } } },
       orderBy: { role: "asc" },
     }),
     prisma.invitation.findMany({
@@ -65,12 +66,18 @@ async function Team({ params }: { params: Params }) {
         <h2 className="font-semibold">{t("members")}</h2>
         <ul className="mt-3 space-y-2">
           {members.map((m) => (
-            <li key={m.id} className="surface flex justify-between gap-3 p-3">
-              <span className="min-w-0">
-                <span className="block font-medium">{m.user.name}</span>
-                <bdi dir="ltr" className="block break-all text-sm text-muted">{m.user.email}</bdi>
-              </span>
-              <span className="text-sm text-muted">{tRoles(m.role)}</span>
+            <li key={m.id} className="surface p-3">
+              <div className="flex justify-between gap-3">
+                <span className="min-w-0">
+                  <span className="block font-medium">{m.user.name}</span>
+                  <bdi dir="ltr" className="block break-all text-sm text-muted">{m.user.email}</bdi>
+                </span>
+                <span className="text-sm text-muted">{tRoles(m.role)}</span>
+              </div>
+              {/* Owners (this one included) cannot be removed; the server refuses it too. */}
+              {m.role !== "OWNER" && m.user.id !== staff.user.id && (
+                <RemoveMember slug={slug} membershipId={m.id} name={m.user.name} email={m.user.email} />
+              )}
             </li>
           ))}
         </ul>

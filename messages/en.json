@@ -119,7 +119,16 @@
     "members": "Members",
     "pending": "Pending invites ({count})",
     "expires": "Expires {date}",
-    "revoke": "Revoke",
+    "revoke": "Cancel invitation",
+    "remove": "Remove",
+    "removeConfirm": "Remove {name} ({email})? They lose access right away and are signed out on every device.",
+    "removeCancel": "Cancel",
+    "removing": "Removing…",
+    "removeErrors": {
+      "NOT_FOUND": "This person is no longer on the team.",
+      "SELF": "You cannot remove yourself.",
+      "OWNER": "An owner cannot be removed."
+    },
     "inviteHeading": "Invite someone",
     "email": "Email",
     "createInvite": "Create invite link",

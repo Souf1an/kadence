@@ -119,7 +119,16 @@
     "members": "الأعضاء",
     "pending": "الدعوات المعلّقة ({count})",
     "expires": "تنتهي في {date}",
-    "revoke": "إلغاء",
+    "revoke": "إلغاء الدعوة",
+    "remove": "إزالة",
+    "removeConfirm": "إزالة {name} ({email})؟ سيفقد الوصول فوراً ويتم تسجيل خروجه من جميع أجهزته.",
+    "removeCancel": "إلغاء",
+    "removing": "جارٍ الإزالة…",
+    "removeErrors": {
+      "NOT_FOUND": "لم يعد هذا الشخص ضمن الفريق.",
+      "SELF": "لا يمكنك إزالة نفسك.",
+      "OWNER": "لا يمكن إزالة المالك."
+    },
     "inviteHeading": "دعوة شخص",
     "email": "البريد الإلكتروني",
     "createInvite": "إنشاء رابط دعوة",
