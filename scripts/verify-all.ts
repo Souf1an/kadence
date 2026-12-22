@@ -139,6 +139,8 @@ export const PLAN: Step[] = [
   // The kitchen board in headless Edge: live orders, refresh fallback, lost network, sleep (about 4 minutes each).
   server("test-realtime-browser", { timeoutMinutes: 14 }),
   server("test-realtime-browser", { name: "test-realtime-browser-no-key", serverEnv: ["SUPABASE_JWT_PRIVATE_KEY="], timeoutMinutes: 14 }),
+  // The board through SIMULATED database failures (scripts/fault-preload.cjs in the test server only).
+  server("test-board-recovery", { serverEnv: ["NODE_OPTIONS=--require ./scripts/fault-preload.cjs", "KADENCE_FAULT_FILE=.next/kadence-fault"], timeoutMinutes: 14 }),
   // Sign-in and invitation pages (auth slice 4): safeNext, labels/autocomplete, the generic error, the sign-in limit.
   server("test-auth-pages"),
   // Headless Edge on the built sign-in page: Show/Hide, loading, the countdown, solid glass, Arabic layout.
@@ -201,6 +203,8 @@ const NOT_SUITES: Record<string, string> = {
   "test-report": "shared helper",
   "test-cleanup": "shared helper",
   "test-ips": "shared helper",
+  "browser-page": "shared helper",
+  "fault-preload": "test-only preload for test-board-recovery",
   "make-realtime-key": "writes a key into an env file; not a test",
   "test-waves": "shared helper",
   "test-blob-live": "by hand only: real dev Blob store operations (owner, Dec 7: spare the monthly quota)",

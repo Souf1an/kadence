@@ -17,6 +17,7 @@ type Props = { slug: string; orderId: string; from: string; label: string };
 
 export function AdvanceButton({ slug, orderId, from, label }: Props) {
   const tErr = useTranslations("Errors");
+  const t = useTranslations("Kitchen");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -28,8 +29,11 @@ export function AdvanceButton({ slug, orderId, from, label }: Props) {
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
-            const result = await advanceOrder(slug, orderId, from);
-            if (result.ok) {
+            // No answer at all (no network, server down): say so. Without this it becomes the error screen.
+            const result = await advanceOrder(slug, orderId, from).catch(() => null);
+            if (!result) {
+              setError(t("actionFailed"));
+            } else if (result.ok) {
               setError(null);
             } else if (result.error === "ALREADY_MOVED") {
               // Someone else already moved this order: just show the current board.
@@ -37,7 +41,7 @@ export function AdvanceButton({ slug, orderId, from, label }: Props) {
               router.refresh();
             } else {
               // Nothing changed (the whole step rolled back): safe to tap again.
-              setError(tErr(result.error));
+              setError(result.error === "SERVER_ERROR" ? t("actionFailed") : tErr(result.error));
             }
           })
         }

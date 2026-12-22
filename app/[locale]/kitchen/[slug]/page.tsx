@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { unstable_rethrow } from "next/navigation";
 import { redirect } from "@/i18n/navigation";
 import { prisma } from "@/lib/prisma";
 import { AdvanceButton } from "@/components/advance-button";
-import { KitchenLive } from "@/components/kitchen-live";
+import { BoardSync } from "@/components/board-sync";
 import { NewOrdersAnnouncer } from "@/components/new-orders-announcer";
 import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
@@ -52,8 +53,23 @@ function requestTime() {
   return Date.now();
 }
 
+// A failure here must not reach the error screen: it would take the board, its timer and its live channel
+// with it. BoardSync keeps the last good board and retries.
 async function Board({ params }: { params: Params }) {
   const { slug } = await params;
+  const loaded = await loadBoard(slug).catch((e: { name?: string; code?: string }) => {
+    unstable_rethrow(e); // redirect, notFound
+    console.error("kitchen board failed", { name: e?.name, code: e?.code });
+    return null;
+  });
+  return (
+    <BoardSync slug={slug} stamp={requestTime()} data={loaded?.data ?? null}>
+      {loaded?.view}
+    </BoardSync>
+  );
+}
+
+async function loadBoard(slug: string) {
   const [t, locale] = await Promise.all([getTranslations("Kitchen"), getLocale()]);
 
   const staff = await getStaffContext(slug);
@@ -100,7 +116,8 @@ async function Board({ params }: { params: Params }) {
   }
 
   // Restaurant-time offsets come from the database, not Node's tz data (see lib/local-time.ts).
-  const offsetOf = await getLocalOffsets(orders.map((o) => o.createdAt));
+  const loadedAt = new Date(requestTime());
+  const offsetOf = await getLocalOffsets([...orders.map((o) => o.createdAt), loadedAt]);
   // Tempo: the request time AFTER the request-time data above (headers, database), so this never runs during a
   // prerender. Each column lists the longest-waiting order in its step first: an off-tempo ticket is on top.
   const serverNow = requestTime();
@@ -185,9 +202,9 @@ async function Board({ params }: { params: Params }) {
   const ready = orders.filter((o) => o.status === "READY");
   const inKitchen = orders.filter((o) => o.status !== "READY");
 
-  return (
+  const data = { restaurantId: staff.restaurant.id, privateChannel: signingKey() !== null, updatedAt: formatTime(loadedAt, locale, offsetOf(loadedAt)) };
+  const view = (
     <>
-      <KitchenLive restaurantId={staff.restaurant.id} slug={slug} privateChannel={signingKey() !== null} />
       {/* Screen readers: "N new orders" when new orders arrive (never on load, never twice). */}
       <NewOrdersAnnouncer pendingIds={orders.filter((o) => o.status === "PENDING").map((o) => o.id)} />
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (./layout.tsx). */}
@@ -259,4 +276,5 @@ async function Board({ params }: { params: Params }) {
       )}
     </>
   );
+  return { data, view };
 }

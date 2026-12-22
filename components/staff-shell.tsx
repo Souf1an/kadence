@@ -1,4 +1,6 @@
+import { unstable_rethrow } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { KeepLast } from "@/components/keep-last";
 import { Link } from "@/i18n/navigation";
 import { getStaffContext } from "@/lib/staff";
 import { getSidebarData } from "@/lib/staff-sidebar";
@@ -42,8 +44,18 @@ function requestTime() {
   return new Date();
 }
 
+// A failed refresh keeps the shell as it was (a throw here would replace the whole page, board included).
 export async function StaffShell({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const shell = await renderShell(slug).catch((e: { name?: string; code?: string }) => {
+    unstable_rethrow(e);
+    console.error("staff shell failed", { name: e?.name, code: e?.code });
+    return undefined;
+  });
+  return <KeepLast ok={shell !== undefined}>{shell}</KeepLast>;
+}
+
+async function renderShell(slug: string) {
   const staff = await getStaffContext(slug);
   if (staff.status !== "ok") return null;
   const [t, tRoles] = await Promise.all([getTranslations("Shell"), getTranslations("Roles")]);

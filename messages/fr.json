@@ -47,6 +47,9 @@
     "noRestaurant": "Votre compte n'est pas encore rattaché à un restaurant."
   },
   "Kitchen": {
+    "lost": "Connexion perdue. Nouvelle tentative… Dernière mise à jour à {time}. Les commandes ci-dessous ne sont peut-être plus à jour.",
+    "loadFailed": "Impossible de charger les commandes. Nouvelle tentative…",
+    "actionFailed": "Non confirmé. Vérifiez la connexion et la commande, puis réessayez.",
     "loading": "Chargement des commandes…",
     "title": "{restaurant} · Cuisine",
     "menu": "Menu",

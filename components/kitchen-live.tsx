@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { BOARD_REFRESH_INTERVAL_MS, createRefreshThrottle } from "@/lib/refresh-throttle";
 import { CHECK_EVERY_MS, createLiveChannel, createTokenSource, type ChannelStatus, type TokenAnswer } from "@/lib/live-channel";
@@ -17,7 +16,7 @@ const supabase = createClient(URL_, KEY, { auth: NO_SESSION });
 const SLEPT_MS = 60_000;
 
 // privateChannel: the server has a signing key (lib/realtime-token.ts). Without it, the PUBLIC channel.
-type Props = { restaurantId: string; slug: string; privateChannel: boolean; fallbackSeconds?: number };
+type Props = { restaurantId: string; slug: string; privateChannel: boolean; onRefresh: () => void; fallbackSeconds?: number };
 
 async function requestToken(slug: string): Promise<TokenAnswer> {
   const res = await fetch("/api/realtime-token", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ slug }), cache: "no-store" });
@@ -75,19 +74,12 @@ function listenPrivately(slug: string, topic: string, ping: () => void) {
 
 // Pings are coalesced (lib/refresh-throttle.ts): at most one refresh every 3 seconds, none while the tab is
 // hidden, one when it becomes visible again. The 30-second polling fallback stays in both modes.
-export function KitchenLive({ restaurantId, slug, privateChannel, fallbackSeconds = 30 }: Props) {
-  const router = useRouter();
-
+// onRefresh (components/board-sync.tsx) refreshes the board only when the server can answer.
+export function KitchenLive({ restaurantId, slug, privateChannel, onRefresh, fallbackSeconds = 30 }: Props) {
   useEffect(() => {
-    // A refresh with no network becomes a full page load, which would leave the browser's offline page:
-    // the private mode waits for the network instead.
-    const refresh = () => {
-      if (privateChannel && !navigator.onLine) return;
-      router.refresh();
-    };
     const throttle = createRefreshThrottle({
       intervalMs: BOARD_REFRESH_INTERVAL_MS,
-      refresh,
+      refresh: onRefresh,
       now: () => Date.now(),
       isHidden: () => document.hidden,
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
@@ -108,7 +100,7 @@ export function KitchenLive({ restaurantId, slug, privateChannel, fallbackSecond
       stopListening = () => void supabase.removeChannel(channel);
     }
 
-    const timer = setInterval(refresh, fallbackSeconds * 1000);
+    const timer = setInterval(onRefresh, fallbackSeconds * 1000);
 
     return () => {
       clearInterval(timer);
@@ -116,7 +108,7 @@ export function KitchenLive({ restaurantId, slug, privateChannel, fallbackSecond
       throttle.dispose();
       stopListening();
     };
-  }, [restaurantId, slug, privateChannel, fallbackSeconds, router]);
+  }, [restaurantId, slug, privateChannel, fallbackSeconds, onRefresh]);
 
   return null;
 }

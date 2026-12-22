@@ -47,6 +47,9 @@
     "noRestaurant": "Your account isn't assigned to a restaurant yet."
   },
   "Kitchen": {
+    "lost": "Connection lost. Retrying… Last updated at {time}. The orders below may be out of date.",
+    "loadFailed": "The orders could not be loaded. Retrying…",
+    "actionFailed": "Not confirmed. Check the connection and the order, then try again.",
     "loading": "Loading orders…",
     "title": "{restaurant} · Kitchen",
     "menu": "Menu",

@@ -379,6 +379,11 @@ async function testLive() {
     !/export (async )?function (GET|PUT|PATCH|DELETE)/.test(tokenRoute) && tokenRoute.indexOf("await getStaffContext(") > 0
     && tokenRoute.indexOf("await getStaffContext(") < tokenRoute.indexOf("mintKitchenToken(signing") && tokenRoute.includes("mintKitchenToken(signing, staff.restaurant.id,"));
 
+  // The board's "can I refresh?" (app/api/board-status): POST only, nothing but a status code.
+  const boardRoute = readFileSync(join(ROOT, "app/api/board-status/route.ts"), "utf8");
+  check("board status route: POST only, staff gate, no body in any answer",
+    !/export (async )?function (GET|PUT|PATCH|DELETE)/.test(boardRoute) && boardRoute.includes("await getStaffContext(") && boardRoute.includes("new Response(null,") && !boardRoute.includes("Response.json"));
+
   startStep("lists never cross");
   const listA = await listInventory(A);
   check("A's inventory list never contains B's ingredient", !listA.some((i) => i.id === b.ingredient.id) && listA.length === 1, String(listA.length));
