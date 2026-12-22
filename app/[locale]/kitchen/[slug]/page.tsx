@@ -10,6 +10,7 @@ import { canAdvance, canSeeRecipes } from "@/lib/order-rules";
 import { formatTime } from "@/lib/format";
 import { getLocalOffsets } from "@/lib/local-time";
 import { getStaffContext } from "@/lib/staff";
+import { signingKey } from "@/lib/realtime-token";
 import { byStepStart, stepStart } from "@/lib/tempo";
 import { TempoPill, TempoTicket } from "@/components/tempo-ticket";
 import { isolate } from "@/lib/bidi";
@@ -186,7 +187,7 @@ async function Board({ params }: { params: Params }) {
 
   return (
     <>
-      <KitchenLive restaurantId={staff.restaurant.id} />
+      <KitchenLive restaurantId={staff.restaurant.id} slug={slug} privateChannel={signingKey() !== null} />
       {/* Screen readers: "N new orders" when new orders arrive (never on load, never twice). */}
       <NewOrdersAnnouncer pendingIds={orders.filter((o) => o.status === "PENDING").map((o) => o.id)} />
       {/* Navigation, tools, sign-out and the demo notice: the staff shell (./layout.tsx). */}

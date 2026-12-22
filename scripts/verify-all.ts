@@ -101,8 +101,9 @@ export const PLAN: Step[] = [
   offline("test-pool-trace"),
   offline("test-order-announcer"),
   offline("test-refresh-throttle"),
-  // Private kitchen channel: the token.
+  // Private kitchen channel: the token and the browser-side controller.
   offline("test-realtime-token"),
+  offline("test-live-channel"),
   // Sales motion step 2: dish keys, motion CSS rules, markup keys (no database, no browser).
   offline("test-stats-motion"),
   offline("test-stats-roll"),
@@ -133,6 +134,9 @@ export const PLAN: Step[] = [
   // Who gets a channel token, with the signing key and without it (no Supabase Realtime is contacted).
   server("test-realtime-route"),
   server("test-realtime-route", { name: "test-realtime-route-no-key", serverEnv: ["SUPABASE_JWT_PRIVATE_KEY="] }),
+  // The kitchen board in headless Edge: live orders, refresh fallback, lost network, sleep (about 4 minutes each).
+  server("test-realtime-browser", { timeoutMinutes: 14 }),
+  server("test-realtime-browser", { name: "test-realtime-browser-no-key", serverEnv: ["SUPABASE_JWT_PRIVATE_KEY="], timeoutMinutes: 14 }),
   // Sign-in and invitation pages (auth slice 4): safeNext, labels/autocomplete, the generic error, the sign-in limit.
   server("test-auth-pages"),
   // Headless Edge on the built sign-in page: Show/Hide, loading, the countdown, solid glass, Arabic layout.
