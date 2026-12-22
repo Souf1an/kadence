@@ -103,6 +103,7 @@ export const PLAN: Step[] = [
   offline("test-refresh-throttle"),
   // Private kitchen channel: the token and the browser-side controller.
   offline("test-realtime-token"),
+  offline("test-prod-scripts"),
   offline("test-live-channel"),
   // Sales motion step 2: dish keys, motion CSS rules, markup keys (no database, no browser).
   offline("test-stats-motion"),
