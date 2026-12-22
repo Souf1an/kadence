@@ -101,6 +101,8 @@ export const PLAN: Step[] = [
   offline("test-pool-trace"),
   offline("test-order-announcer"),
   offline("test-refresh-throttle"),
+  // Private kitchen channel: the token.
+  offline("test-realtime-token"),
   // Sales motion step 2: dish keys, motion CSS rules, markup keys (no database, no browser).
   offline("test-stats-motion"),
   offline("test-stats-roll"),
@@ -128,6 +130,9 @@ export const PLAN: Step[] = [
   server("test-invitations"),
   server("test-member-removal"),
   server("test-member-removal-browser"),
+  // Who gets a channel token, with the signing key and without it (no Supabase Realtime is contacted).
+  server("test-realtime-route"),
+  server("test-realtime-route", { name: "test-realtime-route-no-key", serverEnv: ["SUPABASE_JWT_PRIVATE_KEY="] }),
   // Sign-in and invitation pages (auth slice 4): safeNext, labels/autocomplete, the generic error, the sign-in limit.
   server("test-auth-pages"),
   // Headless Edge on the built sign-in page: Show/Hide, loading, the countdown, solid glass, Arabic layout.
@@ -190,6 +195,7 @@ const NOT_SUITES: Record<string, string> = {
   "test-report": "shared helper",
   "test-cleanup": "shared helper",
   "test-ips": "shared helper",
+  "make-realtime-key": "writes a key into an env file; not a test",
   "test-waves": "shared helper",
   "test-blob-live": "by hand only: real dev Blob store operations (owner, Dec 7: spare the monthly quota)",
   "check-prod-week1": "by hand only: production first-week command (read-only; run against dev by test-prod-week1)",

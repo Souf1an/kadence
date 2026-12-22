@@ -26,6 +26,7 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^tmb-test-${H}$`), // test-member-removal-browser
   new RegExp(`^status-test-[12]-${H}$`), // test-order-status
   new RegExp(`^cust-test-${H}$`), // test-customer-ui
+  new RegExp(`^rt-test-(a|b)-${H}$`), // test-realtime-route, -private, -browser
 ];
 export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^(cost|inv|opt|rec|stats)-(owner|kitchen|waiter)-${H}@example\\.invalid$`),
@@ -37,6 +38,7 @@ export const TEST_EMAILS: RegExp[] = [
   new RegExp(`^menu-(owner|ownerb|kitchen)-${H}@example\\.invalid$`), // test-menu-crud
   new RegExp(`^tm-(owner2?|ownerb|kitchen|waiter|both|outsider|downer|dkitchen|racer|two[1-3]|k2|twin|spare|old-accepted)-${H}@example\\.invalid$`), // test-member-removal
   new RegExp(`^tmb-(owner|ana|sam|lea|invitee)-${H}@example\\.invalid$`), // test-member-removal-browser
+  new RegExp(`^rt-(owner|kitchen|waiter|ownerb|gone)-${H}@example\\.invalid$`), // test-realtime-*
   new RegExp(`^(o|k|w|og|kg|wg|acc|po|pk|pw)-${H}@demo\\.invalid$`),
 ];
 const REAL_DEMO = ["owner@demo.invalid", "kitchen@demo.invalid", "waiter@demo.invalid"];

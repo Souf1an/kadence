@@ -373,6 +373,12 @@ async function testLive() {
   check("order status route: POST only, rate limited before the read",
     !/export (async )?function (GET|PUT|PATCH|DELETE)/.test(statusRoute) && statusRoute.indexOf("orderStatusAllowed(") < statusRoute.indexOf("await readOrderStatus("));
 
+  // The kitchen channel token (app/api/realtime-token): members only, the restaurant from the membership.
+  const tokenRoute = readFileSync(join(ROOT, "app/api/realtime-token/route.ts"), "utf8");
+  check("realtime token route: POST only, staff gate before the token, restaurant id from the membership",
+    !/export (async )?function (GET|PUT|PATCH|DELETE)/.test(tokenRoute) && tokenRoute.indexOf("await getStaffContext(") > 0
+    && tokenRoute.indexOf("await getStaffContext(") < tokenRoute.indexOf("mintKitchenToken(signing") && tokenRoute.includes("mintKitchenToken(signing, staff.restaurant.id,"));
+
   startStep("lists never cross");
   const listA = await listInventory(A);
   check("A's inventory list never contains B's ingredient", !listA.some((i) => i.id === b.ingredient.id) && listA.length === 1, String(listA.length));

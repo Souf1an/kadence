@@ -5,6 +5,7 @@
 // Local development (allows localhost/http):         npx tsx --env-file=.env scripts/check-env.ts --allow-local
 import { isPrivateHost } from "../lib/app-url";
 import { isValidEmail, isValidHttpsUrl, isValidPhone } from "../lib/contact";
+import { parseSigningKey, SIGNING_KEY_VARIABLE } from "../lib/realtime-token";
 
 const allowLocal = process.argv.includes("--allow-local");
 let failures = 0;
@@ -158,6 +159,18 @@ checkPostgres("DIRECT_URL", "5432", (u) =>
   if (!value) problems.push("missing");
   else if (!value.startsWith("sb_publishable_")) problems.push("must start with sb_publishable_");
   report(name, problems);
+}
+
+// ---- Private kitchen channel (optional; lib/realtime-token.ts) -----------------------------
+// Without it the board uses the public channel. A signing key: never printed, not even its length.
+{
+  const value = process.env[SIGNING_KEY_VARIABLE]?.trim();
+  if (!value) console.log(`INFO  ${SIGNING_KEY_VARIABLE} (unset): optional, the kitchen board uses the public channel`);
+  else if (parseSigningKey(value)) console.log(`PASS  ${SIGNING_KEY_VARIABLE} (a private ES256 key with a key id)`);
+  else {
+    failures++;
+    console.log(`FAIL  ${SIGNING_KEY_VARIABLE}: must be a private ES256 (P-256) JWK with a kid, as one line of JSON`);
+  }
 }
 
 // ---- No secrets in NEXT_PUBLIC_ variables (they ship to every browser) ------------
