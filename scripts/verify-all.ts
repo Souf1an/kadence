@@ -121,6 +121,8 @@ export const PLAN: Step[] = [
   db("test-authz-matrix"),
   db("test-dish-photos"),
   db("test-prod-week1"),
+  // Real Supabase Realtime (dev): needs the signing key imported there (about 4 minutes).
+  db("test-realtime-private", { timeoutMinutes: 10 }),
   // Production build, then the server suites
   npm("build", ["run", "build"], { build: true, server: false }),
   server("test-theme"),
