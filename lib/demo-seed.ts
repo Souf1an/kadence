@@ -76,6 +76,9 @@ export type ResetOptions = {
   // advisory lock, to prove the bounded retry; and an injectable backoff sleep.
   simulateDeadlocks?: number;
   retrySleep?: (ms: number) => Promise<void>;
+  // TEST ONLY: the idle-in-transaction bound of this reset (default DEMO_RESET_IDLE_SECONDS). A test that HOLDS a
+  // reset open (scripts/test-demo-throttle.ts) must stay under it however slow the database answers meanwhile.
+  idleSeconds?: number;
 };
 export type ResetCounts = {
   categories: number; dishes: number; optionGroups: number; ingredients: number; recipeLines: number; tables: number;
@@ -185,7 +188,7 @@ async function runReset(options: ResetOptions, attempt = 0): Promise<ResetResult
   const timings: Record<string, number> = { hashMs: Date.now() - started };
 
   return prisma.$transaction(async (tx) => {
-    await boundIdleInTransaction(tx, DEMO_RESET_IDLE_SECONDS); // lib/tx-idle.ts
+    await boundIdleInTransaction(tx, options.idleSeconds ?? DEMO_RESET_IDLE_SECONDS); // lib/tx-idle.ts
     const t0 = Date.now();
     const [lock] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(hashtext(${demoResetLockKey(config.slug)})) AS ok`;
     if (!lock.ok) return { status: "already-running" as const, retries: 0 };

@@ -58,6 +58,7 @@ export function reportFailure(kind: string, error: unknown) {
 export const ENVIRONMENT_EXIT = 75;
 const ENVIRONMENT_CODES = new Set(["P1017", "P1001", "25P03", "57P01", "ECONNRESET", "ETIMEDOUT"]);
 const ENVIRONMENT_MESSAGES = /Server has closed the connection|Can't reach database server|Connection terminated unexpectedly|\bECONNRESET\b|\bETIMEDOUT\b/i;
+const PG_SESSION_ENDED = "Client has encountered a connection error and is not queryable";
 const environment: string[] = [];
 
 /** The connection-class code of an error, or null for every other error. */
@@ -68,6 +69,8 @@ export function environmentCode(error: unknown): string | null {
     .find((c) => typeof c === "string" && ENVIRONMENT_CODES.has(c));
   if (found) return found;
   if (adapter?.kind === "ConnectionClosed" || adapter?.kind === "DatabaseNotReachable") return adapter.kind;
+  // pg's own plain Error when the server ended the session (see scripts/test-tx-idle.ts): EXACT text, no code.
+  if (e.message === PG_SESSION_ENDED && e.code === undefined) return "ConnectionClosed";
   // Last line only: Prisma messages quote the calling source above it.
   const last = String(e.message ?? "").trim().split("\n").pop() ?? "";
   return ENVIRONMENT_MESSAGES.test(last) ? "ConnectionClosed" : null;

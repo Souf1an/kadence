@@ -82,7 +82,10 @@ function holdReset(cfg: ReturnType<typeof newConfig>) {
   const released = new Promise<void>((x) => { release = x; });
   let holding!: () => void;
   const isHolding = new Promise<void>((x) => { holding = x; });
-  const done = resetDemo({ config: cfg, onPhase: async (p) => { if (p === "deleted") { holding(); await released; } } }).then((r) => r as unknown, (e) => { noteEnvironment(e); const x = e as { name?: string; code?: string }; console.log(`INFO  the held reset threw ${x?.name} ${x?.code ?? ""}`); return e as unknown; });
+  // idleSeconds: the production bound (60 s) would end a reset held while a slow database answers the ~30 actions of D
+  // (a session ended by the server surfaces as a plain pg "not queryable" Error, no status); 110 s stays under the
+  // 120 s transaction timeout, so the hold is bounded by the transaction, never by an idle kill during the hold.
+  const done = resetDemo({ config: cfg, idleSeconds: 110, onPhase: async (p) => { if (p === "deleted") { holding(); await released; } } }).then((r) => r as unknown, (e) => { noteEnvironment(e); return { threw: describeError(e) } as unknown; });
   return { isHolding, release: () => release(), done };
 }
 const pinned = async () => (await prisma.$queryRaw<{ n: number }[]>`
@@ -335,7 +338,7 @@ async function heldReset(base: string) {
   check(`placeOrder (customer) during the reset: ${po.ok ? "ok" : po.error} in ${poMs} ms, no order written`, !po.ok && po.error === "DEMO_RESETTING" && (await prisma.order.count({ where: { restaurant: { slug: cfg.slug } } })) <= ordersBefore);
   check(`G. key equality at runtime: during the held reset the pre-check sees the reset's lock (${sawLock}) and not another slug's (${otherKey})`, sawLock && !otherKey);
   const times = results.map((r) => r.ms);
-  check(`the reset was held ${lastAt - holdStart} ms+ (>= 20 s total) and completed (${done.status}); answers: median ${median(times)} ms, max ${Math.max(...times)} ms`, done.status === "done" && Date.now() - holdStart >= 20_000);
+  check(`the reset was held ${lastAt - holdStart} ms+ (>= 20 s total) and completed (${done.status ?? `the reset THREW: ${(done as unknown as { threw?: string }).threw ?? "no status and no error"}`}); answers: median ${median(times)} ms, max ${Math.max(...times)} ms`, done.status === "done" && Date.now() - holdStart >= 20_000);
   check(`no pooled session ever waited on a lock during the hold: ${locks.samples} samples, ${locks.waiting} with a lock wait, up to ${locks.pooledMax} pooled sessions in view`,
     locks.samples >= 40 && locks.pooledMax > 0 && locks.waiting === 0, [...new Set(locks.waits)].join(" | "));
   // The server's statements during the hold (the preload log): no transaction, no data written except the
