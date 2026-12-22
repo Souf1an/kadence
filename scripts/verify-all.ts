@@ -206,6 +206,7 @@ const NOT_SUITES: Record<string, string> = {
   "browser-page": "shared helper",
   "fault-preload": "test-only preload for test-board-recovery",
   "make-realtime-key": "writes a key into an env file; not a test",
+  "check-realtime-outside": "by hand only: what a stranger can reach (PROD-RUNBOOK); read-only",
   "test-waves": "shared helper",
   "test-blob-live": "by hand only: real dev Blob store operations (owner, Dec 7: spare the monthly quota)",
   "check-prod-week1": "by hand only: production first-week command (read-only; run against dev by test-prod-week1)",

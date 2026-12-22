@@ -4,14 +4,19 @@
 //   npx tsx scripts/with-server.ts scripts/test-realtime-browser.ts                        private channel
 //   npx tsx scripts/with-server.ts --server-env SUPABASE_JWT_PRIVATE_KEY= scripts/test-realtime-browser.ts
 //                                                                                          public, as before
-// RT_LONG=1: also waits 11 minutes (past the first token's life) and checks the board is still live.
+// RT_LONG=1: ONLY the long run (25 minutes, the server's normal 10-minute tokens): orders at about 1, 12 and 24
+//   minutes, each placed 3 s after a 30-second refresh so the next one is 27 s away: only the ping can bring it.
+//   With the fault preload (see test-board-recovery.ts for the two --server-env) the database also fails,
+//   SIMULATED, for 60 s from minute 5.
 // RT_NO_PING=1: the private channel is expected NOT to work (key not imported): only the refresh is checked.
+// Without a key on a database that no longer sends the public ping, the same happens by itself.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prisma } from "../lib/prisma";
 import { SIGNING_KEY_VARIABLE } from "../lib/realtime-token";
+import { kitchenTopic } from "../lib/realtime-topic";
 import { reportFailure, startStep } from "./test-report";
 import { signIn } from "./action-form";
 import { insertOrder, makeWorld } from "./realtime-fixture";
@@ -20,8 +25,11 @@ const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
 const BASE = process.env.BASE_URL ?? "http://localhost:3100";
 const ORIGIN = (process.env.BETTER_AUTH_URL ?? BASE).replace(/\/+$/, "");
 const PORT = 9348;
+const FAULT = ".next/kadence-fault"; // the path the server is given
+const canFail = (process.env.WITH_SERVER_ENV_NAMES ?? "").split(",").includes("KADENCE_FAULT_FILE");
 const noKey = (process.env.WITH_SERVER_ENV_NAMES ?? "").split(",").includes(SIGNING_KEY_VARIABLE);
-const noPing = process.env.RT_NO_PING === "1";
+// Also true without a key once the database has stopped sending the public ping (kitchen_ping_private_only).
+let noPing = process.env.RT_NO_PING === "1";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let checks = 0;
@@ -50,17 +58,25 @@ async function browser() {
   await new Promise((res) => ws.addEventListener("open", res));
   let id = 0;
   const pending = new Map<number, (m: { result?: unknown; error?: { message: string } }) => void>();
-  const seen = { pings: 0, privateJoins: 0, tokenRequests: 0, documents: 0 };
+  const seen = { pings: 0, privateJoins: 0, tokenRequests: 0, documents: 0, socketsClosed: 0 };
+  // When each ping arrived (and on which topic) and when each board refresh was asked for.
+  const pingLog: { at: number; topic: string }[] = [];
+  const refreshes: number[] = [];
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(String(e.data));
     if (m.id) return pending.get(m.id)?.(m);
     const frame = m.params?.response;
     const text = frame ? (frame.opcode === 2 ? Buffer.from(frame.payloadData, "base64").toString("utf8") : String(frame.payloadData)) : "";
-    if (m.method === "Network.webSocketFrameReceived" && text.includes("orders_changed")) seen.pings++;
+    if (m.method === "Network.webSocketFrameReceived" && text.includes("orders_changed")) {
+      seen.pings++;
+      pingLog.push({ at: Date.now(), topic: /realtime:kitchen:[A-Za-z0-9_-]+:orders/.exec(text)?.[0] ?? "?" });
+    }
+    if (m.method === "Network.webSocketClosed") seen.socketsClosed++;
     if (m.method === "Network.webSocketFrameSent" && text.includes("phx_join") && /"private":\s*true/.test(text)) seen.privateJoins++;
     if (m.method === "Network.requestWillBeSent") {
       if (m.params.request.url.endsWith("/api/realtime-token")) seen.tokenRequests++;
       if (m.params.type === "Document") seen.documents++;
+      else if (m.params.request.url.includes("/kitchen/")) refreshes.push(Date.now()); // router.refresh()
     }
   });
   const send = <T>(method: string, params: object = {}) =>
@@ -81,13 +97,18 @@ async function browser() {
     await sleep(500);
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked: a temporary folder */ }
   };
-  return { send, evalJs, offline, seen, close };
+  return { send, evalJs, offline, seen, pingLog, refreshes, close };
 }
 
 async function main() {
+  const [fn] = await prisma.$queryRaw<{ publicPing: boolean }[]>`select prosrc ~ 'false' as "publicPing" from pg_proc where proname = 'notify_orders_changed'`;
+  if (noKey && !fn?.publicPing) {
+    noPing = true;
+    console.log("INFO  this database sends the private ping only: without a key, only the 30 s refresh is checked");
+  }
   const world = await makeWorld();
   let page: Awaited<ReturnType<typeof browser>> | null = null;
-  try {
+  const scenario = async () => {
     const { a, users } = world;
     page = await browser();
     const p = page;
@@ -127,6 +148,53 @@ async function main() {
     await sleep(6_000);
     if (noKey) check("no signing key: no private join and no token request (as before)", p.seen.privateJoins === 0 && p.seen.tokenRequests === 0, `${p.seen.privateJoins}, ${p.seen.tokenRequests}`);
     else check("signing key set: the board asks for a token and joins privately", p.seen.tokenRequests >= 1 && (noPing || p.seen.privateJoins >= 1), `${p.seen.tokenRequests} request(s), ${p.seen.privateJoins} join(s)`);
+
+    if (process.env.RT_LONG === "1") {
+      startStep("25 minutes");
+      const loaded = Date.now();
+      const stamp = (t: number) => `${((t - loaded) / 60_000).toFixed(1)} min`;
+      const failFor60s = async () => {
+        await sleep(Math.max(0, loaded + 5 * 60_000 - Date.now()));
+        const [documents, before] = [p.seen.documents, await tickets()];
+        const message = () => p.evalJs<boolean>("!!document.querySelector('[data-board-lost]')");
+        writeFileSync(FAULT, "");
+        console.log(`INFO  simulated failure ON at ${stamp(Date.now())}`);
+        await sleep(45_000);
+        check("minute 5, 45 s into the failure: the last orders stay, with the message, no page load", (await message()) && (await tickets()) === before && p.seen.documents === documents, `${await tickets()} of ${before} tickets`);
+        await sleep(15_000);
+        rmSync(FAULT, { force: true });
+        const t0 = Date.now();
+        while (Date.now() - t0 < 60_000 && (await message())) await sleep(500);
+        check("after the failure: the message goes by itself", !(await message()), `${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      };
+      for (const minute of [1, 12, 24]) {
+        if (minute === 12 && canFail) await failFor60s();
+        await sleep(Math.max(0, loaded + minute * 60_000 - 40_000 - Date.now()));
+        // Wait for a refresh that no ping caused: that is the 30 s timer.
+        let timerAt = 0;
+        for (let i = 0; i < 400 && !timerAt; i++) {
+          const last = p.refreshes.at(-1) ?? 0;
+          if (Date.now() - last < 500 && !p.pingLog.some((x) => Math.abs(last - x.at) < 4_000)) timerAt = last;
+          else await sleep(200);
+        }
+        check(`minute ${minute}: a 30 s timer refresh was seen first`, timerAt > 0);
+        const onScreen = await p.evalJs<string>("document.querySelector('.board') ? 'board' : document.querySelector('[role=alert]') ? 'ERROR PAGE' : location.pathname");
+        console.log(`INFO  minute ${minute}: on screen before the order: ${onScreen}`);
+        await sleep(3_000);
+        const [pings, t0] = [p.pingLog.length, Date.now()];
+        await order();
+        const shown = await appears(40);
+        const ping = p.pingLog[pings];
+        const refresh = ping && p.refreshes.find((r) => r >= ping.at);
+        const sinceTimer = (t0 - timerAt) / 1000;
+        console.log(`INFO  order at ${stamp(t0)}: ping ${ping ? `+${((ping.at - t0) / 1000).toFixed(2)} s on ${ping.topic === `realtime:${kitchenTopic(a.id)}` ? "this restaurant's topic" : ping.topic}` : "none"}, refresh ${refresh ? `+${((refresh - t0) / 1000).toFixed(2)} s` : "none"}, on screen +${shown?.toFixed(1)} s; last timer refresh ${sinceTimer.toFixed(1)} s earlier, next due ${(30 - sinceTimer).toFixed(1)} s later`);
+        check(`minute ${minute}: live, not by the timer (ping on the private topic, on screen within 8 s, timer over 20 s away)`, !!ping && ping.topic === `realtime:${kitchenTopic(a.id)}` && shown !== null && shown < 8 && 30 - sinceTimer > 20);
+      }
+      await sleep(Math.max(0, loaded + 25 * 60_000 - Date.now()));
+      check("25 minutes: tokens renewed twice or more, no page load, one private join", p.seen.tokenRequests >= 3 && p.seen.documents === 1, `${p.seen.tokenRequests} token requests, ${p.seen.documents} page load(s), ${p.seen.privateJoins} private join(s), ${p.seen.socketsClosed} socket(s) closed`);
+      check("every order once", (await tickets()) === placed, `${await tickets()} of ${placed}`);
+      return;
+    }
 
     startStep("live");
     await liveCheck("open board");
@@ -175,22 +243,18 @@ async function main() {
       check("hidden for 65 s, then shown: the order appears at once", woke !== null && woke < 8, `${woke?.toFixed(1)} s`);
       await sleep(8_000);
       await liveCheck("after the sleep");
-
-      if (process.env.RT_LONG === "1") {
-        startStep("11 minutes");
-        const asked = p.seen.tokenRequests;
-        await sleep(11 * 60_000);
-        if (!noKey) check("11 minutes later: the token was renewed", p.seen.tokenRequests > asked, `${p.seen.tokenRequests - asked} request(s)`);
-        await liveCheck("after 11 minutes");
-      }
     }
     await sleep(4_000);
     check("every order once: tickets on the board = orders placed", (await tickets()) === placed, `${await tickets()} of ${placed}`);
+  };
+  try {
+    await scenario();
   } catch (error) {
     failures++;
     reportFailure("unexpected error", error);
   } finally {
-    await page?.close();
+    if (canFail) rmSync(FAULT, { force: true });
+    await (page as Awaited<ReturnType<typeof browser>> | null)?.close(); // assigned inside scenario()
     const left = await world.cleanup();
     check("cleanup: zero rows left", left === 0, String(left));
     await prisma.$disconnect();
