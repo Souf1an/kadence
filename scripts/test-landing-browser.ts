@@ -13,9 +13,13 @@
 //   - language menu by keyboard: Enter opens it on the current language, Escape closes it and returns focus;
 //   - header: data-scrolled flips past the hero; staff link per locale; no horizontal overflow and the Pill bar
 //     fits at 360 and 390 px (phone) and 1280 px;
-//   - phone dock: shown past the hero, hidden while #demo is on screen.
+//   - phone dock: shown past the hero, hidden while #demo is on screen;
+//   - phone menu (below 768 px): what the bar holds, the list and its order, the jump to each section, the theme
+//     switch, every way of closing (X, outside, Esc, Back, a wide screen), no scrolling behind, 320 to 430 px and
+//     landscape, screen reader names and state, focus, RTL, reduced motion, and before the script runs.
+//     MENU_SHOTS=<folder> also saves screenshots at 390 px.
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -125,7 +129,7 @@ async function browser() {
       ? (await send<{ identifier: string }>("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(navigator, 'platform', { value: '${name}', configurable: true }); Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'macOS' }, configurable: true });` })).identifier
       : null;
   };
-  return { evalJs, go, viewport, media, key, close, saveData, platform };
+  return { send, evalJs, go, viewport, media, key, close, saveData, platform };
 }
 
 const TICKET_LABEL = "document.querySelector('#hero .l-ticket')?.getAttribute('aria-label') ?? ''";
@@ -143,6 +147,165 @@ const ENDLESS_IN_HERO = `(() => { const a = document.getAnimations().filter((x) 
   return { n: a.length, names: a.map((x) => x.animationName).sort().join(), states: [...new Set(a.map((x) => x.playState))].join(),
     props: [...new Set(a.flatMap((x) => x.effect.getKeyframes().flatMap((k) => Object.keys(k).filter((p) => !["offset", "easing", "composite", "computedOffset"].includes(p)))))].join() }; })()`;
 type Endless = { n: number; names: string; states: string; props: string };
+
+type Browser = Awaited<ReturnType<typeof browser>>;
+type Point = { x: number; y: number };
+const PHONES = [[320, 640], [360, 740], [390, 844], [430, 932], [667, 375], [568, 320]] as const;
+
+async function phoneMenu(b: Browser, l: "fr" | "ar" | "en") {
+  const m = MSG(l);
+  const OPEN = "document.getElementById('l-menu').open";
+  const centre = (selector: string) => b.evalJs<Point>(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const click = async (at: Point) => {
+    for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+    await sleep(350);
+  };
+  const tap = async (selector: string) => click(await centre(selector));
+  const button = () => tap("#l-menu > summary");
+  const shown = () => b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-menu-pop')).display !== 'none'");
+  const locked = () => b.evalJs<boolean>("getComputedStyle(document.documentElement).overflowY === 'hidden'");
+  const marked = () => b.evalJs<boolean>("!!history.state?.landingMenu");
+  const focused = () => b.evalJs<string>("(() => { const a = document.activeElement; return a.tagName === 'SUMMARY' ? 'button' : a.getAttribute('href') ?? a.id; })()");
+  const visible = (selector: string) => b.evalJs<boolean>(`(() => { const e = document.querySelector('${selector}'); return !!e && e.getBoundingClientRect().width > 1 && getComputedStyle(e).display !== 'none'; })()`);
+  const closed = async () => !(await b.evalJs<boolean>(OPEN)) && !(await shown()) && !(await locked()) && !(await marked());
+
+  await b.media(false);
+  for (const [w, h] of PHONES) {
+    await b.viewport(w, h);
+    await b.go(`/${l}`);
+    const bar = { brand: await visible(".l-brand"), clock: await visible(".l-h-mid .l-clock"), language: await visible(".l-lang-trigger"), menu: await visible("#l-menu > summary"), staff: await visible(".l-h-right > .l-staff"), theme: await visible(".l-h-right > .theme-switch") };
+    const fit = await b.evalJs<boolean>("(() => { const bar = document.querySelector('.l-bar'); return document.documentElement.scrollWidth <= innerWidth && bar.scrollWidth <= bar.clientWidth + 1; })()");
+    check(`/${l} ${w}x${h}: the bar is logo, clock, language, menu button (no staff sign-in, no switch), and fits`, bar.brand && bar.clock && bar.language && bar.menu && !bar.staff && !bar.theme && fit, JSON.stringify({ ...bar, fit }));
+    await button();
+    const pop = await b.evalJs<{ inside: boolean; small: string[]; reach: boolean; bar: number; top: number; dir: string }>(`(() => { const p = document.querySelector('.l-menu-pop'); const r = p.getBoundingClientRect(); const items = [...p.querySelectorAll('a, button')];
+      const small = [document.querySelector('#l-menu > summary'), ...items].filter((e) => { const x = e.getBoundingClientRect(); return x.width < 44 || x.height < 44; }).map((e) => e.textContent);
+      p.scrollTop = p.scrollHeight; const last = items.at(-1).getBoundingClientRect(); p.scrollTop = 0;
+      return { inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, small, reach: last.bottom <= innerHeight, bar: document.querySelector('.l-bar').getBoundingClientRect().bottom, top: r.top, dir: getComputedStyle(p).direction }; })()`);
+    check(`/${l} ${w}x${h}: the menu opens just under the bar, on screen, every item reachable and at least 44 px, ${l === "ar" ? "right to left" : "left to right"}`,
+      (await shown()) && pop.inside && pop.reach && pop.small.length === 0 && pop.top >= pop.bar && pop.top <= pop.bar + 12 && pop.dir === (l === "ar" ? "rtl" : "ltr"), JSON.stringify(pop));
+    await button();
+    check(`/${l} ${w}x${h}: the X closes it`, await closed());
+  }
+
+  await b.viewport(390, 844);
+  await b.go(`/${l}`);
+  const axMenu = async () => {
+    const { nodes } = await b.send<{ nodes: { role?: { value: string }; name?: { value: string }; properties?: { name: string; value: { value: unknown } }[] }[] }>("Accessibility.getFullAXTree");
+    const node = nodes.find((n) => n.name?.value === m.menuLabel && n.properties?.some((p) => p.name === "expanded"));
+    return node ? `${node.role?.value}:${node.properties?.find((p) => p.name === "expanded")?.value.value}` : "none";
+  };
+  const before = await axMenu();
+  await button();
+  const after = await axMenu();
+  check(`/${l}: screen readers get a button named "${m.menuLabel}", collapsed then expanded`, before.endsWith(":false") && after.endsWith(":true"), `${before} -> ${after}`);
+  check(`/${l}: opening focuses the first link`, (await focused()) === "#roles", await focused());
+  const items = await b.evalJs<string[]>("[...document.querySelector('.l-menu-pop').children].map((e) => e.tagName === 'HR' ? '---' : e.getAttribute('role') === 'switch' ? 'switch:' + e.textContent.trim() : e.textContent.trim())");
+  check(`/${l}: the list: Three roles, Live demo, Getting started, Talk to us, separator, Staff sign-in, theme switch`, JSON.stringify(items) === JSON.stringify([m.menuRoles, m.menuDemo, m.menuStart, m.contactTitle, "---", m.staffSignIn, `switch:${m.themeSwitch}`]), items.join(" | "));
+  const glass = await b.evalJs<{ list: string; bar: string }>("({ list: getComputedStyle(document.querySelector('.l-menu-pop')).backdropFilter, bar: getComputedStyle(document.querySelector('.l-bar'), '::after').backdropFilter })");
+  check(`/${l}: the list is glass like the bar: both blur what is behind them`, glass.list.startsWith("blur(") && glass.bar.startsWith("blur("), JSON.stringify(glass));
+  check(`/${l}: the button shows an X while open`, (await b.evalJs<string>("getComputedStyle(document.querySelector('.l-burger > span:nth-child(2)')).opacity")) === "0");
+  check(`/${l}: open: the page behind does not scroll`, await locked());
+  await b.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: 20, y: 700, deltaX: 0, deltaY: 600 });
+  await sleep(400);
+  check(`/${l}: open: a scroll gesture outside the menu moves nothing`, (await b.evalJs<number>("scrollY")) === 0);
+  await click({ x: 20, y: 800 });
+  check(`/${l}: a tap outside closes it (and follows nothing)`, (await closed()) && (await b.evalJs<string>("location.pathname + location.hash")) === `/${l}`);
+
+  await button();
+  await b.key("Escape");
+  check(`/${l}: Escape closes it and returns focus to the button`, (await closed()) && (await focused()) === "button", await focused());
+  await b.key("Enter");
+  check(`/${l}: keyboard: Enter on the button opens it`, (await shown()) && (await focused()) === "#roles");
+  await b.evalJs("history.back(), true");
+  await sleep(500);
+  check(`/${l}: Back closes it, and stays on the landing`, (await closed()) && (await b.evalJs<string>("location.pathname")) === `/${l}`);
+  await button();
+  await tap(".l-lang-trigger");
+  check(`/${l}: tapping the language button closes the menu`, await closed());
+  await b.go(`/${l}`);
+  await button();
+  await b.viewport(1280, 860);
+  await sleep(500);
+  check(`/${l}: the screen becoming wide closes it`, !(await b.evalJs<boolean>(OPEN)) && !(await locked()) && !(await marked()));
+  for (const w of [768, 1280]) {
+    await b.viewport(w, 860);
+    await b.go(`/${l}`);
+    check(`/${l} @${w}: computer header: no menu button; staff sign-in and the theme switch in the bar`, !(await visible("#l-menu > summary")) && (await visible(".l-h-right > .l-staff")) && (await visible(".l-h-right > .theme-switch")));
+  }
+
+  // Each section: the menu closes, the page scrolls there, the title is below the bar.
+  await b.viewport(390, 844);
+  for (const [id, heading] of [["roles", "roles-title"], ["demo", "demo-title"], ["start", "start-title"], ["contact", "contact-title"]] as const) {
+    await b.go(`/${l}`);
+    await button();
+    await tap(`.l-menu-pop a[href="#${id}"]`);
+    await sleep(2200); // smooth scrolling
+    const at = await b.evalJs<{ top: number; bar: number; h: number; hash: string; focus: string }>(`({ top: document.getElementById('${heading}').getBoundingClientRect().top, bar: document.querySelector('.l-bar').getBoundingClientRect().bottom, h: innerHeight, hash: location.hash, focus: document.activeElement.id })`);
+    check(`/${l}: "#${id}": the menu closes and its title is on screen below the bar, with the focus on the section`, (await closed()) && at.hash === `#${id}` && at.top >= at.bar && at.top < at.h / 2 && at.focus === id, JSON.stringify(at));
+  }
+
+  // The theme switch keeps the menu open; the header's copy follows.
+  await b.go(`/${l}`);
+  await button();
+  const theme = () => b.evalJs<string>("document.documentElement.getAttribute('data-theme') ?? ''");
+  const checked = () => b.evalJs<string>("[...document.querySelectorAll('.l-top [role=switch]')].map((e) => e.getAttribute('aria-checked')).join()");
+  const startDark = (await checked()) === "true,true";
+  await tap(".l-menu-pop [role=switch]");
+  const first = { theme: await theme(), switches: await checked(), open: await shown() };
+  await tap(".l-menu-pop [role=switch]");
+  check(`/${l}: the theme switch changes the theme, the menu stays open, both switches agree`,
+    first.open && (await shown()) && first.theme === (startDark ? "light" : "dark") && first.switches === (startDark ? "false,false" : "true,true") && (await theme()) === (startDark ? "dark" : "light") && (await checked()) === (startDark ? "true,true" : "false,false"), JSON.stringify(first));
+  await b.evalJs("localStorage.clear(), document.documentElement.removeAttribute('data-theme'), true");
+
+  // Staff sign-in leaves the landing; Back returns to it in one step.
+  await b.go(`/${l}`);
+  await button();
+  await tap(".l-menu-staff");
+  await sleep(2500);
+  const went = await b.evalJs<string>("location.pathname");
+  await b.evalJs("history.back(), true");
+  await sleep(2000);
+  check(`/${l}: Staff sign-in from the menu opens sign-in; one Back returns to the landing`, went === `/${l}/sign-in` && (await b.evalJs<string>("location.pathname")) === `/${l}` && !(await b.evalJs<boolean>(OPEN)), went);
+
+  // Motion.
+  const motion = () => b.evalJs<string>("getComputedStyle(document.querySelector('.l-menu-pop')).animationName + ' ' + getComputedStyle(document.querySelector('.l-burger > span')).transitionDuration");
+  await b.go(`/${l}`);
+  await button();
+  check(`/${l}: a short animation when it opens`, (await motion()).startsWith("l-menu-in 0.18s"), await motion());
+  await b.media(true);
+  await b.go(`/${l}`);
+  await button();
+  check(`/${l}: reduced motion: no animation`, (await motion()) === "none 0s" || /^none [0-9.e-]+s/.test(await motion()), await motion());
+  await b.media(false);
+
+  // Before the script runs: the same bar in the same place, and the menu still opens.
+  const BAR = "JSON.stringify([...document.querySelectorAll('.l-brand, .l-h-mid, .l-lang-trigger, #l-menu > summary, #hero-title')].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; }))";
+  await b.send("Emulation.setScriptExecutionDisabled", { value: true });
+  await b.go(`/${l}`);
+  const bare = await b.evalJs<string>(BAR);
+  await button();
+  check(`/${l}: without JavaScript the menu opens and closes (no scrim, no scroll lock)`, (await shown()) && !(await locked()) && !(await visible(".l-menu-scrim")));
+  await button();
+  check(`/${l}: without JavaScript: closed again`, !(await shown()));
+  await b.send("Emulation.setScriptExecutionDisabled", { value: false });
+  await b.go(`/${l}`);
+  check(`/${l}: the script changes nothing in place (no jump)`, (await b.evalJs<string>(BAR)) === bare, `${bare} / ${await b.evalJs<string>(BAR)}`);
+
+  const shots = process.env.MENU_SHOTS;
+  if (shots) {
+    mkdirSync(shots, { recursive: true });
+    for (const scheme of ["light", "dark"]) {
+      await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      await b.go(`/${l}`);
+      for (const state of ["closed", "open"]) {
+        if (state === "open") await button();
+        const { data } = await b.send<{ data: string }>("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(shots, `${l}-${scheme}-${state}-390.png`), Buffer.from(data, "base64"));
+      }
+    }
+  }
+  await b.media(false);
+}
 
 async function main() {
   const b = await browser();
@@ -347,6 +510,7 @@ async function main() {
           check(`/${l} @${w}: phone dock hidden while #demo is on screen`, !(await b.evalJs<boolean>("getComputedStyle(document.querySelector('.l-dock')).display !== 'none'")));
         }
       }
+      await phoneMenu(b, l);
     }
   } finally {
     await b.close();

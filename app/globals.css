@@ -4322,6 +4322,152 @@
     display: none;
   }
 }
+/* Phone menu (components/landing/phone-menu.tsx): a <details> in the bar; below 768 px it holds the section
+   links, staff sign-in and the theme switch. Its list has the language list's glass, opaque enough to read over
+   the photo. The scrim, the scroll lock and focus handling exist only once the script runs (data-js). */
+.landing .l-menu,
+.landing .l-menu-scrim {
+  display: none;
+}
+@media (max-width: 767px) {
+  .landing .l-h-right > .l-staff,
+  .landing .l-h-right > .theme-switch {
+    display: none;
+  }
+  .landing .l-menu {
+    display: block;
+  }
+  .landing .l-menu > summary {
+    list-style: none;
+  }
+  .landing .l-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+  .landing .l-burger {
+    position: relative;
+    width: 18px;
+    height: 14px;
+  }
+  .landing .l-burger > span {
+    position: absolute;
+    inset-inline: 0;
+    top: 6px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+    transition:
+      transform 0.18s ease,
+      opacity 0.18s ease;
+  }
+  .landing .l-burger > span:first-child {
+    transform: translateY(-6px);
+  }
+  .landing .l-burger > span:last-child {
+    transform: translateY(6px);
+  }
+  .landing .l-menu[open] .l-burger > span:first-child {
+    transform: rotate(45deg);
+  }
+  .landing .l-menu[open] .l-burger > span:nth-child(2) {
+    opacity: 0;
+  }
+  .landing .l-menu[open] .l-burger > span:last-child {
+    transform: rotate(-45deg);
+  }
+  /* Under the bar, as wide as it (positioned against .l-bar). Scrolls by itself on a short screen. */
+  /* A blur inside a blurred element sees only that element: while the menu is open the bar's blur moves to its
+     sheen layer (same look), so that the list can blur the page behind it. */
+  .landing[data-glass="on"] .l-top .l-bar:has(.l-menu[open]) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .landing[data-glass="on"] .l-top .l-bar:has(.l-menu[open])::after {
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    backdrop-filter: blur(26px) saturate(180%);
+  }
+  .landing[data-scrolled] .l-top .l-menu-pop.l-glass {
+    --lnd-ga: 0.92;
+    position: absolute;
+    top: calc(100% + 8px);
+    inset-inline: 0;
+    display: grid;
+    gap: 2px;
+    max-height: calc(100dvh - 92px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px;
+    border-radius: 24px;
+    color: var(--lnd-fg);
+  }
+  .landing[data-scrolled] .l-top .l-menu:not([open]) > .l-menu-pop {
+    display: none;
+  }
+  .landing .l-menu[open] > .l-menu-pop {
+    animation: l-menu-in 0.18s ease-out;
+  }
+  .landing .l-menu-pop a,
+  .landing .l-top .l-menu-pop .theme-switch {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    height: auto;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: transparent;
+    color: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .landing .l-menu-pop a:hover,
+  .landing .l-top .l-menu-pop .theme-switch:hover {
+    background: rgb(127 127 127 / 0.14);
+  }
+  .landing .l-menu-pop hr {
+    margin: 6px 14px;
+    border: 0;
+    border-top: 1px solid var(--lnd-fg-muted);
+  }
+  [dir="rtl"] .landing .l-menu-staff svg {
+    transform: scaleX(-1);
+  }
+  .landing:has(.l-menu[data-js][open]) .l-menu-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: var(--scrim);
+    touch-action: none;
+    cursor: pointer;
+  }
+  html:has(.landing .l-menu[data-js][open]) {
+    overflow: hidden;
+  }
+}
+@keyframes l-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .l-menu[open] > .l-menu-pop {
+    animation: none;
+  }
+  .landing .l-burger > span {
+    transition: none;
+  }
+}
+/* A section the phone menu jumped to takes the focus without a frame around it. */
+.landing section[tabindex="-1"]:focus {
+  outline: none;
+}
 /* Skip link: off screen until focused, then above the fixed header. */
 .landing .l-skip {
   position: fixed;

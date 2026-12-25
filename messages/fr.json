@@ -809,7 +809,11 @@
     "composeHello": "Bonjour {org},",
     "composeIntro": "{hasWho, select, yes {De la part de {who}.} other {}}",
     "composeDefault": "J'aimerais en savoir plus sur Kadence.",
-    "themeSwitch": "Changer de thème"
+    "themeSwitch": "Changer de thème",
+    "menuLabel": "Menu",
+    "menuRoles": "Trois rôles",
+    "menuDemo": "Démo en direct",
+    "menuStart": "Démarrer"
   },
   "System": {
     "notFoundTitle": "Page introuvable",

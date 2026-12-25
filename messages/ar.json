@@ -809,7 +809,11 @@
     "composeHello": "مرحبًا {org}،",
     "composeIntro": "{hasWho, select, yes {من {who}.} other {}}",
     "composeDefault": "أودّ معرفة المزيد عن Kadence.",
-    "themeSwitch": "تغيير المظهر"
+    "themeSwitch": "تغيير المظهر",
+    "menuLabel": "القائمة",
+    "menuRoles": "ثلاثة أدوار",
+    "menuDemo": "العرض المباشر",
+    "menuStart": "البدء"
   },
   "System": {
     "notFoundTitle": "الصفحة غير موجودة",

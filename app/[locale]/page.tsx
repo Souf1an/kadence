@@ -16,6 +16,7 @@ import { CasablancaClock } from "@/components/landing/casablanca-clock";
 import { HeroTicket } from "@/components/landing/hero-ticket";
 import { LanguageMenu } from "@/components/landing/language-menu";
 import { ScrollState } from "@/components/landing/scroll-state";
+import { PhoneMenu } from "@/components/landing/phone-menu";
 import { LOCALE_LABELS } from "@/lib/locale-labels";
 import { HERO_SHOTS, ROLE_SHOTS } from "@/components/landing/role-shots";
 import { ContactForm } from "@/components/landing/contact-form";
@@ -34,7 +35,7 @@ import { LANDING_GLASS_SCRIPT } from "@/lib/landing-glass";
 // Public landing page: Kadence, a product by JC PROD, free during the beta (rebuild Dec 11 from the approved
 // mockup, kadence-handoff/proposals/landing-build.md). Prerendered per locale: no database access, nothing
 // request-time (no current date: the footer has no year; the clock and the ticket times fill in the browser).
-// Client JS: glass decision, scroll state, Casablanca clock, language menu, theme toggle, hero ticket, demo notice
+// Client JS: glass decision, scroll state, Casablanca clock, language menu, phone menu, theme toggle, hero ticket, demo notice
 // (reads ?demo=), WhatsApp link and phone reveal.
 // Honesty rules (HANDOFF 9h/9i): no invented customers, testimonials, logos, numbers, awards or
 // certifications; no individual names (only the organization, lib/brand.ts); free during the beta, so no
@@ -64,6 +65,16 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     },
     openGraph: { title, description, type: "website", siteName: "Kadence", url: `/${locale}`, locale },
   };
+}
+
+function SignInIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+      <path d="M10 16l4-4-4-4" />
+      <path d="M14 12H4" />
+    </svg>
+  );
 }
 
 // The round stamp in the primary button (a play mark: "try it"); mirrored in Arabic by CSS.
@@ -198,11 +209,7 @@ export default async function LandingPage({ params }: { params: Params }) {
           </div>
           <div className="l-h-right">
             <a className="l-staff" href={`/${locale}/sign-in`}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
-                <path d="M10 16l4-4-4-4" />
-                <path d="M14 12H4" />
-              </svg>
+              <SignInIcon />
               <span className="l-staff-long">{t("staffSignIn")}</span>
               <span className="l-staff-short" aria-hidden="true">
                 {t("staffShort")}
@@ -215,15 +222,41 @@ export default async function LandingPage({ params }: { params: Params }) {
             <LanguageMenu locale={locale} label={t("languageMenu", { name: LOCALE_LABELS[locale] })} />
             {/* As the customer menu (Dec 13): the icon of the theme a tap switches to, named "Switch theme". */}
             <ThemeToggle showsNext label={t("themeSwitch")} />
+            {/* Phones only (globals.css): staff sign-in and the theme switch live in here instead of the bar. */}
+            <details className="l-menu" id="l-menu">
+              <summary className="l-iconbtn" aria-label={t("menuLabel")}>
+                <span className="l-burger" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+              </summary>
+              <nav className="l-menu-pop l-glass" aria-label={t("menuLabel")}>
+                <a href="#roles">{t("menuRoles")}</a>
+                <a href="#demo">{t("menuDemo")}</a>
+                <a href="#start">{t("menuStart")}</a>
+                <a href="#contact">{t("contactTitle")}</a>
+                <hr />
+                <a className="l-menu-staff" href={`/${locale}/sign-in`}>
+                  <SignInIcon />
+                  {t("staffSignIn")}
+                </a>
+                <ThemeToggle showsNext label={t("themeSwitch")}>
+                  <span>{t("themeSwitch")}</span>
+                </ThemeToggle>
+              </nav>
+            </details>
           </div>
         </div>
       </header>
+      <PhoneMenu id="l-menu" />
       <div className="l-dock l-glass">
         <a className="l-btn l-btn-primary" href="#demo">
           {t("tryDemo")}
           <Stamp size={14} />
         </a>
       </div>
+      <div className="l-menu-scrim" aria-hidden="true" />
 
       <main id="main" tabIndex={-1}>
         {/* ---- Hero: the kitchen pass at night, a still metronome, ONE live ticket (owner, Dec 11) ---- */}
@@ -303,7 +336,7 @@ export default async function LandingPage({ params }: { params: Params }) {
         </section>
 
         {/* ---- Roles: one real screenshot per role, in the device it runs on ---- */}
-        <section className="l-block" aria-labelledby="roles-title">
+        <section id="roles" tabIndex={-1} className="l-block" aria-labelledby="roles-title">
           <div className="l-wrap">
             <h2 className="l-h" id="roles-title">
               {t("rolesTitle")}
@@ -338,7 +371,7 @@ export default async function LandingPage({ params }: { params: Params }) {
         </section>
 
         {/* ---- Demo: the same three sign-in forms (POST /api/demo-login), the rules, the customer menu ---- */}
-        <section id="demo" className="l-block l-demo" aria-labelledby="demo-title">
+        <section id="demo" tabIndex={-1} className="l-block l-demo" aria-labelledby="demo-title">
           <div className="l-wrap">
             <div className="l-demo-head">
               <p className="l-kicker">{t("demoKicker")}</p>
@@ -410,7 +443,7 @@ export default async function LandingPage({ params }: { params: Params }) {
         </section>
 
         {/* ---- Getting started during the beta: three real steps ---- */}
-        <section className="l-block" aria-labelledby="start-title">
+        <section id="start" tabIndex={-1} className="l-block" aria-labelledby="start-title">
           <div className="l-wrap">
             <h2 className="l-h" id="start-title">
               {t("startTitle")}
@@ -431,7 +464,7 @@ export default async function LandingPage({ params }: { params: Params }) {
         {/* ---- Contact: two optional fields (since Dec 13) that fill a message opened in WhatsApp (or the e-mail app), and the
              e-mail link beside it (components/landing/contact-form.tsx). Nothing posts to our server. Without WhatsApp
              or e-mail in the environment the form is not shown; a phone alone gets the "Show phone number" button. ---- */}
-        <section id="contact" className="l-block l-contact-block" aria-labelledby="contact-title">
+        <section id="contact" tabIndex={-1} className="l-block l-contact-block" aria-labelledby="contact-title">
           <div className="l-wrap l-contact">
             <div>
               <h2 className="l-h" id="contact-title">
@@ -462,11 +495,7 @@ export default async function LandingPage({ params }: { params: Params }) {
             <span dir="ltr">{t("footerCopyright", org)}</span>
             <span className="l-grow" />
             <a className="l-fine-staff" href={`/${locale}/sign-in`}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-                <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
-                <path d="M10 16l4-4-4-4" />
-                <path d="M14 12H4" />
-              </svg>
+              <SignInIcon />
               {t("staffSignIn")}
             </a>
             {contact.websiteUrl && <a href={contact.websiteUrl}>{t("contactWebsite")}</a>}

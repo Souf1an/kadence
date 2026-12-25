@@ -193,7 +193,10 @@ async function main() {
       check(`/${l}: theme-color meta pair with prefers-color-scheme media`, metas.length === 2 && has("light", THEME_COLORS.light) && has("dark", THEME_COLORS.dark));
       check(`/${l}: color-scheme meta "light dark"`, html.includes('<meta name="color-scheme" content="light dark"/>'));
       const sw = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
-      check(`/${l}: ONE theme switch (role=switch, aria-checked=false on the server, accessible name)`, (html.match(/role="switch"/g) ?? []).length === 1 && sw.includes('aria-checked="false"') && /aria-label="[^"]+"/.test(sw) && !/type="radio"/.test(html));
+      // Two copies of the one switch since the phone menu: the header's (computers) and the menu's (phones);
+      // the CSS shows one at a time (test-landing-browser).
+      const switches = html.match(/<button[^>]*role="switch"[^>]*>/g) ?? [];
+      check(`/${l}: the theme switch: one in the header, one in the phone menu (role=switch, aria-checked=false on the server, accessible name)`, switches.length === 2 && switches.every((s) => s.includes('aria-checked="false"') && /aria-label="[^"]+"/.test(s)) && sw === switches[0] && !/type="radio"/.test(html));
       check(`/${l}: page backdrop present, aria-hidden`, /<div class="page-backdrop" aria-hidden="true">/.test(html));
     }
   } else {

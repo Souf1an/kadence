@@ -34,7 +34,9 @@ const MOON = ["M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"];
 
 // `showsNext` (the customer menu's single round button): the icon of the theme a tap switches to.
 // `label` replaces the accessible name "Dark mode" (the landing: "Switch theme", as its approved mockup).
-export function ThemeToggle({ className = "", showsNext = false, label }: { className?: string; showsNext?: boolean; label?: string }) {
+// `children`: visible words after the icon (the landing's phone menu). A page can hold two switches (that one
+// and the header's), so each follows <html data-theme>.
+export function ThemeToggle({ className = "", showsNext = false, label, children }: { className?: string; showsNext?: boolean; label?: string; children?: React.ReactNode }) {
   const t = useTranslations("Landing");
   const [dark, setDark] = useState(false);
 
@@ -48,7 +50,12 @@ export function ThemeToggle({ className = "", showsNext = false, label }: { clas
       if (readStoredTheme() === null) setDark(deviceIsDark());
     };
     media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
+    const applied = new MutationObserver(() => setDark(currentTheme() === "dark"));
+    applied.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => {
+      media.removeEventListener("change", onChange);
+      applied.disconnect();
+    };
   }, []);
 
   function toggle() {
@@ -76,6 +83,7 @@ export function ThemeToggle({ className = "", showsNext = false, label }: { clas
           ))}
         </svg>
       </span>
+      {children}
     </button>
   );
 }

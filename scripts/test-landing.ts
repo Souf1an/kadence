@@ -333,6 +333,10 @@ async function landingChecks() {
     const langLinks = [...header.matchAll(/<a href="\/(fr|ar|en)" lang="(fr|ar|en)" hrefLang="(fr|ar|en)"/g)].map((x) => x[1] + x[2] + x[3]);
     check(`/${l}: language menu: one link per locale with lang and hreflang`, langLinks.sort().join() === "ararar,enenen,frfrfr", langLinks.join());
     check(`/${l}: language menu: native names, no flags`, ["Français", "العربية", "English"].every((n) => decode(header).includes(`>${n}<`)) && !/flag|[\u{1F1E6}-\u{1F1FF}]/iu.test(header));
+    const menu = /<nav class="l-menu-pop[\s\S]*?<\/nav>/.exec(header)?.[0] ?? "";
+    const menuLinks = [...menu.matchAll(/href="([^"]+)"/g)].map((x) => x[1]).join();
+    check(`/${l}: phone menu in the server HTML: the four sections in order, a separator, staff sign-in, the theme switch`, menuLinks === `#roles,#demo,#start,#contact,/${l}/sign-in` && /href="#contact"[\s\S]*<hr[\s\S]*sign-in[\s\S]*role="switch"/.test(menu), menuLinks);
+    check(`/${l}: every section the menu names exists`, ["roles", "demo", "start", "contact"].every((id) => new RegExp(`<section id="${id}"`).test(html)));
     check(`/${l}: language button names the current language`, decode(header).includes(`aria-label="${m.languageMenu.replace("{name}", { en: "English", fr: "Français", ar: "العربية" }[l])}"`));
     check(`/${l}: header clock: Casablanca, filled in the browser (empty <time> in the server HTML)`, decode(header).includes(`>${m.city}<`) && /<time class="l-mono[^"]*"><\/time>/.test(header));
     const hero = /<section id="hero"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
