@@ -296,6 +296,8 @@
     "photoNone": "No photo yet. The menu shows a tile instead.",
     "photoAdd": "Add photo",
     "photoReplace": "Replace photo",
+    "photoTake": "Take a photo",
+    "photoGallery": "Choose from gallery",
     "photoRemove": "Remove photo",
     "photoSave": "Save photo",
     "photoCancel": "Cancel",

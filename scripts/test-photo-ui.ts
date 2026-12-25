@@ -18,9 +18,13 @@
 //      the square crop preview appears (and moves with an arrow key), "Save photo" sends it, and the
 //      server's answer is shown (store unavailable here, or saved + removed in live mode).
 //   C. Demo restaurant: the photo buttons are disabled and say "This action is disabled in the demo."
+//   D. "Take a photo / Choose from gallery" (SIMULATED devices: user agent, touch and screen size; the file
+//      chooser is intercepted, so no camera opens): Android phone and tablet get the menu, iPhone, iPad and
+//      computers do not; both choices, cancel, replace, the same photo twice, typed details stay; fr/ar/en at
+//      360 px in light and dark. PHOTO_SHOTS=<folder> also saves screenshots.
 // Cleanup in `finally` (restaurants, users, throttle rows), with proof of zero leftovers.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
@@ -74,8 +78,10 @@ async function browser() {
     return r.result?.value;
   };
   const pageErrors: string[] = [];
+  const choosers: number[] = []; // the file inputs whose chooser opened (intercepted: no window appears)
   const fixture = readFileSync("scripts/fixtures/photos/thumb.webp").toString("base64");
   events.push((m) => {
+    if (m.method === "Page.fileChooserOpened") choosers.push(Number(m.params.backendNodeId));
     if (m.method === "Runtime.exceptionThrown") pageErrors.push(String((m.params.exceptionDetails as { text?: string })?.text ?? "error"));
     if (m.method === "Fetch.requestPaused") {
       const url = String((m.params.request as { url: string }).url);
@@ -104,7 +110,17 @@ async function browser() {
     await sleep(500);
     try { rmSync(profile, { recursive: true, force: true }); } catch { /* */ }
   };
-  return { send, evalJs, go, waitFor, close, pageErrors };
+  /** Runs `expression` as if the person had just tapped (a file chooser needs that). */
+  const tap = async (expression: string) => {
+    await send("Runtime.evaluate", { expression, userGesture: true });
+    await sleep(300);
+  };
+  const key = async (name: string, code: number, text?: string) => {
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code: name, windowsVirtualKeyCode: code, ...(text ? { text } : {}) });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name, windowsVirtualKeyCode: code });
+    await sleep(300);
+  };
+  return { send, evalJs, go, waitFor, close, pageErrors, choosers, tap, key };
 }
 
 /** A fixture JPEG with an APP1 Exif segment holding fake GPS text inserted after SOI. */
@@ -115,6 +131,177 @@ function jpegWithExif(): string {
   const file = join(mkdtempSync(join(tmpdir(), "kadence-photo-in-")), "camera.jpg");
   writeFileSync(file, Buffer.concat([base.subarray(0, 2), seg, base.subarray(2)]));
   return file;
+}
+
+const DEVICES = {
+  "Android phone": { ua: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36", platform: "Linux armv8l", uaPlatform: "Android", w: 360, h: 740, touch: true, menu: true },
+  "Android tablet asking for desktop sites": { ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", platform: "Linux armv8l", uaPlatform: "Linux", w: 1280, h: 800, touch: true, menu: true },
+  iPhone: { ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1", platform: "iPhone", uaPlatform: "", w: 390, h: 844, touch: true, menu: false },
+  "iPad asking for desktop sites": { ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", platform: "MacIntel", uaPlatform: "macOS", w: 1024, h: 768, touch: true, menu: false },
+  "Windows computer": { ua: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", platform: "Win32", uaPlatform: "Windows", w: 1280, h: 900, touch: false, menu: false },
+  "Linux computer": { ua: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36", platform: "Linux x86_64", uaPlatform: "Linux", w: 1280, h: 900, touch: false, menu: false },
+} as const;
+
+type Browser = Awaited<ReturnType<typeof browser>>;
+
+async function photoSource(b: Browser, r: { id: string; slug: string }, noneId: string, okId: string) {
+  console.log("\n-- D. Take a photo / Choose from gallery --");
+  const shots = process.env.PHOTO_SHOTS;
+  if (shots) mkdirSync(shots, { recursive: true });
+  await b.send("Page.setInterceptFileChooserDialog", { enabled: true });
+  const device = async (name: keyof typeof DEVICES) => {
+    const d = DEVICES[name];
+    await b.send("Emulation.setUserAgentOverride", { userAgent: d.ua, platform: d.platform, userAgentMetadata: { platform: d.uaPlatform, platformVersion: "", architecture: "", model: "", mobile: name.includes("phone") || name === "iPhone" } });
+    await b.send("Emulation.setTouchEmulationEnabled", d.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await b.send("Emulation.setDeviceMetricsOverride", { width: d.w, height: d.h, deviceScaleFactor: 1, mobile: d.touch });
+    return d;
+  };
+  const sec = (id: string) => `[data-dish-photo="${id}"]`;
+  const open = (id: string) => b.evalJs(`(() => { const d = document.querySelector('[data-dish-row="${id}"] details'); d.open = true; d.querySelector('[data-dish-photo]').scrollIntoView({ block: 'center' }); return true; })()`);
+  const press = (id: string, label: string) => b.tap(`[...document.querySelectorAll('${sec(id)} button')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}).click()`);
+  const menuOpen = (id: string) => b.evalJs<boolean>(`!!document.querySelector('${sec(id)} dialog[open]')`);
+  const cropShown = (id: string) => b.waitFor(`!!document.querySelector('${sec(id)} canvas[role=img]')`);
+  const cropGone = (id: string) => b.waitFor(`!document.querySelector('${sec(id)} canvas') && !document.querySelector('${sec(id)} dialog[open]')`);
+  /** The chooser that opened since `before`: its input, and whether it asks for the camera. */
+  const chooser = async (before: number) => {
+    for (let i = 0; i < 25 && b.choosers.length === before; i++) await sleep(100);
+    if (b.choosers.length !== before + 1) return { node: 0, capture: `(${b.choosers.length - before} choosers)` };
+    const node = b.choosers[before];
+    const { node: n } = await b.send<{ node: { attributes: string[] } }>("DOM.describeNode", { backendNodeId: node });
+    const i = n.attributes.indexOf("capture");
+    return { node, capture: i < 0 ? "" : n.attributes[i + 1] };
+  };
+  const give = (node: number, file: string) => b.send("DOM.setFileInputFiles", { files: [file], backendNodeId: node });
+  const typed = { name: `Typed but not saved ${suffix}`, description: "Half written" };
+  const typeDetails = (id: string) => b.evalJs(`(() => { const e = document.querySelector('[data-dish-row="${id}"] .menu-editor'); e.querySelector('input[name=name]').value = ${JSON.stringify(typed.name)}; e.querySelector('textarea[name=description]').value = ${JSON.stringify(typed.description)}; return true; })()`);
+  const kept = (id: string) => b.evalJs<boolean>(`(() => { const e = document.querySelector('[data-dish-row="${id}"] .menu-editor'); return e.querySelector('input[name=name]').value === ${JSON.stringify(typed.name)} && e.querySelector('textarea[name=description]').value === ${JSON.stringify(typed.description)}; })()`);
+  const wide = join(process.cwd(), "scripts/fixtures/photos/wide.webp");
+  const m = en.MenuEditor;
+
+  // Devices without the menu: one tap opens the file chooser, as before.
+  for (const name of Object.keys(DEVICES) as (keyof typeof DEVICES)[]) {
+    if (DEVICES[name].menu) continue;
+    await device(name);
+    await b.go(`/en/kitchen/${r.slug}/menu`);
+    await open(noneId);
+    const before = b.choosers.length;
+    await press(noneId, m.photoAdd);
+    const c = await chooser(before);
+    const extra = await b.evalJs<number>(`document.querySelectorAll('${sec(noneId)} dialog, ${sec(noneId)} input[capture]').length`);
+    check(`${name}: "Add photo" opens the file chooser directly, no menu, no camera input`, c.capture === "" && extra === 0, JSON.stringify({ capture: c.capture, extra }));
+  }
+
+  await device("Android tablet asking for desktop sites");
+  await b.go(`/en/kitchen/${r.slug}/menu`);
+  await open(noneId);
+  let before = b.choosers.length;
+  await press(noneId, m.photoAdd);
+  check("Android tablet asking for desktop sites: the menu opens, no chooser yet", (await menuOpen(noneId)) && b.choosers.length === before);
+  await press(noneId, m.photoCancel);
+
+  await device("Android phone");
+  await b.go(`/en/kitchen/${r.slug}/menu`);
+  await open(noneId);
+  await typeDetails(noneId);
+  const opener = `[...document.querySelectorAll('${sec(noneId)} button')].find((x) => x.getAttribute('aria-haspopup') === 'dialog')`;
+  const unchanged = async () => !(await menuOpen(noneId)) && (await kept(noneId)) && (await b.evalJs<boolean>(`!document.querySelector('${sec(noneId)} canvas') && !!document.querySelector('${sec(noneId)} [data-photo="tile"]') && !document.querySelector('${sec(noneId)} [role=alert]')`));
+  before = b.choosers.length;
+  await press(noneId, m.photoAdd);
+  const shown = await b.evalJs<{ title: string; buttons: string[]; heights: number[]; inside: boolean; focus: string; labelled: boolean }>(`(() => {
+    const d = document.querySelector('${sec(noneId)} dialog[open]'); const r = d.getBoundingClientRect(); const buttons = [...d.querySelectorAll('button')];
+    return { title: d.querySelector('h2').textContent, buttons: buttons.map((x) => x.textContent.trim()), heights: buttons.map((x) => Math.round(x.getBoundingClientRect().height)),
+      inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, focus: document.activeElement.textContent.trim(), labelled: d.getAttribute('aria-labelledby') === d.querySelector('h2').id };
+  })()`);
+  check("Android phone: 'Add photo' opens the menu and no chooser", b.choosers.length === before && shown.title === m.photoAdd);
+  check("menu: Take a photo, Choose from gallery, Cancel", JSON.stringify(shown.buttons) === JSON.stringify([m.photoTake, m.photoGallery, m.photoCancel]), shown.buttons.join(" / "));
+  check("menu: buttons at least 48 px high, inside the 360 px screen, focus inside, titled for screen readers", shown.heights.every((h) => h >= 48) && shown.inside && shown.focus === m.photoTake && shown.labelled, JSON.stringify(shown));
+  await press(noneId, m.photoCancel);
+  check("Cancel: no chooser, nothing changes, typed details stay", b.choosers.length === before && (await unchanged()));
+  check("Cancel: focus returns to 'Add photo'", await b.evalJs<boolean>(`document.activeElement === ${opener}`));
+  await b.evalJs(`${opener}.focus()`);
+  await b.key("Enter", 13, "\r");
+  check("keyboard: Enter on 'Add photo' opens the menu", await menuOpen(noneId));
+  await b.key("Tab", 9);
+  check("keyboard: Tab moves to 'Choose from gallery'", await b.evalJs<boolean>(`document.activeElement.textContent.trim() === ${JSON.stringify(m.photoGallery)}`));
+  await b.key("Escape", 27);
+  check("keyboard: Escape closes the menu, nothing changes", await unchanged());
+  await press(noneId, m.photoAdd);
+  await b.tap(`document.querySelector('${sec(noneId)} dialog').click()`);
+  check("a tap outside the menu closes it, nothing changes", await unchanged());
+
+  const take = async (id: string, label: string, opening = m.photoAdd) => {
+    const from = b.choosers.length;
+    await press(id, opening);
+    await press(id, label);
+    return chooser(from);
+  };
+  let c = await take(noneId, m.photoTake);
+  check("Take a photo: one chooser, for the back camera (capture=environment), menu closed", c.capture === "environment" && !(await menuOpen(noneId)), c.capture);
+  check("camera left without a photo: nothing changes, typed details stay", await unchanged());
+  const jpeg = jpegWithExif();
+  for (const [label, file, want] of [[m.photoTake, jpeg, "environment"], [m.photoGallery, wide, ""]] as const) {
+    for (const time of ["first", "second"]) {
+      c = await take(noneId, label);
+      await give(c.node, file);
+      check(`${label}, ${time} time with the same photo: the crop preview appears`, c.capture === want && (await cropShown(noneId)), c.capture);
+      await press(noneId, m.photoCancel);
+      check(`${label}, ${time} time: cancelling the crop keeps the tile and typed details`, (await cropGone(noneId)) && (await unchanged()));
+    }
+  }
+  const bad = join(mkdtempSync(join(tmpdir(), "kadence-photo-in-")), "notes.jpg");
+  writeFileSync(bad, "not an image at all");
+  c = await take(noneId, m.photoGallery);
+  await give(c.node, bad);
+  await b.waitFor(`!!document.querySelector('${sec(noneId)} [role=alert]')`, 10000);
+  check("a refused file: the input is emptied, so the same file can be picked again", await b.evalJs<boolean>(`[...document.querySelectorAll('${sec(noneId)} input[type=file]')].every((x) => x.value === '')`));
+
+  const failsAtStore = async (id: string) => {
+    await press(id, m.photoSave);
+    return b.waitFor(`(document.querySelector('${sec(id)} [role=alert]')?.textContent ?? '') === ${JSON.stringify(en.Errors.PHOTO_STORE_UNAVAILABLE)}`, 30000);
+  };
+  if (!LIVE) {
+    for (const [label, file] of [[m.photoTake, jpeg], [m.photoGallery, wide]] as const) {
+      c = await take(noneId, label);
+      await give(c.node, file);
+      await cropShown(noneId);
+      check(`${label}, save: same server checks, up to the missing store; typed details stay`, (await failsAtStore(noneId)) && (await kept(noneId)));
+      await press(noneId, m.photoCancel);
+    }
+  }
+
+  await open(okId);
+  await typeDetails(okId);
+  const oldUrl = (await prisma.menuItem.findUniqueOrThrow({ where: { id: okId } })).imageUrl;
+  c = await take(okId, m.photoGallery, m.photoReplace);
+  check("replace: 'Replace photo' opens the same menu", c.capture === "" && (await b.evalJs<boolean>(`document.querySelector('${sec(okId)} dialog h2').textContent === ${JSON.stringify(m.photoReplace)}`)), c.capture);
+  check("replace, left without a photo: the current photo and typed details stay", (await kept(okId)) && (await b.evalJs<boolean>(`!!document.querySelector('${sec(okId)} img[data-photo]')`)));
+  c = await take(okId, m.photoTake, m.photoReplace);
+  await give(c.node, jpeg);
+  check("replace with the camera: the crop preview appears", c.capture === "environment" && (await cropShown(okId)), c.capture);
+  if (!LIVE) check("replace, save that fails: the current photo stays on the dish", (await failsAtStore(okId)) && (await prisma.menuItem.findUniqueOrThrow({ where: { id: okId } })).imageUrl === oldUrl);
+  await press(okId, m.photoCancel);
+  check("replace, cancel: the current photo and typed details stay", (await cropGone(okId)) && (await kept(okId)) && (await b.evalJs<boolean>(`!!document.querySelector('${sec(okId)} img[data-photo]')`)));
+
+  for (const locale of ["fr", "ar", "en"] as const) {
+    const words = (JSON.parse(readFileSync(`messages/${locale}.json`, "utf8")) as typeof en).MenuEditor;
+    for (const scheme of ["light", "dark"]) {
+      await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: scheme }] });
+      await b.go(`/${locale}/kitchen/${r.slug}/menu`);
+      await open(noneId);
+      await press(noneId, words.photoAdd);
+      const v = await b.evalJs<{ buttons: string[]; inside: boolean; fits: boolean; dir: string; bg: string }>(`(() => {
+        const d = document.querySelector('${sec(noneId)} dialog[open]'); const r = d.getBoundingClientRect(); const buttons = [...d.querySelectorAll('button')];
+        return { buttons: buttons.map((x) => x.textContent.trim()), inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          fits: buttons.every((x) => x.scrollWidth <= x.clientWidth) && d.scrollWidth <= d.clientWidth, dir: getComputedStyle(d).direction, bg: getComputedStyle(d).backgroundColor };
+      })()`);
+      check(`360 px, ${locale}, ${scheme}: translated, fits, ${locale === "ar" ? "right to left" : "left to right"}`,
+        JSON.stringify(v.buttons) === JSON.stringify([words.photoTake, words.photoGallery, words.photoCancel]) && v.inside && v.fits && v.dir === (locale === "ar" ? "rtl" : "ltr"), JSON.stringify(v));
+      if (shots) {
+        const { data } = await b.send<{ data: string }>("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(shots, `menu-${locale}-${scheme}-360.png`), Buffer.from(data, "base64"));
+      }
+    }
+  }
 }
 
 async function main() {
@@ -239,6 +426,7 @@ async function main() {
       return { disabled: !!btn && btn.disabled, text: !!s && s.textContent.includes(${JSON.stringify(en.Errors.DEMO_RESTRICTED)}) };
     })()`);
     check("demo: 'Add photo' is disabled and the editor says the action is disabled in the demo", demo.disabled && demo.text, JSON.stringify(demo));
+    await photoSource(b, r, none.id, ok.id);
     check("no uncaught error in the pages", b.pageErrors.length === 0, b.pageErrors.join(" | "));
   } finally {
     await b.close();

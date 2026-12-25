@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { removeDishPhoto, uploadDishPhoto } from "@/lib/dish-photos";
 import { centreCrop, clampCrop, decodePhoto, encodePhoto, PhotoPrepError, type Crop } from "@/lib/photo-encode";
@@ -10,10 +10,21 @@ import { DishPhoto } from "@/components/dish-photo";
 // cropped to a square the owner can move (pointer drag or arrow keys), resized and re-encoded IN THE
 // BROWSER (lib/photo-encode.ts: EXIF and GPS never leave the device, WebP with the JPEG fallback), then
 // sent to the server action, which checks every byte again (lib/dish-photo-core.ts).
+// On Android the button first asks "Take a photo" or "Choose from gallery" (its picker offers no camera);
+// iPhone/iPad have that choice in their own menu, and computers open the file window directly.
 // In the demo the buttons are disabled and say why ("This action is disabled in the demo.").
 
 const PREVIEW = 240; // css px of the square crop preview
 const STEP = 0.05; // an arrow key moves the crop by 5% of its side
+
+// Android phones and tablets. A large tablet asks for desktop sites and then calls itself Linux: a Linux
+// device whose main pointer is a finger counts too (a Linux laptop with a touch screen does not).
+function isAndroid(): boolean {
+  const brands = navigator as Navigator & { userAgentData?: { platform?: string } };
+  if (brands.userAgentData?.platform === "Android" || /Android/i.test(navigator.userAgent)) return true;
+  return /Linux/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+}
+const never = () => () => {};
 
 type Status = { kind: "error"; code: string } | { kind: "ok"; key: "photoSaved" | "photoRemoved" } | null;
 
@@ -21,6 +32,11 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
   const t = useTranslations("MenuEditor");
   const tErr = useTranslations("Errors");
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const sourceRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const sourceTitle = useId();
+  const android = useSyncExternalStore(never, isAndroid, () => false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ x: number; y: number; crop: Crop } | null>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
@@ -49,8 +65,20 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
   const reset = () => {
     setBitmap(null);
     setCrop(null);
-    if (fileRef.current) fileRef.current.value = "";
   };
+
+  // Both inputs end here. The value is emptied at once, so the same photo can be picked again.
+  function onPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    void onFile(file);
+  }
+
+  // Close the menu first, then open the picker, both inside the same tap (the browser asks for one).
+  function pickFrom(input: React.RefObject<HTMLInputElement | null>) {
+    sourceRef.current?.close();
+    input.current?.click();
+  }
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -134,6 +162,7 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
   }
 
   const button = "btn btn-secondary";
+  const openLabel = thumbUrl ? t("photoReplace") : t("photoAdd");
   const inputId = `photo-${dishId}`;
   return (
     <section className="dish-photo-slot" aria-labelledby={`${inputId}-h`} data-dish-photo={dishId}>
@@ -173,8 +202,15 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} onClick={() => fileRef.current?.click()} disabled={demo || busy}>
-                {thumbUrl ? t("photoReplace") : t("photoAdd")}
+              <button
+                ref={openerRef}
+                type="button"
+                className={button}
+                aria-haspopup={android ? "dialog" : undefined}
+                onClick={() => (android ? sourceRef.current?.showModal() : fileRef.current?.click())}
+                disabled={demo || busy}
+              >
+                {openLabel}
               </button>
               {/* Opened by the button above (a real button: focusable and announced). */}
               <input
@@ -185,8 +221,34 @@ export function DishPhotoEditor({ slug, dishId, thumbUrl, demo }: { slug: string
                 hidden
                 tabIndex={-1}
                 disabled={demo || busy}
-                onChange={(e) => onFile(e.target.files?.[0])}
+                onChange={onPick}
               />
+              {android && (
+                <>
+                  {/* capture: straight to the back camera. */}
+                  <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} disabled={demo || busy} onChange={onPick} />
+                  {/* The project's pop-up (components/confirm-dialog.tsx): Esc, Back and a backdrop tap close it. */}
+                  <dialog
+                    ref={sourceRef}
+                    className="dialog confirm-dialog"
+                    aria-labelledby={sourceTitle}
+                    // Focus goes back to "Add photo" (as in ConfirmDialog).
+                    onClose={() => openerRef.current?.focus()}
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) e.currentTarget.close();
+                    }}
+                  >
+                    <div className="confirm-body">
+                      <h2 id={sourceTitle} className="confirm-title">{openLabel}</h2>
+                      <div className="photo-source-actions">
+                        <button type="button" className="btn btn-primary" onClick={() => pickFrom(cameraRef)}>{t("photoTake")}</button>
+                        <button type="button" className={button} onClick={() => pickFrom(fileRef)}>{t("photoGallery")}</button>
+                        <button type="button" className="btn btn-ghost" onClick={() => sourceRef.current?.close()}>{t("photoCancel")}</button>
+                      </div>
+                    </div>
+                  </dialog>
+                </>
+              )}
               {thumbUrl && (
                 <button type="button" className="btn btn-ghost text-danger" onClick={remove} disabled={demo || busy}>
                   {t("photoRemove")}

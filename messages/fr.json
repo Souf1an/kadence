@@ -296,6 +296,8 @@
     "photoNone": "Pas encore de photo. Le menu affiche une vignette à la place.",
     "photoAdd": "Ajouter une photo",
     "photoReplace": "Remplacer la photo",
+    "photoTake": "Prendre une photo",
+    "photoGallery": "Choisir dans la galerie",
     "photoRemove": "Retirer la photo",
     "photoSave": "Enregistrer la photo",
     "photoCancel": "Annuler",
