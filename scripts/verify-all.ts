@@ -114,6 +114,7 @@ export const PLAN: Step[] = [
   db("test-pool-disposal"),
   db("test-tx-idle"),
   db("test-tx-options"),
+  db("test-password-core"),
   db("test-prisma-guard"),
   db("test-gate-timeout"),
   db("test-order-limits"),

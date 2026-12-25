@@ -120,11 +120,13 @@ async function main() {
   // i.e. the first query after boundIdleInTransaction. Only the demo reset is exempt: it takes the
   // Restaurant row FOR UPDATE itself, right after its advisory lock.
   console.log("\n== 1b. The restaurant gate comes first");
-  // Two more exemptions: the demo is refused BEFORE these transactions open, so the gate (which only acts in
+  // More exemptions: the demo is refused BEFORE these transactions open, so the gate (which only acts in
   // a demo) would do nothing. Each one holds only while that refusal is still in front of the transaction.
   const REFUSED_BEFORE: Record<string, { why: string; refusal: RegExp }> = {
     "lib/accept-invite.ts joinInvite": { why: "invitationRefusal redirects demo restaurants and demo accounts first", refusal: /if \(invitationRefusal\([^\n]*restaurantIsDemo[^\n]*\) \{\s*redirect\(/ },
     "lib/member-removal-core.ts removeMember": { why: "a demo restaurant returns DEMO_RESTRICTED first", refusal: /if \(restaurant\.isDemo\) return \{ ok: false, error: "DEMO_RESTRICTED" \};/ },
+    "lib/password-reset-core.ts issueLink": { why: "a demo account returns DEMO_RESTRICTED first", refusal: /if \(isDemoEmail\(account\.email\)\) return \{ ok: false, error: "DEMO_RESTRICTED" \};/ },
+    "lib/password-reset-core.ts redeemResetLink": { why: "a demo account returns INVALID_LINK first", refusal: /if \(!user \|\| isDemoEmail\(user\.email\)\) return INVALID;/ },
   };
   for (const s of interactive) {
     if (isWeek1(s)) continue; // exempt above: read-only, takes no row lock
@@ -159,6 +161,7 @@ async function main() {
     "lib/accept-invite.ts joinInvite $queryRaw FOR UPDATE": { kind: "UNGATED-TX", why: JOIN },
     "lib/member-removal-core.ts removeMember $queryRaw FOR UPDATE": { kind: "UNGATED-TX", why: REMOVE },
     "lib/member-removal-core.ts removeMember session.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/password-reset-links.ts cancelResetLinks verification.deleteMany": { kind: "UNGATED-HELPER", why: "inside removeMember's transaction, after its demo refusal; reset links are never made for a demo" },
     "lib/member-removal-core.ts removeMember membership.delete": { kind: "UNGATED-TX", why: REMOVE },
     "lib/member-removal-core.ts removeMember invitation.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
     "lib/member-removal-core.ts removeMember account.deleteMany": { kind: "UNGATED-TX", why: REMOVE },

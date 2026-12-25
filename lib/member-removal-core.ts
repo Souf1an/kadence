@@ -7,8 +7,9 @@
 //   2. refuse yourself and any OWNER (owners cannot be removed for now; so the last owner never goes);
 //   3. lock the user row, so two removals of the same person (two restaurants) are counted one after the
 //      other, and lib/accept-invite.ts joinInvite (which locks it too) cannot add a membership in between;
-//   4. delete ALL the person's sessions (every device, every restaurant), the membership, and the pending
-//      invitations sent to their email for THIS restaurant (an old link must not bring them back);
+//   4. delete ALL the person's sessions (every device, every restaurant), their password reset links, the
+//      membership, and the pending invitations sent to their email for THIS restaurant (an old link must not
+//      bring them back);
 //   5. only if they have NO other restaurant left: delete their sign-in methods (password) and reset tokens,
 //      swap the email for an unusable one. The NAME stays: stock movements keep saying who did them.
 //      A person who still belongs to another restaurant keeps account, email and password (never locked
@@ -18,6 +19,7 @@
 import { prisma } from "@/lib/prisma";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
 import { boundIdleInTransaction } from "@/lib/tx-idle";
+import { cancelResetLinks } from "@/lib/password-reset-links";
 
 export type RemoveMemberError = "DEMO_RESTRICTED" | "NOT_FOUND" | "SELF" | "OWNER";
 export type RemoveMemberResult =
@@ -54,6 +56,7 @@ export async function removeMember(
     if (!user) return { ok: false, error: "NOT_FOUND" };
 
     await tx.session.deleteMany({ where: { userId: target.userId } });
+    await cancelResetLinks(tx, target.userId);
     await tx.membership.delete({ where: { id } });
     await tx.invitation.deleteMany({
       where: { restaurantId: restaurant.id, acceptedAt: null, email: { equals: user.email, mode: "insensitive" } },
