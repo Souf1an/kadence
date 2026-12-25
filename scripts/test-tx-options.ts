@@ -100,18 +100,42 @@ async function main() {
   const batches = sites.filter((s) => !s.interactive);
   check(`array-form batches found: ${batches.length} (1 at the time of writing: createInvitation; the reorders are interactive since step 18)`, batches.length >= 1, String(batches.length));
   for (const s of batches) check(`${s.file}:${s.line} ${s.fn} (batch): uses STAFF_TX_OPTIONS`, s.options === "STAFF_TX_OPTIONS", s.options ?? "NONE");
+  // ONE exemption from the two rules below, by file AND function: the week-1 production check. Read-only
+  // transaction (Postgres refuses writes and FOR UPDATE there, scripts/test-prod-week1.ts), run by hand, and
+  // it needs longer than STAFF_TX_OPTIONS. Its options are pinned here.
+  const isWeek1 = (s: Site) => s.file === "lib/prod-week1.ts" && s.fn === "inReadOnlyTransaction";
+  const week1 = interactive.filter(isWeek1);
+  check("exempt from the two rules below: lib/prod-week1.ts inReadOnlyTransaction, once, with its pinned options",
+    week1.length === 1 && week1[0].options === "{ maxWait: 10_000, timeout: 90_000 }", week1.map((s) => s.options).join(","));
+  const otherOptions = interactive.filter((s) => !isWeek1(s) && s.options !== "STAFF_TX_OPTIONS" && s.options !== "TX");
   check("no interactive transaction uses any other options expression",
-    interactive.every((s) => s.options === "STAFF_TX_OPTIONS" || s.options === "TX"), interactive.map((s) => s.options).join(","));
+    otherOptions.length === 0, otherOptions.map((s) => `${s.file}:${s.line} ${s.options}`).join(", "));
+  const unbounded = interactive.filter((s) => {
+    const src = readFileSync(join(ROOT, s.file), "utf8").split("\n").slice(s.line - 1, s.line + 2).join("\n");
+    return !isWeek1(s) && !/boundIdleInTransaction\(tx/.test(src);
+  });
   check("every interactive transaction still bounds idle time first (boundIdleInTransaction)",
-    interactive.every((s) => {
-      const src = readFileSync(join(ROOT, s.file), "utf8").split("\n").slice(s.line - 1, s.line + 2).join("\n");
-      return /boundIdleInTransaction\(tx/.test(src);
-    }));
+    unbounded.length === 0, unbounded.map((s) => `${s.file}:${s.line} ${s.fn}`).join(", "));
   // The restaurant gate (lib/restaurant-lock.ts): the FIRST row lock of every interactive transaction,
   // i.e. the first query after boundIdleInTransaction. Only the demo reset is exempt: it takes the
   // Restaurant row FOR UPDATE itself, right after its advisory lock.
   console.log("\n== 1b. The restaurant gate comes first");
+  // Two more exemptions: the demo is refused BEFORE these transactions open, so the gate (which only acts in
+  // a demo) would do nothing. Each one holds only while that refusal is still in front of the transaction.
+  const REFUSED_BEFORE: Record<string, { why: string; refusal: RegExp }> = {
+    "lib/accept-invite.ts joinInvite": { why: "invitationRefusal redirects demo restaurants and demo accounts first", refusal: /if \(invitationRefusal\([^\n]*restaurantIsDemo[^\n]*\) \{\s*redirect\(/ },
+    "lib/member-removal-core.ts removeMember": { why: "a demo restaurant returns DEMO_RESTRICTED first", refusal: /if \(restaurant\.isDemo\) return \{ ok: false, error: "DEMO_RESTRICTED" \};/ },
+  };
   for (const s of interactive) {
+    if (isWeek1(s)) continue; // exempt above: read-only, takes no row lock
+    const exempt = REFUSED_BEFORE[`${s.file} ${s.fn}`];
+    if (exempt) {
+      const src = readFileSync(join(ROOT, s.file), "utf8").split("\n");
+      let start = s.line - 1;
+      while (start > 0 && !new RegExp(`function ${s.fn}\\b`).test(src[start])) start--;
+      check(`${s.file}:${s.line} ${s.fn}: exempt (${exempt.why})`, exempt.refusal.test(src.slice(start, s.line - 1).join("\n")), "the demo refusal is no longer before the transaction");
+      continue;
+    }
     const lines = readFileSync(join(ROOT, s.file), "utf8").split("\n").slice(s.line - 1, s.line + 12);
     const idle = lines.findIndex((l) => /boundIdleInTransaction\(tx/.test(l));
     const next = lines.slice(idle + 1).find((l) => /\bawait\b|\btx\./.test(l) && !/^\s*\/\//.test(l)) ?? "";
@@ -129,7 +153,17 @@ async function main() {
   // (one write statement, no other lock, completes only after a reset commits, never DEMO_RESETTING).
   console.log("\n== 1c. Every write reachable from a server action is gated or allow-listed");
   const IN_DEMO = "runs in a demo: one statement, no other lock; waits for a running reset to commit (family ix)";
+  const JOIN = "no gate: invitationRefusal redirects a demo before this transaction (checked in 1b)";
+  const REMOVE = "no gate: removeMember returns DEMO_RESTRICTED for a demo before this transaction (checked in 1b)";
   const ALLOW: Record<string, { kind: WriteKind; why: string }> = {
+    "lib/accept-invite.ts joinInvite $queryRaw FOR UPDATE": { kind: "UNGATED-TX", why: JOIN },
+    "lib/member-removal-core.ts removeMember $queryRaw FOR UPDATE": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember session.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember membership.delete": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember invitation.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember account.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember verification.deleteMany": { kind: "UNGATED-TX", why: REMOVE },
+    "lib/member-removal-core.ts removeMember user.update": { kind: "UNGATED-TX", why: REMOVE },
     "lib/recipes-core.ts setAutoHideOutOfStock restaurant.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/inventory-core.ts updateIngredient ingredient.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
     "lib/menu-items.ts setAvailability menuItem.updateMany": { kind: "UNGATED-SINGLE", why: IN_DEMO },
@@ -145,7 +179,7 @@ async function main() {
     "lib/accept-invite.ts acceptInvite invitation.updateMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
     "lib/accept-invite.ts acceptInvite membership.upsert": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
     "lib/accept-invite.ts joinInvite invitation.updateMany": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
-    "lib/accept-invite.ts joinInvite membership.upsert": { kind: "UNGATED-SINGLE", why: "refused with DEMO_RESTRICTED for a demo restaurant before any write (invitationRefusal)" },
+    "lib/accept-invite.ts joinInvite membership.upsert": { kind: "UNGATED-TX", why: JOIN },
     "lib/invitations-core.ts createInvitation invitation.create": { kind: "UNGATED-TX", why: "array transaction; refused with DEMO_RESTRICTED in a demo before it (restaurant.isDemo)" },
     "lib/invitations-core.ts createInvitation invitation.deleteMany": { kind: "UNGATED-TX", why: "array transaction; refused with DEMO_RESTRICTED in a demo before it (restaurant.isDemo)" },
     "lib/invitations.ts revokeInvite invitation.deleteMany": { kind: "UNGATED-SINGLE", why: "a demo restaurant has no invitations (creation refused): the delete matches no row and waits on nothing" },

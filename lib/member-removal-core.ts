@@ -17,6 +17,7 @@
 // user row, which is never deleted (no cascade, no foreign-key error). No migration.
 import { prisma } from "@/lib/prisma";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export type RemoveMemberError = "DEMO_RESTRICTED" | "NOT_FOUND" | "SELF" | "OWNER";
 export type RemoveMemberResult =
@@ -37,6 +38,7 @@ export async function removeMember(
   if (id.length < 1 || id.length > 64) return { ok: false, error: "NOT_FOUND" };
 
   return prisma.$transaction(async (tx): Promise<RemoveMemberResult> => {
+    await boundIdleInTransaction(tx);
     const rows = await tx.$queryRaw<{ userId: string; role: string }[]>`
       SELECT "userId", "role"::text AS "role" FROM "Membership"
       WHERE "id" = ${id} AND "restaurantId" = ${restaurant.id}

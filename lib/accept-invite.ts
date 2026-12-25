@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { findValidInvitation } from "@/lib/invite-token";
 import { invitationRefusal } from "@/lib/demo-guard";
 import { STAFF_TX_OPTIONS } from "@/lib/tx-options";
+import { boundIdleInTransaction } from "@/lib/tx-idle";
 
 export type AcceptError =
   | "NAME_REQUIRED"
@@ -115,6 +116,7 @@ export async function joinInvite(token: string): Promise<void> {
     // matches the invitation and nothing is added (the invitation is released below); if this won, the
     // removal then sees this membership and keeps the account. Never a membership on a wiped account.
     await prisma.$transaction(async (tx) => {
+      await boundIdleInTransaction(tx);
       const rows = await tx.$queryRaw<{ email: string }[]>`SELECT "email" FROM "user" WHERE "id" = ${session.user.id} FOR UPDATE`;
       if (rows[0]?.email.toLowerCase() !== invitation.email) throw new Error("ACCOUNT_CHANGED");
       await tx.membership.upsert({
