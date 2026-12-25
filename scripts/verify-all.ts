@@ -117,6 +117,7 @@ export const PLAN: Step[] = [
   db("test-prisma-guard"),
   db("test-gate-timeout"),
   db("test-order-limits"),
+  db("test-order-retry"),
   db("test-status-changed-at"),
   db("test-tables"),
   db("test-authz-matrix"),
@@ -164,6 +165,8 @@ export const PLAN: Step[] = [
   server("test-demo-freshen"),
   server("test-order-status"),
   server("test-customer-ui"),
+  // Ordering and tracking with simulated network failures, headless Edge.
+  server("test-order-resilience-browser"),
   server("test-rate-limit-cleanup", { env: cron }),
   server("test-session-cleanup", { env: cron }),
   counted("test-gate-statements"),

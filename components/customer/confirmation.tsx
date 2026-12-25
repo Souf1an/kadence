@@ -1,54 +1,82 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { DishPhoto } from "@/components/dish-photo";
 
 export type SentLine = { dishId: string; choiceIds: string[]; quantity: number; unitPrice: number };
-export type SentOrder = { orderId: string; at: number; lines: SentLine[] };
-
-type Live = { status: "PENDING" | "PREPARING" | "READY" | "SERVED" | "CANCELLED"; since: number };
+type Live = { status: "PENDING" | "PREPARING" | "READY" | "SERVED" | "CANCELLED"; since: number; checkedAt: number };
+// live: the last status heard, kept for a reload without a network answer.
+export type SentOrder = { orderId: string; at: number; lines: SentLine[]; live?: Live };
 
 const POLL_MS = 15_000;
 const FOLLOW_MS = 45 * 60_000; // stop asking after this long
+const ASK_TIMEOUT_MS = 10_000;
 const TICKS = 15; // the kitchen's default target, in minutes (UX.md section 6)
 
 // POST /api/order-status (rate limited, no-store). null: no answer this time, ask again later.
 async function askStatus(body: { slug: string; tableCode: string; orderId: string }) {
+  const abort = new AbortController();
+  const limit = setTimeout(() => abort.abort(), ASK_TIMEOUT_MS);
   try {
-    const res = await fetch("/api/order-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+    const res = await fetch("/api/order-status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), cache: "no-store", signal: abort.signal });
     return res.ok ? ((await res.json()) as { status: Live["status"]; statusChangedAt: string | null }) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(limit);
   }
 }
 
-// The order's status, asked every 15 s while the page is visible, until it is served or cancelled.
-function useOrderStatus(slug: string, tableCode: string, order: SentOrder) {
-  const [live, setLive] = useState<Live>({ status: "PENDING", since: order.at });
+// The order's status, asked every 15 s while the page is visible, until it is served or cancelled; at
+// once when the network or the tab comes back. A failed update keeps the last status and says so.
+function useOrderStatus(slug: string, tableCode: string, order: SentOrder, remember: (live: Live) => void) {
+  const [live, setLive] = useState<Live>(order.live ?? { status: "PENDING", since: order.at, checkedAt: order.at });
+  const [lost, setLost] = useState(false);
+  const { orderId, at } = order;
+  const save = useEffectEvent(remember);
   useEffect(() => {
     let stopped = false;
+    let done = false;
+    let asking = false;
     let timer: ReturnType<typeof setTimeout>;
     const ask = async () => {
-      if (stopped) return;
-      let done = Date.now() - order.at > FOLLOW_MS;
+      if (stopped || done || asking) return;
+      clearTimeout(timer);
+      let last = Date.now() - at > FOLLOW_MS;
       if (!document.hidden) {
-        const r = await askStatus({ slug, tableCode, orderId: order.orderId });
+        asking = true;
+        const r = await askStatus({ slug, tableCode, orderId });
+        asking = false;
         if (stopped) return;
+        setLost(!r);
         if (r) {
-          setLive({ status: r.status, since: r.statusChangedAt ? Date.parse(r.statusChangedAt) : order.at });
-          done ||= r.status === "SERVED" || r.status === "CANCELLED";
+          const next = { status: r.status, since: r.statusChangedAt ? Date.parse(r.statusChangedAt) : at, checkedAt: Date.now() };
+          setLive(next);
+          save(next);
+          last ||= r.status === "SERVED" || r.status === "CANCELLED";
         }
       }
+      done = last;
       if (!done) timer = setTimeout(ask, POLL_MS);
     };
+    const back = () => void ask();
+    const gone = () => {
+      if (!done) setLost(true);
+    };
+    window.addEventListener("online", back);
+    window.addEventListener("offline", gone);
+    document.addEventListener("visibilitychange", back);
     timer = setTimeout(ask, 2000);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      window.removeEventListener("online", back);
+      window.removeEventListener("offline", gone);
+      document.removeEventListener("visibilitychange", back);
     };
-  }, [slug, tableCode, order]);
-  return live;
+  }, [slug, tableCode, orderId, at]);
+  return { live, lost };
 }
 
 export function Confirmation({
@@ -58,6 +86,7 @@ export function Confirmation({
   order,
   dishes,
   price,
+  onStatus,
   onMore,
 }: {
   slug: string;
@@ -66,14 +95,16 @@ export function Confirmation({
   order: SentOrder;
   dishes: Map<string, { name: string; thumbUrl: string | null; groups: { choices: { id: string; name: string }[] }[] }>;
   price: (c: number) => string;
+  onStatus: (live: Live) => void;
   onMore: () => void;
 }) {
   const t = useTranslations("Confirmation");
   const tMenu = useTranslations("Menu");
   const locale = useLocale();
-  const live = useOrderStatus(slug, tableCode, order);
+  const { live, lost } = useOrderStatus(slug, tableCode, order, onStatus);
   const total = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
-  const time = new Intl.DateTimeFormat(locale === "ar" ? "ar-MA" : locale, { hour: "2-digit", minute: "2-digit" }).format(order.at);
+  const clock = new Intl.DateTimeFormat(locale === "ar" ? "ar-MA" : locale, { hour: "2-digit", minute: "2-digit" });
+  const time = clock.format(order.at);
   // 0 received, 1 preparing, 2 ready, 3 past the track (served).
   const step = { PENDING: 0, PREPARING: 1, READY: 2, SERVED: 3, CANCELLED: 0 }[live.status];
   const [now, setNow] = useState(order.at);
@@ -106,6 +137,7 @@ export function Confirmation({
       </section>
 
       <section className="cg-section cg-card" aria-label={t("statusLabel")}>
+        <div role="status">{lost && <p className="alert alert-warning mb-3 font-medium" data-connection-lost>{t("lost", { time: clock.format(live.checkedAt) })}</p>}</div>
         {live.status === "CANCELLED" ? (
           <p role="status" className="alert alert-error font-medium">{t("cancelled")}</p>
         ) : (

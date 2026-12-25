@@ -195,7 +195,7 @@
   },
   "Errors": {
     "INVALID_ORDER": "Commande invalide.",
-    "ITEMS_UNAVAILABLE": "Certains articles ne sont plus disponibles. Veuillez actualiser le menu.",
+    "ITEMS_UNAVAILABLE": "Certains plats ne sont plus disponibles. Vérifiez votre panier.",
     "SERVER_ERROR": "Une erreur est survenue. Veuillez réessayer.",
     "NOT_ALLOWED": "Action non autorisée.",
     "INVALID_EMAIL": "Saisissez une adresse e-mail valide.",
@@ -256,7 +256,8 @@
     "PHOTO_STORE_UNAVAILABLE": "Le stockage des photos est indisponible pour le moment. Réessayez plus tard.",
     "PHOTO_UNSUPPORTED": "Ce format de photo n'est pas pris en charge. Utilisez JPEG, PNG ou WebP.",
     "PHOTO_TOO_SMALL": "Cette photo est trop petite. Choisissez-en une d'au moins 200 pixels de large et de haut.",
-    "PHOTO_ENCODE_FAILED": "Cette photo n'a pas pu être préparée. Essayez-en une autre."
+    "PHOTO_ENCODE_FAILED": "Cette photo n'a pas pu être préparée. Essayez-en une autre.",
+    "PRICE_CHANGED": "Un prix a changé. Vérifiez votre panier, puis renvoyez-le."
   },
   "MenuEditor": {
     "loading": "Chargement du menu…",
@@ -541,6 +542,15 @@
     "removeLine": "Retirer {name} de la commande",
     "total": "Total : {total}",
     "allergy": "En cas d'allergie, prévenez aussi un membre du personnel."
+  },
+  "Basket": {
+    "offline": "Pas de connexion : votre commande n’a pas été envoyée. Votre panier est conservé.",
+    "unknown": "Nous ne savons pas encore si votre commande est arrivée. Votre panier est conservé et ne peut pas changer d’ici là. Touchez « Réessayer » : vous ne commanderez pas deux fois.",
+    "noNetwork": "Votre téléphone n’a pas de connexion pour le moment.",
+    "retry": "Réessayer",
+    "removed": "{name} n’est plus disponible. Nous l’avons retiré de votre panier.",
+    "price": "{name} : le prix est passé de {from} à {to}.",
+    "dismiss": "OK"
   },
   "MenuOptions": {
     "heading": "Options",
@@ -836,6 +846,7 @@
     "cancelled": "Cette commande a été annulée. Adressez-vous au personnel.",
     "summary": "Dans cette commande",
     "total": "Total",
-    "more": "Commander autre chose"
+    "more": "Commander autre chose",
+    "lost": "Connexion perdue, dernière mise à jour à {time}."
   }
 }

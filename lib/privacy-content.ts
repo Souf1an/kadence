@@ -8,7 +8,7 @@
 import type { routing } from "@/i18n/routing";
 
 /** The "last update" date shown on the page. Fixed here: never the date of the build. */
-export const PRIVACY_UPDATED = "2026-12-21";
+export const PRIVACY_UPDATED = "2026-12-25";
 
 export type Block = { h3: string } | { p: string } | { list: string[] } | { table: { head: string[]; rows: string[][] } };
 export type PrivacyContent = {
@@ -168,6 +168,7 @@ const fr: PrivacyContent = {
               ["`NEXT_LOCALE`", "Retenir la langue choisie", "Jusqu'à la fermeture du navigateur"],
               ["`kadence-theme`", "Thème clair ou sombre", "Jusqu'à ce que vous l'effaciez"],
               ["`kadence-glass`", "Alléger l'affichage sur un téléphone lent", "Le temps de l'onglet"],
+              ["`kadence-basket:…`", "Garder votre panier et vos notes si la page est rechargée ou l'envoi échoue", "Jusqu'à la confirmation de la commande ; au plus le temps de l'onglet (ignoré après 2 heures)"],
               ["`kadence-order:…`", "Afficher le suivi de votre commande", "Le temps de l'onglet (ignoré après 2 heures)"],
             ],
           },
@@ -346,6 +347,7 @@ const en: PrivacyContent = {
               ["`NEXT_LOCALE`", "Remember the chosen language", "Until you close the browser"],
               ["`kadence-theme`", "Light or dark theme", "Until you erase it"],
               ["`kadence-glass`", "Lighter display on a slow phone", "As long as the tab is open"],
+              ["`kadence-basket:…`", "Keep your basket and notes if the page reloads or sending fails", "Until the order is confirmed; at most while the tab is open (ignored after 2 hours)"],
               ["`kadence-order:…`", "Show the progress of your order", "As long as the tab is open (ignored after 2 hours)"],
             ],
           },
@@ -524,6 +526,7 @@ const ar: PrivacyContent = {
               ["`NEXT_LOCALE`", "تذكّر اللغة المختارة", "إلى أن تغلق المتصفح"],
               ["`kadence-theme`", "المظهر الفاتح أو الداكن", "إلى أن تمحوه"],
               ["`kadence-glass`", "تخفيف العرض على هاتف بطيء", "طيلة فتح علامة التبويب"],
+              ["`kadence-basket:…`", "الاحتفاظ بسلتك وملاحظاتك إذا أُعيد تحميل الصفحة أو فشل الإرسال", "إلى أن يتأكد الطلب؛ وعلى الأكثر طيلة فتح علامة التبويب (يُتجاهل بعد ساعتين)"],
               ["`kadence-order:…`", "إظهار تتبّع طلبك", "طيلة فتح علامة التبويب (يُتجاهل بعد ساعتين)"],
             ],
           },

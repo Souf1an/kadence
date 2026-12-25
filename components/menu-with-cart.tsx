@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { placeOrder } from "@/lib/place-order";
+import { useRouter } from "next/navigation";
+import { basketStorageKey, loadBasket, newRequestKey, reconcile, saveBasket, sendOrder, signature, type Attempt, type BasketChange, type BasketLine } from "@/lib/basket";
 import { formatPrice } from "@/lib/format";
 import { isolate } from "@/lib/bidi";
 import { MAX_NOTE, normalizeNote } from "@/lib/order-note";
@@ -35,9 +36,6 @@ type Props = {
   categories: MenuCategory[];
 };
 
-// One cart line = one dish with one SET of choices and one note. Kept in memory only.
-type CartLine = { key: string; dishId: string; choiceIds: string[]; note: string | null; quantity: number };
-
 const MAX_LINE_QUANTITY = 20; // the server's per-line cap (lib/place-order.ts)
 
 function cleanNote(raw: string): string | null {
@@ -57,13 +55,23 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
   const tErr = useTranslations("Errors");
   const tLanding = useTranslations("Landing");
   const locale = useLocale();
-  const [lines, setLines] = useState<CartLine[]>([]);
+  const router = useRouter();
+  // One cart line = one dish with one SET of choices and one note (lib/basket.ts keeps it on the phone).
+  const [lines, setLines] = useState<BasketLine[]>([]);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  const [changes, setChanges] = useState<BasketChange[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [dialogDish, setDialogDish] = useState<MenuDish | null>(null);
   const [orderOpen, setOrderOpen] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
+  const sending = useRef(false); // a double tap arrives before the button is redrawn
   const [error, setError] = useState<string | null>(null);
+  // Certain: the phone had no network, so nothing left it. The number re-announces each new try.
+  const [offline, setOffline] = useState(0);
   const [sent, setSent] = useState<SentOrder | null>(null);
   const storageKey = `kadence-order:${slug}:${tableCode}`;
+  const basketKey = basketStorageKey(slug, tableCode);
+  const locked = attempt?.unresolved === true;
 
   useEffect(() => {
     try {
@@ -72,6 +80,22 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
       if (saved && Date.now() - saved.at < KEEP_MS) setSent(saved);
     } catch {}
   }, [storageKey]);
+
+  useEffect(() => {
+    const saved = loadBasket(basketKey);
+    /* eslint-disable react-hooks/set-state-in-effect -- storage is only readable after mount */
+    if (saved) {
+      setLines(saved.lines);
+      setAttempt(saved.attempt);
+      setChanges(saved.changes);
+    }
+    setLoaded(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [basketKey]);
+
+  useEffect(() => {
+    if (loaded) saveBasket(basketKey, { lines, attempt, changes });
+  }, [loaded, basketKey, lines, attempt, changes]);
 
   function keep(order: SentOrder | null) {
     setSent(order);
@@ -85,26 +109,40 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
   const dishes = new Map(categories.flatMap((c) => c.items).map((d) => [d.id, d]));
   const price = (centimes: number) => formatPrice(centimes, currency, locale);
 
+  // The basket follows the menu (after a reload, or a refresh the server asked for). Not while locked:
+  // the same lines must be sent again, and the server answers for them.
+  useEffect(() => {
+    if (!loaded || locked) return;
+    const result = reconcile(lines, new Map(categories.flatMap((c) => c.items).map((d) => [d.id, d])));
+    if (result.lines === lines) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- the menu (a prop) changed under a stored basket */
+    setLines(result.lines);
+    if (result.changes.length > 0) setChanges((prev) => [...prev, ...result.changes]);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [loaded, locked, lines, categories]);
+
   // Display only: the server recomputes every price from the database (lib/place-order.ts).
-  function unitPrice(line: CartLine) {
-    const dish = dishes.get(line.dishId);
-    if (!dish) return 0;
-    const deltas = dish.groups.flatMap((g) => g.choices).filter((c) => line.choiceIds.includes(c.id));
-    return dish.price + deltas.reduce((sum, c) => sum + c.priceDelta, 0);
-  }
+  const unitPrice = (line: BasketLine) => line.unitPrice;
   const total = lines.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
   const count = lines.reduce((sum, l) => sum + l.quantity, 0);
 
   function addLine(dishId: string, choiceIds: string[], note: string | null) {
+    const dish = dishes.get(dishId);
+    if (locked || !dish) return;
+    const picked = dish.groups.flatMap((g) => g.choices).filter((c) => choiceIds.includes(c.id));
+    const unit = dish.price + picked.reduce((sum, c) => sum + c.priceDelta, 0);
+    setOffline(0);
     const key = lineKey(dishId, choiceIds, note);
     setLines((prev) =>
       prev.some((l) => l.key === key)
         ? prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, l.quantity + 1) } : l))
-        : [...prev, { key, dishId, choiceIds: [...choiceIds].sort(), note, quantity: 1 }],
+        : [...prev, { key, dishId, choiceIds: [...choiceIds].sort(), note, quantity: 1, name: dish.name, unitPrice: unit }],
     );
   }
 
   function changeQuantity(key: string, delta: number) {
+    if (locked) return;
+    setOffline(0);
     setLines((prev) =>
       prev
         .map((l) => (l.key === key ? { ...l, quantity: Math.min(MAX_LINE_QUANTITY, l.quantity + delta) } : l))
@@ -114,6 +152,7 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
 
   // A changed note can make the line identical to another one: they merge.
   function setNote(key: string, raw: string) {
+    if (locked) return;
     setLines((prev) => {
       const line = prev.find((l) => l.key === key);
       if (!line) return prev;
@@ -130,33 +169,55 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
     });
   }
 
-  function submit() {
-    startTransition(async () => {
-      const result = await placeOrder({
-        slug,
-        tableCode,
-        items: lines.map((l) => ({
-          id: l.dishId,
-          quantity: l.quantity,
-          choiceIds: l.choiceIds,
-          ...(l.note ? { note: l.note } : {}),
-        })),
-      });
-      if (result.ok) {
-        keep({
-          orderId: result.orderId,
-          at: Date.now(),
-          lines: lines.map((l) => ({ dishId: l.dishId, choiceIds: l.choiceIds, quantity: l.quantity, unitPrice: unitPrice(l) })),
-        });
-        setLines([]);
-        setOrderOpen(false);
-        setError(null);
-      } else {
-        // The cart is kept, so the customer can fix it and try again.
-        setError(tErr(result.error));
-        setOrderOpen(true);
-      }
+  async function submit() {
+    if (sending.current || lines.length === 0) return;
+    setError(null);
+    if (!navigator.onLine) {
+      setOffline((n) => n + 1);
+      return;
+    }
+    sending.current = true;
+    setOffline(0);
+    setPending(true);
+    // The same basket keeps the same key, so the server can tell a second try from a second order.
+    const sign = signature(lines);
+    const next: Attempt = { requestKey: attempt?.signature === sign ? attempt.requestKey : newRequestKey(), signature: sign, unresolved: true };
+    setAttempt(next);
+    // Written now, not by the effect: the page may be reloaded while the request is out.
+    saveBasket(basketKey, { lines, attempt: next, changes });
+    const outcome = await sendOrder({
+      slug,
+      tableCode,
+      requestKey: next.requestKey,
+      expectedTotal: total,
+      items: lines.map((l) => ({
+        id: l.dishId,
+        quantity: l.quantity,
+        choiceIds: l.choiceIds,
+        ...(l.note ? { note: l.note } : {}),
+      })),
     });
+    sending.current = false;
+    setPending(false);
+    if (outcome.kind === "sent") {
+      keep({
+        orderId: outcome.orderId,
+        at: Date.now(),
+        lines: lines.map((l) => ({ dishId: l.dishId, choiceIds: l.choiceIds, quantity: l.quantity, unitPrice: l.unitPrice })),
+      });
+      // Also written now: a reload right here must not bring back a basket that is already ordered.
+      saveBasket(basketKey, { lines: [], attempt: null, changes: [] });
+      setLines([]);
+      setAttempt(null);
+      setChanges([]);
+      setOrderOpen(false);
+    } else if (outcome.kind === "refused") {
+      // Certain: no order. The basket is kept and unlocked, and the menu is read again.
+      setAttempt({ ...next, unresolved: false });
+      setError(tErr.has(outcome.error) ? tErr(outcome.error) : tErr("SERVER_ERROR"));
+      router.refresh();
+    }
+    // Unknown: stays locked, with "Try again".
   }
 
   const plainLine = (dishId: string) => lines.find((l) => l.key === lineKey(dishId, [], null));
@@ -185,8 +246,25 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
           order={sent}
           dishes={dishes}
           price={price}
+          // Storage only: the screen already shows it.
+          onStatus={(live) => {
+            try {
+              sessionStorage.setItem(storageKey, JSON.stringify({ ...sent, live }));
+            } catch {}
+          }}
           onMore={() => keep(null)}
         />
+      )}
+
+      {/* Always in the page, so a screen reader hears what appears in it. */}
+      {!sent && (
+        <div role="status" data-basket-notice>
+          {!orderOpen && ((locked && !pending) || changes.length > 0 || offline > 0) && (
+            <div className="cg-section cg-card mt-3">
+              <BasketNotice locked={locked && !pending} offline={offline} changes={changes} price={price} onDismiss={() => setChanges([])} onRetry={submit} />
+            </div>
+          )}
+        </div>
       )}
 
       <div className="cg-menu" hidden={!!sent}>
@@ -217,13 +295,14 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
                     </div>
                     <div className="cg-act">
                       {item.orderable && item.groups.length === 0 && plain === 0 && (
-                        <button type="button" aria-label={t("addOne", { name: item.name })} className="btn btn-primary" onClick={() => addLine(item.id, [], null)}>
+                        <button type="button" aria-label={t("addOne", { name: item.name })} className="btn btn-primary" disabled={locked} onClick={() => addLine(item.id, [], null)}>
                           {t("add")}
                         </button>
                       )}
                       {item.orderable && item.groups.length === 0 && plain > 0 && (
                         <Stepper
                           quantity={plain}
+                          locked={locked}
                           less={t("removeOne", { name: item.name })}
                           more={t("addOne", { name: item.name })}
                           onLess={() => changeQuantity(lineKey(item.id, [], null), -1)}
@@ -231,7 +310,7 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
                         />
                       )}
                       {item.orderable && item.groups.length > 0 && (
-                        <button type="button" aria-label={t("chooseFor", { name: item.name })} aria-haspopup="dialog" className="btn btn-secondary" onClick={() => setDialogDish(item)}>
+                        <button type="button" aria-label={t("chooseFor", { name: item.name })} aria-haspopup="dialog" className="btn btn-secondary" disabled={locked} onClick={() => setDialogDish(item)}>
                           {t("choose")}
                         </button>
                       )}
@@ -244,7 +323,7 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
         ))}
       </div>
 
-      {/* A NEW TAB on purpose: the basket lives in this page's memory, so this page must never be left. */}
+      {/* A new tab on purpose: the customer keeps their place on the menu. */}
       <p className="cg-legal">
         <a href={`/${locale}/privacy`} target="_blank" rel="noopener" className="cg-glass">
           {tLanding("privacyLink")}
@@ -257,6 +336,7 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
           key={dialogDish.id}
           dish={dialogDish}
           price={price}
+          locked={locked}
           onAdd={(choiceIds, note) => addLine(dialogDish.id, choiceIds, note)}
           onClose={() => setDialogDish(null)}
         />
@@ -270,13 +350,19 @@ export function MenuWithCart({ restaurantName, tableNumber, slug, tableCode, cur
           unitPrice={unitPrice}
           total={total}
           pending={pending}
+          locked={locked}
           error={error}
+          notice={
+            <BasketNotice locked={locked && !pending} offline={offline} changes={changes} price={price} onDismiss={() => setChanges([])} />
+          }
+          retry={!pending && (locked || offline > 0)}
           onQuantity={changeQuantity}
           onNote={setNote}
           onSubmit={submit}
           onClose={() => {
             setOrderOpen(false);
             setError(null);
+            setOffline(0);
           }}
         />
       )}
@@ -305,12 +391,55 @@ function Stamp({ d }: { d: string }) {
   );
 }
 
-function Stepper({ quantity, less, more, onLess, onMore }: { quantity: number; less: string; more: string; onLess: () => void; onMore: () => void }) {
+// What the customer must know about their basket: a send with no certain answer, no network, or lines
+// that changed. onRetry: only outside the order dialog, whose own button says "Try again".
+function BasketNotice({
+  locked,
+  offline,
+  changes,
+  price,
+  onDismiss,
+  onRetry,
+}: {
+  locked: boolean;
+  offline: number;
+  changes: BasketChange[];
+  price: (c: number) => string;
+  onDismiss: () => void;
+  onRetry?: () => void;
+}) {
+  const t = useTranslations("Basket");
+  return (
+    <>
+      {changes.length > 0 && (
+        <div className="alert alert-info mt-3" data-basket-changes>
+          {changes.map((c, i) => (
+            <p key={i}>
+              {c.kind === "removed" ? t("removed", { name: isolate(c.name) }) : t("price", { name: isolate(c.name), from: isolate(price(c.from)), to: isolate(price(c.to)) })}
+            </p>
+          ))}
+          <button type="button" className="link inline-flex min-h-11 items-center" onClick={onDismiss}>{t("dismiss")}</button>
+        </div>
+      )}
+      {(locked || offline > 0) && (
+        <div key={offline} className="alert alert-warning mt-3 text-center font-medium" data-basket-problem={locked ? "unknown" : "offline"}>
+          <p>{locked ? t("unknown") : t("offline")}</p>
+          {locked && offline > 0 && <p>{t("noNetwork")}</p>}
+          {onRetry && (
+            <button type="button" className="btn btn-primary mt-2 min-h-11" data-basket-retry onClick={onRetry}>{t("retry")}</button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Stepper({ quantity, less, more, locked = false, onLess, onMore }: { quantity: number; less: string; more: string; locked?: boolean; onLess: () => void; onMore: () => void }) {
   return (
     <span className="cg-stepper">
-      <button type="button" aria-label={less} onClick={onLess}>−</button>
+      <button type="button" aria-label={less} onClick={onLess} disabled={locked}>−</button>
       <span aria-live="polite">{quantity}</span>
-      <button type="button" aria-label={more} onClick={onMore} disabled={quantity >= MAX_LINE_QUANTITY}>+</button>
+      <button type="button" aria-label={more} onClick={onMore} disabled={locked || quantity >= MAX_LINE_QUANTITY}>+</button>
     </span>
   );
 }
@@ -419,11 +548,13 @@ function NoteField({ id, value, onChange }: { id: string; value: string; onChang
 function DishDialog({
   dish,
   price,
+  locked,
   onAdd,
   onClose,
 }: {
   dish: MenuDish;
   price: (c: number) => string;
+  locked: boolean;
   onAdd: (choiceIds: string[], note: string | null) => void;
   onClose: () => void;
 }) {
@@ -508,7 +639,7 @@ function DishDialog({
           </button>
           <button
             type="submit"
-            disabled={missing}
+            disabled={missing || locked}
             className="btn btn-primary min-h-[3.25rem] flex-1"
           >
             {t("addToOrder")}
@@ -528,19 +659,25 @@ function OrderDialog({
   unitPrice,
   total,
   pending,
+  locked,
   error,
+  notice,
+  retry,
   onQuantity,
   onNote,
   onSubmit,
   onClose,
 }: {
-  lines: CartLine[];
+  lines: BasketLine[];
   dishes: Map<string, MenuDish>;
   price: (c: number) => string;
-  unitPrice: (l: CartLine) => number;
+  unitPrice: (l: BasketLine) => number;
   total: number;
   pending: boolean;
+  locked: boolean;
   error: string | null;
+  notice: React.ReactNode;
+  retry: boolean;
   onQuantity: (key: string, delta: number) => void;
   onNote: (key: string, note: string) => void;
   onSubmit: () => void;
@@ -548,6 +685,7 @@ function OrderDialog({
 }) {
   const t = useTranslations("OrderDialog");
   const tMenu = useTranslations("Menu");
+  const tBasket = useTranslations("Basket");
   const ref = useRef<HTMLDialogElement>(null);
   useShowModal(ref);
   const uid = useId();
@@ -569,16 +707,17 @@ function OrderDialog({
 
       <ul className="mt-3">
         {lines.map((line) => {
+          // Locked, a line can outlive its dish: it still shows what was sent.
           const dish = dishes.get(line.dishId);
-          if (!dish) return null;
-          const choices = dish.groups.flatMap((g) =>
+          const name = dish?.name ?? line.name;
+          const choices = (dish?.groups ?? []).flatMap((g) =>
             g.choices.filter((c) => line.choiceIds.includes(c.id)).map((c) => ({ group: g.name, choice: c.name })));
           return (
             <li key={line.key} className="cg-line">
               <div className="flex items-start gap-3">
-                <DishPhoto src={dish.thumbUrl} size={44} />
+                <DishPhoto src={dish?.thumbUrl} size={44} />
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium">{dish.name}</p>
+                  <p className="font-medium">{name}</p>
                   {choices.map((c) => (
                     <p key={c.group} className="text-sm text-muted">{t("choice", c)}</p>
                   ))}
@@ -591,14 +730,15 @@ function OrderDialog({
                 </div>
                 <Stepper
                   quantity={line.quantity}
-                  less={tMenu("removeOne", { name: dish.name })}
-                  more={tMenu("addOne", { name: dish.name })}
+                  locked={locked}
+                  less={tMenu("removeOne", { name })}
+                  more={tMenu("addOne", { name })}
                   onLess={() => onQuantity(line.key, -1)}
                   onMore={() => onQuantity(line.key, 1)}
                 />
               </div>
 
-              {editing?.key === line.key ? (
+              {locked ? null : editing?.key === line.key ? (
                 <div>
                   <NoteField id={`${uid}-note`} value={editing.value} onChange={(value) => setEditing({ key: line.key, value })} />
                   <div className="mt-2 flex gap-3">
@@ -621,7 +761,7 @@ function OrderDialog({
                   </button>
                   <button
                     className={small}
-                    aria-label={t("removeLine", { name: dish.name })}
+                    aria-label={t("removeLine", { name })}
                     onClick={() => onQuantity(line.key, -line.quantity)}
                   >
                     {t("remove")}
@@ -635,7 +775,10 @@ function OrderDialog({
 
       <p className="cg-total" aria-live="polite">{t("total", { total: price(total) })}</p>
       <p className="mt-2.5 text-sm text-muted">{t("allergy")}</p>
-      {error && <p role="alert" className="alert alert-error mt-3 text-center font-medium">{error}</p>}
+      <div role="alert">
+        {notice}
+        {error && <p className="alert alert-error mt-3 text-center font-medium">{error}</p>}
+      </div>
 
       <button
         onClick={onSubmit}
@@ -643,7 +786,7 @@ function OrderDialog({
         data-place-order
         className="btn btn-primary btn-stamped mt-4 min-h-14 w-full"
       >
-        {pending ? tMenu("sending") : tMenu("placeOrder")}
+        {pending ? tMenu("sending") : retry ? tBasket("retry") : tMenu("placeOrder")}
         <Stamp d="M4 12 20 4l-6 16-3-7z" />
       </button>
     </dialog>

@@ -26,6 +26,7 @@ export const TEST_SLUGS: RegExp[] = [
   new RegExp(`^tmb-test-${H}$`), // test-member-removal-browser
   new RegExp(`^status-test-[12]-${H}$`), // test-order-status
   new RegExp(`^cust-test-${H}$`), // test-customer-ui
+  new RegExp(`^retry-test-(demo-)?${H}$`), // test-order-retry, test-order-resilience-browser
   new RegExp(`^rt-test-(a|b)-${H}$`), // test-realtime-route, -private, -browser
 ];
 export const TEST_EMAILS: RegExp[] = [

@@ -3558,6 +3558,7 @@
 }
 .cg-stepper button:disabled {
   color: var(--muted);
+  opacity: 0.4;
   cursor: default;
 }
 .cg-stepper span {

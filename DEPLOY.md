@@ -666,7 +666,7 @@ Checked against Vercel's current docs on 24 Nov 2026 ([rate limiting](https://ve
 - **Status 1 Dec 2026 (owner, dashboard):** this rule already exists as "ordering flood guard", active, in **Log** mode, with the settings below; Vercel's managed rule sets are on in log mode. The step now is only to switch it to Rate Limit after real traffic (checklist C15). What follows describes the rule.
 - Project → **Firewall** → custom rule with a **Rate Limit** action.
 - **Conditions** (both must match):
-  - **Request Path** *contains* `/r/` (covers `/r/...` and `/en|fr|ar/r/...`; ordering is a server action, which POSTs to the **page URL**, not to `/api`);
+  - **Request Path** *contains* `/r/` (covers `/r/...`, `/en|fr|ar/r/...` and `/api/r/place-order`, the address an order is sent to since 25 Dec 2026);
   - **AND Method** *equals* `POST`.
 - **Rate limit settings**: algorithm **Fixed Window**; **Time Window** 600 s (10 min); **Request Limit** 60; **key**: IP.
 - **Postponed (owner, 14 Dec 2026):** keep **Log** until a beta restaurant has had a busy service and the Log hits are reviewed (restaurant Wi-Fi and Moroccan mobile CGNAT put many real customers behind one IP). When switching, consider raising the limit from 60 to about 150 to 200 per 10 minutes.

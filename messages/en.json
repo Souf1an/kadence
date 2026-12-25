@@ -195,7 +195,7 @@
   },
   "Errors": {
     "INVALID_ORDER": "Invalid order.",
-    "ITEMS_UNAVAILABLE": "Some items are no longer available. Please refresh the menu.",
+    "ITEMS_UNAVAILABLE": "Some dishes are no longer available. Check your basket.",
     "SERVER_ERROR": "Something went wrong. Please try again.",
     "NOT_ALLOWED": "Not allowed.",
     "INVALID_EMAIL": "Enter a valid email address.",
@@ -256,7 +256,8 @@
     "PHOTO_STORE_UNAVAILABLE": "Photo storage is unavailable right now. Try again later.",
     "PHOTO_UNSUPPORTED": "This photo format isn't supported. Use JPEG, PNG or WebP.",
     "PHOTO_TOO_SMALL": "This photo is too small. Choose one at least 200 pixels wide and high.",
-    "PHOTO_ENCODE_FAILED": "This photo could not be prepared. Try another one."
+    "PHOTO_ENCODE_FAILED": "This photo could not be prepared. Try another one.",
+    "PRICE_CHANGED": "A price has changed. Check your basket, then send it again."
   },
   "MenuEditor": {
     "loading": "Loading menu…",
@@ -541,6 +542,15 @@
     "removeLine": "Remove {name} from the order",
     "total": "Total: {total}",
     "allergy": "For allergies, please also tell a member of staff."
+  },
+  "Basket": {
+    "offline": "No connection, so your order was not sent. Your basket is kept.",
+    "unknown": "We don't know yet if your order arrived. Your basket is kept and cannot change until we know. Press “Try again”: you will not order twice.",
+    "noNetwork": "Your phone has no connection right now.",
+    "retry": "Try again",
+    "removed": "{name} is no longer available. We removed it from your basket.",
+    "price": "{name}: the price changed from {from} to {to}.",
+    "dismiss": "OK"
   },
   "MenuOptions": {
     "heading": "Options",
@@ -836,6 +846,7 @@
     "cancelled": "This order was cancelled. Please ask a member of staff.",
     "summary": "In this order",
     "total": "Total",
-    "more": "Order more"
+    "more": "Order more",
+    "lost": "Connection lost, last updated at {time}."
   }
 }

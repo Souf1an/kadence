@@ -1,5 +1,8 @@
 "use server";
 
+// The phone sends through app/api/r/place-order (not as a server action: actions are queued one at a time,
+// so a second try would wait behind a request that never answers).
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/app/generated/prisma/client";
 import {
@@ -28,6 +31,7 @@ type OrderError =
   | "CHOICE_UNAVAILABLE"
   | "NOTE_TOO_LONG"
   | "DEMO_RESETTING"
+  | "PRICE_CHANGED"
   | "SERVER_ERROR";
 type Result = { ok: true; orderId: string } | { ok: false; error: OrderError };
 
@@ -37,6 +41,10 @@ type Input = {
   slug: string;
   tableCode: string;
   items: InputLine[];
+  // One basket, one key (lib/basket.ts): sending it again can never make a second order.
+  requestKey?: string;
+  // The total on the customer's screen. Only compared, never used: the price is always computed here.
+  expectedTotal?: number;
 };
 
 const MAX_LINES = 30;
@@ -45,6 +53,14 @@ const MAX_QUANTITY = 20;
 const MAX_CHOICES_PER_LINE = 3;
 const MAX_ID_LENGTH = 64;
 const INVALID: Result = { ok: false, error: "INVALID_ORDER" };
+const REQUEST_KEY = /^[0-9a-f]{32}$/;
+
+// The order's id comes from the table code and the phone's random key, so the primary key itself refuses
+// a second copy (no column, no migration). Still unguessable: the key holds 128 random bits.
+function orderIdFor(tableCode: string, requestKey: string): string {
+  const h = createHash("sha256").update(`order:${tableCode}:${requestKey}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
 
 type Line = { id: string; choiceIds: string[]; note: string | null; quantity: number };
 
@@ -54,7 +70,9 @@ export async function placeOrder(input: Input): Promise<Result> {
     !isValidTableCode(input.tableCode) ||
     !Array.isArray(input.items) ||
     input.items.length === 0 ||
-    input.items.length > MAX_LINES
+    input.items.length > MAX_LINES ||
+    (input.requestKey !== undefined && !(typeof input.requestKey === "string" && REQUEST_KEY.test(input.requestKey))) ||
+    (input.expectedTotal !== undefined && !Number.isInteger(input.expectedTotal))
   ) {
     return INVALID;
   }
@@ -99,6 +117,22 @@ export async function placeOrder(input: Input): Promise<Result> {
   if (totalQuantity > MAX_TOTAL_QUANTITY) {
     return { ok: false, error: "ORDER_TOO_LARGE" };
   }
+
+  const orderId = input.requestKey === undefined ? undefined : orderIdFor(input.tableCode, input.requestKey);
+  // A refusal is only true if this basket was not already saved, by an earlier send whose answer was lost
+  // or by a parallel one (a double tap). If that cannot be checked, the answer is "we do not know".
+  const settle = async (result: Result): Promise<Result> => {
+    if (result.ok || orderId === undefined) return result;
+    try {
+      const saved = await prisma.order.findFirst({
+        where: { id: orderId, restaurant: { slug: input.slug }, table: { code: input.tableCode } },
+        select: { id: true },
+      });
+      return saved ? { ok: true, orderId: saved.id } : result;
+    } catch {
+      return { ok: false, error: "SERVER_ERROR" };
+    }
+  };
 
   try {
     const restaurant = await prisma.restaurant.findUnique({
@@ -236,27 +270,33 @@ export async function placeOrder(input: Input): Promise<Result> {
         return { ok: false, error: "ITEMS_UNAVAILABLE" };
       }
 
+      // A price that moved since the customer saw it is shown to them first, never charged silently.
+      if (input.expectedTotal !== undefined && rows.reduce((sum, r) => sum + r.unitPrice * r.quantity, 0) !== input.expectedTotal) {
+        return { ok: false, error: "PRICE_CHANGED" };
+      }
+
       // One nested write: the order, its lines and their choice snapshots together.
-      const order = await db.order.create({ data: { restaurantId: restaurant.id, tableId: table.id, items: { create: rows } }, select: { id: true } });
+      const order = await db.order.create({ data: { id: orderId, restaurantId: restaurant.id, tableId: table.id, items: { create: rows } }, select: { id: true } });
       return { ok: true, orderId: order.id };
     };
-    if (!restaurant.isDemo) return await placeWith(prisma);
+    if (!restaurant.isDemo) return await settle(await placeWith(prisma));
     // DEMO only: the reset check (lib/demo-write-gate.ts, one read-only statement on pg_locks) before the
     // gate. While a reset runs, the customer gets DEMO_RESETTING at once and no connection waits on the
     // gate; the gate stays as the backstop for a reset that starts right after this check.
-    if (await demoResetRunning(input.slug)) return { ok: false, error: "DEMO_RESETTING" }; // the slug it was found by
-    return await prisma.$transaction(async (tx) => {
+    if (await demoResetRunning(input.slug)) return await settle({ ok: false, error: "DEMO_RESETTING" }); // the slug it was found by
+    return await settle(await prisma.$transaction(async (tx) => {
       await boundIdleInTransaction(tx); // lib/tx-idle.ts
       await gateRestaurant(tx, restaurant.id, "share", true); // FIRST row lock (lib/restaurant-lock.ts)
       return placeWith(tx);
-    }, STAFF_TX_OPTIONS);
+    }, STAFF_TX_OPTIONS));
   } catch (error) {
-    if (error instanceof RestaurantBusy) return { ok: false, error: "DEMO_RESETTING" }; // only demos are gated
+    if (error instanceof RestaurantBusy) return settle({ ok: false, error: "DEMO_RESETTING" }); // only demos are gated
     // A dish or choice deleted after it was read: the same answer as one already gone, with no details.
-    if (isRemovedItemError(error)) return { ok: false, error: "ITEMS_UNAVAILABLE" };
+    if (isRemovedItemError(error)) return settle({ ok: false, error: "ITEMS_UNAVAILABLE" });
     // Name and code only: an error object can carry the submitted data (notes included).
     const e = error as { name?: string; code?: string };
-    console.error("placeOrder failed", { name: e?.name, code: e?.code });
-    return { ok: false, error: "SERVER_ERROR" };
+    // P2002 with a key: the other copy of this send got there first. Expected, settled below.
+    if (!(orderId !== undefined && e?.code === "P2002")) console.error("placeOrder failed", { name: e?.name, code: e?.code });
+    return settle({ ok: false, error: "SERVER_ERROR" });
   }
 }

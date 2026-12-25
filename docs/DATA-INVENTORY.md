@@ -1,6 +1,6 @@
 # Data inventory
 
-What personal data Kadence stores, where, for how long, and how it can be deleted. Facts about the code as of November 27, 2026 (cookies, browser storage and analytics: December 20, 2026); this is not legal advice and draws no legal conclusions. Update it whenever a model, cookie or retention rule changes.
+What personal data Kadence stores, where, for how long, and how it can be deleted. Facts about the code as of November 27, 2026 (cookies, browser storage and analytics: December 25, 2026); this is not legal advice and draws no legal conclusions. Update it whenever a model, cookie or retention rule changes.
 
 ## Who has data in Kadence
 
@@ -35,7 +35,7 @@ Outside the database, the hosting provider keeps its own request logs (URL paths
 | `NEXT_LOCALE` | Cookie | next-intl | Remembers the chosen language |
 | `kadence-theme` | localStorage | The light/dark switch | `"light"` or `"dark"`; absent means "follow the device" |
 
-No IndexedDB or third-party cookies are used. The customer's cart lives in page memory only. The customer menu uses sessionStorage: `kadence-glass` (lighter visuals on a slow phone) and `kadence-order:<slug>:<table code>` (the sent order, to show its status).
+No IndexedDB or third-party cookies are used. The customer menu uses sessionStorage: `kadence-glass` (lighter visuals on a slow phone), `kadence-basket:<slug>:<table code>` (the basket: dishes, choices, quantities, the customer's notes, the names and prices they saw, and the random key of a send not yet confirmed; removed once the order is confirmed, ignored 2 hours after its last use, gone when the tab closes; it leaves the phone only when the order is sent) and `kadence-order:<slug>:<table code>` (the sent order and its last known status, to show it).
 
 ## Analytics (public landing page only)
 

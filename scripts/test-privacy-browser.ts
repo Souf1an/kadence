@@ -204,6 +204,7 @@ async function main() {
 
     // ---- Customer menu: basket and order tracking survive ----
     for (const l of LOCALES) {
+      await js("sessionStorage.clear()"); // the basket survives a reload: start each language empty
       await go(`/${l}/r/${r.slug}/t/${table.code}`);
       await until("!!document.querySelector('.cg-menu li')");
       await js("window.__same = 1");
@@ -219,6 +220,7 @@ async function main() {
       check(`/${l} menu: the basket bar does not cover the link`, await js<boolean>(`document.querySelector(".cg-legal a").getBoundingClientRect().bottom <= document.querySelector(".cg-cartbar").getBoundingClientRect().top`));
     }
 
+    await js("sessionStorage.clear()");
     await go(`/en/r/${r.slug}/t/${table.code}`);
     await js(`document.querySelector(".cg-act button").click()`);
     await until("!!document.querySelector('.cg-cartbar button')");
@@ -249,7 +251,7 @@ async function main() {
     await until(`location.pathname.includes("/r/")`);
     await sleep(1500);
     const kept = await js<boolean>(`!!document.querySelector(".cg-cartbar")`);
-    console.log(`INFO  same tab, Back: the basket is ${kept ? "intact" : "LOST"} (not a pass or fail: see the report)`);
+    check("same tab, Back: the basket is intact", kept);
     ws.close();
   } finally {
     edge.kill();
